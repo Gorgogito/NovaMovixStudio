@@ -88,6 +88,8 @@ struct VideoLayer {
     // Efectos OpenFX del clip (nullptr si no tiene) y el fotograma dentro del clip que se evalúa.
     const std::vector<OfxEffect>* ofx = nullptr;
     FramePos clipFrame = 0;
+    std::vector<FxState> effects; // efectos propios en este fotograma
+    double effectTime = 0.0;      // segundos desde el inicio del clip (efectos con movimiento)
     BlendMode blend = BlendMode::Normal;
     double denoise = 0.0; // reducción de ruido de la imagen (0..1)
     double lens = 0.0;    // corrección de lente (ver VideoFix)

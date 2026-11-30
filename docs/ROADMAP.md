@@ -559,3 +559,24 @@ filtro paso alto de `rnnoise_channel` sobre la entrada) y el código de FFmpeg. 
 ya no envía el fin de flujo: empuja silencio hasta recuperar toda la salida retenida. Prueba nueva
 (12 pasadas idénticas al bit y sin NaN con una longitud que no es múltiplo de 480): fallaba 15 de
 15 veces con el código anterior; las pruebas `[denoise]` pasan 40 de 40.
+
+## F8 — Efectos, transiciones, títulos y biblioteca (en curso)
+
+- [x] Efectos propios en la GPU: pila por clip (hasta 16) en la pestaña «Efectos», con keyframes,
+      activar, reordenar y restablecer. Se aplican después de la corrección de color y el croma, y
+      antes de las máscaras, la transformación y la fusión; también en títulos y clips compuestos.
+      Sus medidas son relativas al alto de la imagen (la vista previa y la exportación se ven igual)
+      y los que se mueven dependen solo del tiempo del clip. `.mxproj` v14; no viajan en OTIO
+- [x] 48 efectos: desenfoque y nitidez (6), color (12), luz (7), estilo (11), distorsión (6) y
+      retro (6). A 1080p, cada uno cuesta menos de 3 ms por fotograma en una RTX 3050
+- [ ] Transiciones (decenas; *gl-transitions*, revisando la licencia de cada una)
+- [ ] Biblioteca nueva: miniaturas animadas, favoritos y búsqueda; arrastrar efectos a los clips
+- [ ] Capas de ajuste y track matte
+- [ ] Animaciones de entrada, salida y combinadas para cualquier clip
+- [ ] Editor de curvas Bézier y desenfoque de movimiento
+- [ ] Títulos con degradado, brillo y curva; 30 plantillas
+- [ ] Formas, trazados, pantalla dividida y stickers animados
+- [ ] Probar efectos OpenFX libres (p. ej. openfx-misc)
+
+Pendiente de comprobar en la aplicación real: los efectos en el visor y al exportar con material
+propio (las pruebas componen en la GPU sin ventana y la interfaz se revisó con una captura).

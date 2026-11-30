@@ -121,6 +121,10 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
     if (!c.ofx.empty())
         l.ofx = &c.ofx;
     l.clipFrame = rel;
+    if (!c.effects.empty()) {
+        l.effects = effectsAt(c.effects, rel);
+        l.effectTime = toSeconds(p.settings.frameToTime(rel));
+    }
     l.blend = c.blend;
     if (!extended)
         l.opacity *= fadeFactor(c.fadeIn, c.fadeOut, rel, c.duration);

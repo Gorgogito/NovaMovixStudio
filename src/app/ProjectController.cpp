@@ -1295,6 +1295,10 @@ QVariantList ProjectController::keyframeFrames(qint64 clipId) const
         };
         for (const OfxEffect& e : c->ofx)
             addOfx(e, c->start);
+        for (const ClipEffect& e : c->effects)
+            for (const auto& [name, value] : e.params)
+                for (const Keyframe& k : value.keys)
+                    frames.insert(c->start + k.frame);
         if (c->generator)
             addOfx(*c->generator, c->start);
         if (c->transitionIn.type == TransitionType::Ofx)
@@ -1975,6 +1979,7 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
         {"audioFadeOut", toSeconds(s.frameToTime(c->audioFadeOut))},
         {"hasCut", hasCut},
         {"transition", QLatin1String(kTransitionNames[int(c->transitionIn.type)])},
+        {"effectCount", int(c->effects.size())},
         {"transitionPlugin", QString::fromStdString(c->transitionIn.ofx.pluginId)},
         {"transitionLabel", c->transitionIn.type == TransitionType::Ofx ? pluginLabel(c->transitionIn.ofx.pluginId, ofx::Role::Transition)
                                                                          : QString()},

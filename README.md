@@ -11,6 +11,10 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 > [Releases](https://github.com/Gorgogito/NovaMovixStudio/releases); consulta la
 > [hoja de ruta](docs/ROADMAP.md).
 
+**En desarrollo (F8, aún sin publicar)**
+- **48 efectos propios** en la GPU (desenfoques, color, luz, estilo, distorsión y retro),
+  apilables, con keyframes y buscador, en la pestaña «Efectos» de cada clip.
+
 **Novedades de la 0.5.0**
 - **Voz en off** grabada sobre la línea de tiempo.
 - **Estabilización**, reducción de **ruido** y de **parpadeo** y corrección de **lente**.

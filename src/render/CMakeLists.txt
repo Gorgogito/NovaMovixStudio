@@ -4,6 +4,7 @@ add_library(movix_render STATIC
     OffscreenRenderer.h OffscreenRenderer.cpp
     TitleRenderer.h TitleRenderer.cpp
     MaskRenderer.h MaskRenderer.cpp
+    EffectPlan.h EffectPlan.cpp
 )
 
 target_include_directories(movix_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
@@ -19,4 +20,9 @@ qt_add_shaders(movix_render "movix_shaders"
         shaders/canvas.frag
         shaders/fullscreen.vert
         shaders/nv12.frag
+        shaders/effect.vert
+        shaders/effect_filter.frag
+        shaders/effect_color.frag
+        shaders/effect_style.frag
+        shaders/effect_distort.frag
 )

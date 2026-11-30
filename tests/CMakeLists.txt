@@ -44,11 +44,13 @@ add_executable(movix_tests
     test_audio_mix.cpp
     test_voiceover.cpp
     test_video_fix.cpp
+    test_effects.cpp
     ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.h ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.h ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.cpp
     # Controladores reales para las pruebas de integración de la IA (sin interfaz).
     ${PROJECT_SOURCE_DIR}/src/app/ProjectController.h ${PROJECT_SOURCE_DIR}/src/app/ProjectController.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ProjectControllerColor.cpp ${PROJECT_SOURCE_DIR}/src/app/ProjectControllerOfx.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/ProjectControllerEffects.cpp
     ${PROJECT_SOURCE_DIR}/src/app/OfxOverlayItem.h ${PROJECT_SOURCE_DIR}/src/app/OfxOverlayItem.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ExportController.h ${PROJECT_SOURCE_DIR}/src/app/ExportController.cpp
     ${PROJECT_SOURCE_DIR}/src/app/VoiceoverController.h ${PROJECT_SOURCE_DIR}/src/app/VoiceoverController.cpp

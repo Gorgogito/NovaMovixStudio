@@ -43,6 +43,8 @@ struct LayerFrame {
     double denoise = 0.0; // reducción de ruido (0..1)
     double lens = 0.0;    // corrección de lente
     double gain = 1.0;    // contra el parpadeo
+    std::vector<core::FxState> effects; // efectos propios, en orden
+    double effectTime = 0.0;
 };
 
 // Todo lo necesario para dibujar un fotograma de la línea de tiempo.

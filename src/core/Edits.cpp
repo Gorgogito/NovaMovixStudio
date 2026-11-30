@@ -42,6 +42,9 @@ void forEachAnimated(Clip& c, const auto& fn)
         for (auto& [name, components] : c.generator->params)
             for (Animated& a : components)
                 fn(a);
+    for (ClipEffect& e : c.effects)
+        for (auto& [name, value] : e.params)
+            fn(value);
 }
 
 // Fotograma (relativo al clip) de cada keyframe del clip: propiedades y corrección de color.
@@ -545,6 +548,9 @@ std::optional<Clip> retimeForCompound(const Project& p, const Clip& comp, const 
         for (auto& [name, components] : out.generator->params)
             for (Animated& a : components)
                 remapKeys(a.keys, map, flip);
+    for (ClipEffect& e : out.effects)
+        for (auto& [name, value] : e.params)
+            remapKeys(value.keys, map, flip);
     remapKeys(out.color.keys, map, flip);
     const double scale = double(out.duration) / double(piece.duration);
     auto scaled = [&](FramePos f) { return FramePos(std::llround(double(f) * scale)); };
@@ -2174,6 +2180,113 @@ bool moveOfxEffect(Project& p, Id clipId, int from, int to)
     OfxEffect e = std::move(c->ofx[size_t(from)]);
     c->ofx.erase(c->ofx.begin() + from);
     c->ofx.insert(c->ofx.begin() + to, std::move(e));
+    return true;
+}
+
+namespace {
+// Efecto propio del clip y definición del parámetro (nullptr si falta algo).
+ClipEffect* effectTarget(Project& p, Id clipId, int index)
+{
+    Clip* c = ofxClip(p, clipId);
+    return c && index >= 0 && index < int(c->effects.size()) ? &c->effects[size_t(index)] : nullptr;
+}
+const FxParam* paramOf(const ClipEffect* e, const std::string& key)
+{
+    const FxDef* def = e ? findEffect(e->type) : nullptr;
+    return def ? def->param(key) : nullptr;
+}
+} // namespace
+
+int addEffect(Project& p, Id clipId, const std::string& type)
+{
+    Clip* c = ofxClip(p, clipId);
+    if (!c || !findEffect(type) || c->effects.size() >= kMaxClipEffects)
+        return -1;
+    c->effects.push_back({type, true, {}});
+    return int(c->effects.size()) - 1;
+}
+
+bool removeEffect(Project& p, Id clipId, int index)
+{
+    if (!effectTarget(p, clipId, index))
+        return false;
+    Clip* c = p.findClip(clipId);
+    c->effects.erase(c->effects.begin() + index);
+    return true;
+}
+
+bool setEffectEnabled(Project& p, Id clipId, int index, bool enabled)
+{
+    ClipEffect* e = effectTarget(p, clipId, index);
+    if (!e || e->enabled == enabled)
+        return false;
+    e->enabled = enabled;
+    return true;
+}
+
+bool moveEffect(Project& p, Id clipId, int from, int to)
+{
+    if (from == to || !effectTarget(p, clipId, from) || !effectTarget(p, clipId, to))
+        return false;
+    Clip* c = p.findClip(clipId);
+    ClipEffect e = std::move(c->effects[size_t(from)]);
+    c->effects.erase(c->effects.begin() + from);
+    c->effects.insert(c->effects.begin() + to, std::move(e));
+    return true;
+}
+
+bool setEffectParam(Project& p, Id clipId, int index, const std::string& key, double value, FramePos rel)
+{
+    ClipEffect* e = effectTarget(p, clipId, index);
+    const FxParam* def = paramOf(e, key);
+    if (!def || !std::isfinite(value))
+        return false;
+    value = std::clamp(value, def->min, def->max);
+    if (def->kind == FxParamKind::Toggle)
+        value = value >= 0.5 ? 1.0 : 0.0;
+    const auto it = e->params.find(key);
+    Animated next = it == e->params.end() ? Animated(def->def) : it->second;
+    const Animated before = next;
+    next.set(rel, value);
+    if (next == before)
+        return false;
+    e->params[key] = std::move(next);
+    return true;
+}
+
+bool toggleEffectKey(Project& p, Id clipId, int index, const std::string& key, FramePos rel)
+{
+    ClipEffect* e = effectTarget(p, clipId, index);
+    const FxParam* def = paramOf(e, key);
+    if (!def || def->kind == FxParamKind::Color)
+        return false;
+    Animated& a = e->params.try_emplace(key, Animated(def->def)).first->second;
+    if (a.keyAt(rel))
+        return a.removeKey(rel);
+    // Las casillas no tienen valores intermedios: saltan al llegar al keyframe siguiente.
+    a.setKey(rel, a.at(rel), def->kind == FxParamKind::Toggle ? Interpolation::Hold : Interpolation::Linear);
+    return true;
+}
+
+bool setEffectKeyInterpolation(Project& p, Id clipId, int index, const std::string& key, FramePos rel, Interpolation interp)
+{
+    ClipEffect* e = effectTarget(p, clipId, index);
+    if (!e)
+        return false;
+    const auto it = e->params.find(key);
+    const Keyframe* k = it == e->params.end() ? nullptr : it->second.keyAt(rel);
+    if (!k || k->interp == interp)
+        return false;
+    it->second.setKey(rel, k->value, interp);
+    return true;
+}
+
+bool resetEffect(Project& p, Id clipId, int index)
+{
+    ClipEffect* e = effectTarget(p, clipId, index);
+    if (!e || e->params.empty())
+        return false;
+    e->params.clear();
     return true;
 }
 

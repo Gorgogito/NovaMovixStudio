@@ -123,7 +123,8 @@ Rectangle {
                     focusPolicy: Qt.NoFocus
                 }
                 TabButton {
-                    text: (inspector.info.chromaKey?.enabled || (inspector.info.masks ?? []).length > 0) ? qsTr("Efectos") + " •" : qsTr("Efectos")
+                    text: (inspector.info.effectCount > 0 || inspector.info.chromaKey?.enabled || (inspector.info.masks ?? []).length > 0)
+                          ? qsTr("Efectos") + " •" : qsTr("Efectos")
                     focusPolicy: Qt.NoFocus
                 }
             }

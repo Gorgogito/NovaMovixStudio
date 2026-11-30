@@ -25,6 +25,8 @@ class QRhiViewport;
 
 namespace movix::render {
 
+struct FxPass;
+
 // Compositor de la línea de tiempo en la GPU (Qt RHI). Compone las capas, de abajo arriba, en una
 // textura propia del tamaño del lienzo (en coma flotante si la GPU lo permite) y al final la copia
 // al rectángulo del lienzo dentro del destino. Cada capa parte ajustada al lienzo conservando su
@@ -102,6 +104,11 @@ private:
     void ensureSlotMask(Slot& slot, const std::shared_ptr<const engine::MaskImage>& mask, QRhiResourceUpdateBatch* updates);
     void prepareNested(Slot& slot, const engine::FrameBundle& nested, QSize size);
     void updateSlotBindings(Slot& slot);
+    void bindLayer(std::unique_ptr<QRhiShaderResourceBindings>& srb, QRhiTexture* (&bound)[5], QRhiBuffer* ubuf,
+                   QRhiTexture* const (&want)[5]);
+    void prepareEffects(Slot& slot, const std::vector<FxPass>& plan, QSize size, double time, const void* layerUniforms,
+                        QRhiResourceUpdateBatch* updates);
+    void setEffectBindings(QRhiShaderResourceBindings& srb, QRhiBuffer* ubuf, QRhiTexture* input, QRhiTexture* original);
     std::unique_ptr<QRhiShaderResourceBindings> layerLayout();
     void drawQuad(QRhiCommandBuffer* cb, QRhiGraphicsPipeline* pipeline, QRhiShaderResourceBindings* srb, QSize viewport);
     void drawQuad(QRhiCommandBuffer* cb, QRhiGraphicsPipeline* pipeline, QRhiShaderResourceBindings* srb, const QRhiViewport& viewport);
@@ -124,6 +131,11 @@ private:
     std::unique_ptr<QRhiBuffer> m_solidUbuf;
     std::unique_ptr<QRhiShaderResourceBindings> m_solidSrb;
     int m_canvasFormat = 0; // QRhiTexture::Format
+
+    // Efectos propios: pasadas sobre las imágenes de cada capa.
+    std::unique_ptr<QRhiRenderPassDescriptor> m_fxPass;
+    std::unique_ptr<QRhiGraphicsPipeline> m_fxBasePipeline;
+    std::unique_ptr<QRhiGraphicsPipeline> m_fxPipelines[4];
 
     // Pasada final (y dibujo directo en el destino).
     std::unique_ptr<QRhiGraphicsPipeline> m_blitPipeline;

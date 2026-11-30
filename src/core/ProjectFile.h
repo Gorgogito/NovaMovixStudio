@@ -28,7 +28,8 @@ namespace movix::core {
 // Versión 12 (F7): balance de pistas, volumen general, ecualizador, compresor, normalización y
 // atenuación automática.
 // Versión 13 (F7): reparación de video (ruido, lente, estabilización y parpadeo).
-inline constexpr int kProjectFormatVersion = 13;
+// Versión 14 (F8): efectos propios apilables por clip.
+inline constexpr int kProjectFormatVersion = 14;
 inline constexpr const char* kProjectExtension = "mxproj";
 
 struct LoadResult {

@@ -334,6 +334,23 @@ public:
     Q_INVOKABLE void removeProxy(qint64 mediaId);
     QString proxyFolder() const;
 
+    // --- Efectos propios (ProjectControllerEffects.cpp) ---
+public:
+    // Catálogo: [{id, name, category}].
+    Q_PROPERTY(QVariantList effectCatalog READ effectCatalog CONSTANT)
+    QVariantList effectCatalog() const;
+    // Efectos del clip con sus parámetros en el cabezal.
+    Q_INVOKABLE QVariantList clipEffects(qint64 clipId) const;
+    Q_INVOKABLE bool addClipEffect(qint64 clipId, const QString& type);
+    Q_INVOKABLE void removeClipEffect(qint64 clipId, int index);
+    Q_INVOKABLE void setClipEffectEnabled(qint64 clipId, int index, bool enabled);
+    Q_INVOKABLE void moveClipEffect(qint64 clipId, int from, int to);
+    // `value`: un número o, en los colores, su texto (#AARRGGBB).
+    Q_INVOKABLE void setClipEffectParam(qint64 clipId, int index, const QString& key, const QVariant& value);
+    Q_INVOKABLE void toggleClipEffectKeyframe(qint64 clipId, int index, const QString& key);
+    Q_INVOKABLE void setClipEffectKeyInterpolation(qint64 clipId, int index, const QString& key, const QString& interp);
+    Q_INVOKABLE void resetClipEffect(qint64 clipId, int index);
+
     // --- Efectos OpenFX (ProjectControllerOfx.cpp) ---
     // Plugins instalados de cada papel (filtros, generadores, transiciones): {id, label, group, description}.
     Q_PROPERTY(QVariantList ofxPlugins READ ofxPlugins NOTIFY ofxPluginsChanged)

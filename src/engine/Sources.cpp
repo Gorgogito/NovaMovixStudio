@@ -279,6 +279,8 @@ void VideoSources::buildLayers(const std::vector<core::VideoLayer>& layers, Fram
         else if (masksNeedRaster(out.masks))
             out.maskImage = maskImage(out.masks, layerW, layerH);
         out.blend = layer.blend;
+        out.effects = layer.effects;
+        out.effectTime = layer.effectTime;
         bundle.layers.push_back(std::move(out));
     }
 }

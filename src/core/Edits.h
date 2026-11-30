@@ -174,6 +174,19 @@ bool toggleOfxKey(Project& p, Id clipId, int index, const std::string& name, Fra
                   Interpolation interp = Interpolation::Linear);
 bool setOfxKeyInterpolation(Project& p, Id clipId, int index, const std::string& name, FramePos rel, Interpolation interp);
 bool moveOfxEffect(Project& p, Id clipId, int from, int to);
+
+// Efectos propios de los clips de video (ver core/ClipEffects.h). Devuelven si hubo cambio.
+int addEffect(Project& p, Id clipId, const std::string& type); // índice o −1
+bool removeEffect(Project& p, Id clipId, int index);
+bool setEffectEnabled(Project& p, Id clipId, int index, bool enabled);
+bool moveEffect(Project& p, Id clipId, int from, int to);
+// Fija el valor (dentro de su rango) en `rel`: si está animado, en su keyframe (que se crea).
+bool setEffectParam(Project& p, Id clipId, int index, const std::string& key, double value, FramePos rel = 0);
+// Crea un keyframe en `rel` con el valor actual o, si ya existe, lo quita. Los colores no se animan.
+bool toggleEffectKey(Project& p, Id clipId, int index, const std::string& key, FramePos rel);
+bool setEffectKeyInterpolation(Project& p, Id clipId, int index, const std::string& key, FramePos rel, Interpolation interp);
+// Devuelve todos los parámetros a su valor por defecto y quita sus keyframes.
+bool resetEffect(Project& p, Id clipId, int index);
 // Separa el audio de un clip de video a una pista de audio libre (o nueva). Devuelve el clip de audio.
 Id detachAudio(Project& p, Id clipId);
 

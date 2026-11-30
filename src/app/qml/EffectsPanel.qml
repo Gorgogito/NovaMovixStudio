@@ -4,7 +4,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import MovixStudio
 
-// Efectos de composición del clip: recorte por IA, clave de croma (fondo verde/azul), máscaras y
+// Efectos del clip: los propios, recorte por IA, clave de croma (fondo verde/azul), máscaras y
 // efectos OpenFX.
 ColumnLayout {
     id: panel
@@ -49,6 +49,11 @@ ColumnLayout {
             panel.setKey("color", selectedColor.toString())
             panel.project.endInteraction()
         }
+    }
+
+    ClipEffects {
+        project: panel.project
+        info: panel.info
     }
 
     // ---- Recorte por IA ----

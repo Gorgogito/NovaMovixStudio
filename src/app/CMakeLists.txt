@@ -10,7 +10,7 @@ qt_add_executable(MovixStudio WIN32
     ThumbnailProvider.h ThumbnailProvider.cpp
     Waveform.h Waveform.cpp
     TimelineModels.h TimelineModels.cpp
-    ProjectController.h ProjectController.cpp ProjectControllerColor.cpp ProjectControllerOfx.cpp
+    ProjectController.h ProjectController.cpp ProjectControllerColor.cpp ProjectControllerOfx.cpp ProjectControllerEffects.cpp
     OfxOverlayItem.h OfxOverlayItem.cpp
     ExportController.h ExportController.cpp
     VoiceoverController.h VoiceoverController.cpp
@@ -75,6 +75,7 @@ qt_add_qml_module(MovixStudio
         qml/ColorWheel.qml
         qml/CurveEditor.qml
         qml/EffectsPanel.qml
+        qml/ClipEffects.qml
         qml/SliderRow.qml
         qml/SubtitlesDialog.qml
         qml/ModelsDialog.qml

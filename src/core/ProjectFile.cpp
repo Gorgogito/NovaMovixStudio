@@ -428,6 +428,16 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
                 effects.append(ofxEffectToJson(e));
             o["ofx"] = effects;
         }
+        if (!c.effects.empty()) {
+            QJsonArray effects;
+            for (const ClipEffect& e : c.effects) {
+                QJsonObject params;
+                for (const auto& [key, value] : e.params)
+                    params[QString::fromStdString(key)] = animatedToJson(value);
+                effects.append(QJsonObject{{"type", QString::fromStdString(e.type)}, {"enabled", e.enabled}, {"params", params}});
+            }
+            o["effects"] = effects;
+        }
         if (c.matte.active()) {
             const QString path = QString::fromStdString(c.matte.path);
             o["matte"] = QJsonObject{{"path", QDir::fromNativeSeparators(path)},
@@ -570,6 +580,20 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
             OfxEffect e = ofxEffectFromJson(ev.toObject());
             if (!e.pluginId.empty() && clip.ofx.size() < kMaxOfxEffects)
                 clip.ofx.push_back(std::move(e));
+        }
+        for (const QJsonValue& ev : c["effects"].toArray()) {
+            const QJsonObject o = ev.toObject();
+            ClipEffect e;
+            e.type = o["type"].toString().toStdString(); // los que no se conocen se conservan
+            e.enabled = o["enabled"].toBool(true);
+            const QJsonObject params = o["params"].toObject();
+            const FxDef* def = findEffect(e.type);
+            for (auto it = params.begin(); it != params.end(); ++it) {
+                const FxParam* p = def ? def->param(it.key().toStdString()) : nullptr;
+                e.params[it.key().toStdString()] = animatedFromJson(it.value(), p ? p->def : 0.0);
+            }
+            if (!e.type.empty() && clip.effects.size() < kMaxClipEffects)
+                clip.effects.push_back(std::move(e));
         }
         if (c.contains("matte")) {
             const QJsonObject m = c["matte"].toObject();
