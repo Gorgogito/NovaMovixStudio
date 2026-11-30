@@ -335,6 +335,8 @@ void AiController::continueTask()
         completeTranscription();
     else if (m_task == Task::Silences)
         completeSilences();
+    else if (m_task == Task::Duck)
+        completeDucking();
     else
         finishTask(); // el medio cambió durante el análisis: no hay nada que aplicar
 }
@@ -654,7 +656,7 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
         emit notice(frames.empty() ? tr("No se encontraron cambios de escena en el clip.")
                                    : tr("Se encontraron %n cambios de escena.", nullptr, int(frames.size())));
         return;
-    } else if (m_task == Task::Silences && sameMedia) {
+    } else if ((m_task == Task::Silences || m_task == Task::Duck) && sameMedia) {
         std::vector<SpeechRange>& spans = m_speech[m_current.mediaId];
         for (const QJsonValue& v : result["speech"].toArray()) {
             const QJsonArray a = v.toArray();
@@ -755,6 +757,74 @@ void AiController::completeSilences()
     m_project->applyEdit(tr("Eliminar silencios"), [&](Project& p) { return (removed = edit::removeRanges(p, ranges)) > 0; });
     const double seconds = toSeconds(m_project->project().settings.frameToTime(removed));
     emit notice(tr("Se eliminaron %n silencios (%1 s).", nullptr, int(ranges.size())).arg(seconds, 0, 'f', 1));
+}
+
+// --- Atenuar la música bajo la voz ---
+
+Project AiController::voiceOnly() const
+{
+    Project voice = m_project->project();
+    for (Id id : m_duckTargets)
+        if (Clip* c = voice.findClip(id))
+            c->enabled = false;
+    return voice;
+}
+
+void AiController::duckMusic(double reductionDb, double fadeSeconds)
+{
+    if (busy() || !m_project)
+        return;
+    const Project& p = m_project->project();
+    m_duckTargets.clear();
+    for (Id id : m_project->selectedClips()) {
+        const Clip* c = p.findClip(id);
+        const Track* t = p.trackOfClip(id);
+        if (!c || !t || c->isSynthetic() || (t->kind == TrackKind::Video && c->audioDetached))
+            continue;
+        const MediaItem* m = c->isCompound() ? nullptr : p.findMedia(c->mediaId);
+        if (c->isCompound() || (m && m->hasAudio))
+            m_duckTargets.push_back(id);
+    }
+    if (m_duckTargets.empty()) {
+        emit errorOccurred(tr("Selecciona en la línea de tiempo los clips de música que quieres atenuar."));
+        return;
+    }
+    // Se busca voz en todo lo demás que suena.
+    const Project voice = voiceOnly();
+    std::vector<MediaJob> media;
+    std::set<Id> seen;
+    for (const AudioSegment& seg : audioSegmentsIn(voice, 0, voice.durationTime()))
+        if (seg.media && seen.insert(seg.media->id).second)
+            media.push_back({seg.media->id, QString::fromStdString(seg.media->path), QString::fromStdString(seg.media->name)});
+    if (media.empty()) {
+        emit errorOccurred(tr("No hay otro audio con voz en la línea de tiempo además de los clips elegidos."));
+        return;
+    }
+    m_duckGain = std::pow(10.0, -std::clamp(reductionDb, 1.0, 60.0) / 20.0);
+    m_duckFade = std::clamp(fadeSeconds, 0.05, 5.0);
+    m_vadThreshold = 0.5;
+    m_minSilenceMs = 400;
+    startTask(Task::Duck, std::move(media), {ai::defaultVadModel()});
+}
+
+void AiController::completeDucking()
+{
+    const auto speech = speechRanges(voiceOnly(), m_speech);
+    finishTask();
+    if (speech.empty()) {
+        emit notice(tr("No se detectó voz: la música queda como estaba."));
+        return;
+    }
+    int clips = 0;
+    m_project->applyEdit(tr("Atenuar la música bajo la voz"), [&](Project& p) {
+        const FramePos fade = p.settings.framesIn(TimeUs(m_duckFade * kUsPerSecond));
+        clips = edit::setDucking(p, m_duckTargets, speech, m_duckGain, fade);
+        return clips > 0;
+    });
+    if (clips > 0)
+        emit notice(tr("Música atenuada bajo la voz en %n clips.", nullptr, clips));
+    else
+        emit notice(tr("La voz no coincide en el tiempo con los clips elegidos."));
 }
 
 // --- Pulsos y escenas ---

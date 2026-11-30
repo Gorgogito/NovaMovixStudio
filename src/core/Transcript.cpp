@@ -262,13 +262,13 @@ std::vector<Cue> parseSrt(const std::string& srt)
     return cues;
 }
 
-std::vector<FrameRange> silentRanges(const Project& p, const std::map<Id, std::vector<SpeechRange>>& speechByMedia,
-                                     TimeUs minSilence, TimeUs padding)
+namespace {
+
+// Voz en tiempo de la línea de tiempo, ordenada por su comienzo (puede solaparse).
+std::vector<std::pair<TimeUs, TimeUs>> speechTimes(const Project& p, const std::map<Id, std::vector<SpeechRange>>& speechByMedia)
 {
-    // Voz en tiempo de la línea de tiempo.
     std::vector<std::pair<TimeUs, TimeUs>> speech;
-    const TimeUs total = p.durationTime();
-    for (const AudioSegment& seg : audioSegmentsIn(p, 0, total)) {
+    for (const AudioSegment& seg : audioSegmentsIn(p, 0, p.durationTime())) {
         if (!seg.media || std::max(seg.gainStart, seg.gainEnd) < 0.05f)
             continue;
         const auto it = speechByMedia.find(seg.media->id);
@@ -282,6 +282,29 @@ std::vector<FrameRange> silentRanges(const Project& p, const std::map<Id, std::v
         }
     }
     std::sort(speech.begin(), speech.end());
+    return speech;
+}
+
+} // namespace
+
+std::vector<std::pair<FramePos, FramePos>> speechRanges(const Project& p, const std::map<Id, std::vector<SpeechRange>>& speechByMedia)
+{
+    std::vector<std::pair<FramePos, FramePos>> ranges;
+    for (const auto& [a, b] : speechTimes(p, speechByMedia)) {
+        const FramePos from = p.settings.timeToFrame(a), to = p.settings.timeToFrame(b + p.settings.frameDuration() - 1);
+        if (!ranges.empty() && from <= ranges.back().second)
+            ranges.back().second = std::max(ranges.back().second, to);
+        else if (to > from)
+            ranges.emplace_back(from, to);
+    }
+    return ranges;
+}
+
+std::vector<FrameRange> silentRanges(const Project& p, const std::map<Id, std::vector<SpeechRange>>& speechByMedia,
+                                     TimeUs minSilence, TimeUs padding)
+{
+    const std::vector<std::pair<TimeUs, TimeUs>> speech = speechTimes(p, speechByMedia);
+    const TimeUs total = p.durationTime();
 
     // Complemento dentro de [0, final): silencios de al menos `minSilence`, acortados con el margen
     // (salvo hacia fuera de la línea de tiempo, al principio y al final).

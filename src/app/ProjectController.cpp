@@ -30,6 +30,9 @@
 #include <QThreadPool>
 #include <QTimer>
 
+#include <cmath>
+#include <tuple>
+
 using namespace movix;
 using namespace movix::core;
 
@@ -1617,6 +1620,131 @@ void ProjectController::setTrackVolume(qint64 trackId, double volume)
           QStringLiteral("trackvol:%1").arg(trackId));
 }
 
+// --- Mezclador y efectos de audio ---
+
+void ProjectController::setTrackPan(qint64 trackId, double pan)
+{
+    apply(tr("Balance de la pista"), [&](Project& p) { return edit::setTrackPan(p, Id(trackId), pan); },
+          QStringLiteral("trackpan:%1").arg(trackId));
+}
+
+void ProjectController::setMasterVolume(double volume)
+{
+    apply(tr("Volumen general"), [&](Project& p) { return edit::setMasterVolume(p, volume); }, QStringLiteral("mastervol"));
+}
+
+double ProjectController::masterVolume() const
+{
+    return project().masterVolume;
+}
+
+QVariantList ProjectController::mixerTracks() const
+{
+    const Project& p = project();
+    QVariantList list;
+    for (const auto* tracks : {&p.videoTracks, &p.audioTracks}) {
+        for (const Track& t : *tracks) {
+            // De las pistas de video, solo las que tienen algo que suena.
+            const bool sounds = t.kind == TrackKind::Audio || std::any_of(t.clips.begin(), t.clips.end(), [&](const Clip& c) {
+                const MediaItem* m = c.isGenerated() ? nullptr : p.findMedia(c.mediaId);
+                return c.isCompound() || (m && m->hasAudio && !c.audioDetached);
+            });
+            if (sounds)
+                list.append(QVariantMap{{"id", qint64(t.id)}, {"name", QString::fromStdString(t.name)}, {"volume", t.volume},
+                                        {"pan", t.pan}, {"muted", t.muted}});
+        }
+    }
+    return list;
+}
+
+QVariantMap ProjectController::audioLevels() const
+{
+    const engine::MixLevels levels = m_player->audioLevels();
+    auto pair = [](const std::array<float, 2>& v) { return QVariantList{double(v[0]), double(v[1])}; };
+    QVariantMap map{{"master", pair(levels.master)}};
+    for (const auto& [track, peaks] : levels.tracks)
+        map.insert(QString::number(qint64(track)), pair(peaks));
+    return map;
+}
+
+void ProjectController::setAudioEffects(qint64 clipId, const QVariantMap& settings)
+{
+    const Clip* c = project().findClip(Id(clipId));
+    if (!c)
+        return;
+    AudioEffectParams fx = c->audioFx;
+    if (settings.contains("eq")) {
+        const QVariantList eq = settings.value("eq").toList();
+        for (int i = 0; i < kEqBands && i < eq.size(); ++i)
+            fx.eq[size_t(i)] = eq[i].toDouble();
+    }
+    fx.threshold = settings.value("threshold", fx.threshold).toDouble();
+    fx.ratio = settings.value("ratio", fx.ratio).toDouble();
+    fx.gainDb = settings.value("gainDb", fx.gainDb).toDouble();
+    apply(tr("Efectos de audio"), [&](Project& p) { return edit::setAudioEffects(p, Id(clipId), fx); },
+          QStringLiteral("audiofx:%1").arg(clipId));
+}
+
+void ProjectController::normalizeLoudness(qint64 clipId, double targetLufs)
+{
+    if (m_normalizing || !edit::acceptsAudioEffects(project(), Id(clipId)))
+        return;
+    m_normalizing = true;
+    emit normalizingChanged();
+    // Se mide una copia del proyecto en segundo plano.
+    auto snapshot = std::make_shared<const Project>(project());
+    QPointer<ProjectController> self(this);
+    auto cancel = m_proxyCancel; // se activa al cerrar la aplicación
+    QThreadPool::globalInstance()->start([self, snapshot, clipId, targetLufs, cancel] {
+        const auto measured = engine::measureClipLoudness(*snapshot, Id(clipId), [cancel] { return cancel->load(); });
+        if (cancel->load() || !self)
+            return;
+        QMetaObject::invokeMethod(self.data(), [self, snapshot, clipId, targetLufs, measured] {
+            if (self)
+                self->finishNormalization(*snapshot, Id(clipId), targetLufs, measured);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void ProjectController::finishNormalization(const Project& measuredOn, Id clipId, double targetLufs,
+                                            const std::optional<engine::ClipLoudness>& measured)
+{
+    m_normalizing = false;
+    emit normalizingChanged();
+    const Clip* before = measuredOn.findClip(clipId);
+    const Clip* now = project().findClip(clipId);
+    // Si mientras tanto cambió lo que suena, la medida ya no vale.
+    auto sound = [](Clip c) {
+        c.audioFx.gainDb = 0;
+        return std::tuple{c.mediaId, c.sourceIn, c.duration, c.speed, c.speedRamp, c.reverse, c.denoise, c.audioFx};
+    };
+    if (!before || !now || sound(*before) != sound(*now)) {
+        emit notice(tr("El clip cambió mientras se medía. Vuelve a normalizarlo."));
+        return;
+    }
+    if (!measured) {
+        emit errorOccurred(tr("El clip está en silencio: no hay nada que normalizar."));
+        return;
+    }
+    // Sin que el pico pase de −1 dBFS.
+    const double wanted = targetLufs - measured->lufs;
+    const double room = measured->peak > 0 ? -1.0 - 20 * std::log10(measured->peak) : wanted;
+    AudioEffectParams fx = now->audioFx;
+    fx.gainDb = std::min(wanted, room);
+    apply(tr("Normalizar sonoridad"), [&](Project& p) { return edit::setAudioEffects(p, clipId, fx); });
+    const QString text = tr("Sonoridad medida: %1 LUFS. Ganancia aplicada: %2 dB.")
+                             .arg(QLocale().toString(measured->lufs, 'f', 1), QLocale().toString(fx.gainDb, 'f', 1));
+    emit notice(wanted > room ? text + " " + tr("Se limitó para que los picos no saturen.") : text);
+}
+
+void ProjectController::removeDucking(const QVariantList& clipIds)
+{
+    std::vector<Id> ids;
+    for (const QVariant& v : clipIds)
+        ids.push_back(Id(v.toLongLong()));
+    apply(tr("Quitar la atenuación"), [&](Project& p) { return edit::clearDucking(p, ids); });
+}
+
 void ProjectController::copySelection()
 {
     m_clipboard = edit::copyClips(project(), std::vector<Id>(m_selection.begin(), m_selection.end()));
@@ -1727,6 +1855,15 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
         {"fadeOut", toSeconds(s.frameToTime(c->fadeOut))},
         {"audioFadeIn", toSeconds(s.frameToTime(c->audioFadeIn))},
         {"denoise", c->denoise},
+        {"canAudioFx", edit::acceptsAudioEffects(project(), c->id)},
+        {"audioFx", [&] {
+             QVariantList eq;
+             for (double gain : c->audioFx.eq)
+                 eq.append(gain);
+             return QVariantMap{{"eq", eq}, {"threshold", c->audioFx.threshold}, {"ratio", c->audioFx.ratio},
+                                {"gainDb", c->audioFx.gainDb}};
+         }()},
+        {"ducked", c->ducking != Animated(1.0)},
         {"audioFadeOut", toSeconds(s.frameToTime(c->audioFadeOut))},
         {"hasCut", hasCut},
         {"transition", QLatin1String(kTransitionNames[int(c->transitionIn.type)])},

@@ -155,6 +155,24 @@ public:
     Q_INVOKABLE void setFades(qint64 clipId, double inSeconds, double outSeconds, bool audio);
     Q_INVOKABLE void setDenoise(qint64 clipId, double amount);
 
+    // --- Mezclador y efectos de audio ---
+    // Pistas que suenan en la secuencia activa: [{id, name, volume, pan, muted}].
+    Q_PROPERTY(QVariantList mixerTracks READ mixerTracks NOTIFY historyChanged)
+    QVariantList mixerTracks() const;
+    Q_PROPERTY(double masterVolume READ masterVolume NOTIFY historyChanged)
+    double masterVolume() const;
+    Q_INVOKABLE void setMasterVolume(double volume);
+    Q_INVOKABLE void setTrackPan(qint64 trackId, double pan);
+    // Picos de lo que se oye ahora: {"master": [izq, der], "<id de pista>": [izq, der]}.
+    Q_INVOKABLE QVariantMap audioLevels() const;
+    // settings: eq (5 ganancias en dB), threshold, ratio, gainDb; lo que no venga se conserva.
+    Q_INVOKABLE void setAudioEffects(qint64 clipId, const QVariantMap& settings);
+    // Mide la sonoridad del clip en segundo plano y ajusta su ganancia para llegar a `targetLufs`.
+    Q_PROPERTY(bool normalizing READ isNormalizing NOTIFY normalizingChanged)
+    bool isNormalizing() const { return m_normalizing; }
+    Q_INVOKABLE void normalizeLoudness(qint64 clipId, double targetLufs);
+    Q_INVOKABLE void removeDucking(const QVariantList& clipIds);
+
     // --- Fotogramas ---
     // Congela durante `seconds` el fotograma del cabezal del clip seleccionado (o del que se ve).
     Q_INVOKABLE bool freezeFrame(double seconds = 2.0);
@@ -373,6 +391,7 @@ signals:
     void recoveryAvailable(const QString& when);
     void clipboardChanged();
     void insertModeChanged();
+    void normalizingChanged();
     void multicamViewChanged();
     void templatesChanged();
     void scriptsChanged();
@@ -388,7 +407,10 @@ private:
     void autosave();
     QString autosavePath() const;
     void finishImport();
+    void finishNormalization(const movix::core::Project& measuredOn, movix::core::Id clipId, double targetLufs,
+                             const std::optional<movix::engine::ClipLoudness>& measured);
 
+    bool m_normalizing = false;
     movix::core::History m_history;
     std::shared_ptr<const movix::core::Project> m_snapshot;
     bool m_multicamView = false;

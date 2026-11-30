@@ -12,6 +12,7 @@ add_library(movix_media STATIC
     FrameConvert.h FrameConvert.cpp
     ImageDecoder.h ImageDecoder.cpp
     AudioFilter.h AudioFilter.cpp
+    AudioEffectParams.h AudioEffects.h AudioEffects.cpp
     TempoFilter.h TempoFilter.cpp
     GpuFrames.h GpuFrames.cpp
 )

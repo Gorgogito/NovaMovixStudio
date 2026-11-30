@@ -575,6 +575,116 @@ Rectangle {
                         focusPolicy: Qt.NoFocus
                         onClicked: inspector.ai.downloadModel("rnnoise-speech")
                     }
+                    // Atenuación automática bajo la voz.
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: inspector.info.ducked === true
+                        SmallLabel { text: qsTr("Se atenúa bajo la voz"); Layout.fillWidth: true }
+                        Button {
+                            text: qsTr("Quitar")
+                            focusPolicy: Qt.NoFocus
+                            onClicked: inspector.project.removeDucking([inspector.info.clipId])
+                        }
+                    }
+
+                    // Ecualizador, compresor y normalización (clips de un medio).
+                    ColumnLayout {
+                        id: effects
+                        Layout.fillWidth: true
+                        visible: inspector.info.canAudioFx === true
+                        spacing: 6
+                        readonly property var fx: inspector.info.audioFx ?? ({ eq: [0, 0, 0, 0, 0], threshold: -18, ratio: 1, gainDb: 0 })
+                        readonly property var presets: [
+                            { name: qsTr("Plano"), eq: [0, 0, 0, 0, 0] },
+                            { name: qsTr("Voz clara"), eq: [-6, -2, 0, 4, 2] },
+                            { name: qsTr("Pódcast"), eq: [-4, -1, 0, 2, 2] },
+                            { name: qsTr("Más graves"), eq: [6, 3, 0, 0, 0] },
+                            { name: qsTr("Más agudos"), eq: [0, 0, 0, 3, 6] },
+                            { name: qsTr("Teléfono"), eq: [-12, -6, 4, 2, -12] }
+                        ]
+                        function set(change) { inspector.project.setAudioEffects(inspector.info.clipId, change) }
+
+                        SectionTitle { text: qsTr("Ecualizador") }
+                        ComboBox {
+                            Layout.fillWidth: true
+                            focusPolicy: Qt.NoFocus
+                            model: effects.presets.map(p => p.name)
+                            currentIndex: effects.presets.findIndex(p => String(p.eq) === String(effects.fx.eq))
+                            displayText: currentIndex < 0 ? qsTr("Personalizado") : currentText
+                            onActivated: (i) => {
+                                effects.set({ eq: effects.presets[i].eq })
+                                inspector.project.endInteraction()
+                            }
+                        }
+                        Repeater {
+                            model: [qsTr("Graves (80 Hz)"), qsTr("Medios graves (250 Hz)"), qsTr("Medios (1 kHz)"),
+                                    qsTr("Medios agudos (4 kHz)"), qsTr("Agudos (12 kHz)")]
+                            SliderRow {
+                                required property int index
+                                required property string modelData
+                                label: modelData
+                                from: -12; to: 12; displayScale: 1; decimals: 1; suffix: "dB"
+                                value: effects.fx.eq[index] ?? 0
+                                onMoved: (v) => {
+                                    const eq = Array.from(effects.fx.eq)
+                                    eq[index] = Math.round(v * 2) / 2
+                                    effects.set({ eq: eq })
+                                }
+                                onReleased: inspector.project.endInteraction()
+                            }
+                        }
+
+                        SectionTitle { text: qsTr("Compresor") }
+                        SliderRow {
+                            label: qsTr("Razón (1 = apagado)")
+                            from: 1; to: 10; defaultValue: 1; displayScale: 1; decimals: 1; suffix: ":1"
+                            value: effects.fx.ratio
+                            onMoved: (v) => effects.set({ ratio: Math.round(v * 2) / 2 })
+                            onReleased: inspector.project.endInteraction()
+                        }
+                        SliderRow {
+                            enabled: effects.fx.ratio > 1
+                            label: qsTr("Umbral")
+                            from: -50; to: 0; defaultValue: -18; displayScale: 1; suffix: "dB"
+                            value: effects.fx.threshold
+                            onMoved: (v) => effects.set({ threshold: Math.round(v) })
+                            onReleased: inspector.project.endInteraction()
+                        }
+
+                        SectionTitle { text: qsTr("Sonoridad") }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            ComboBox {
+                                id: loudnessTarget
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                focusPolicy: Qt.NoFocus
+                                readonly property var targets: [-14, -16, -23]
+                                model: [qsTr("Redes (−14 LUFS)"), qsTr("Pódcast (−16 LUFS)"), qsTr("Televisión (−23 LUFS)")]
+                            }
+                            Button {
+                                text: inspector.project.normalizing ? qsTr("Midiendo…") : qsTr("Normalizar")
+                                enabled: !inspector.project.normalizing
+                                focusPolicy: Qt.NoFocus
+                                onClicked: inspector.project.normalizeLoudness(inspector.info.clipId, loudnessTarget.targets[loudnessTarget.currentIndex])
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: effects.fx.gainDb !== 0
+                            SmallLabel {
+                                Layout.fillWidth: true
+                                text: qsTr("Ganancia de normalización: %1 dB").arg(effects.fx.gainDb.toLocaleString(Qt.locale(), "f", 1))
+                            }
+                            Button {
+                                text: qsTr("Quitar")
+                                focusPolicy: Qt.NoFocus
+                                onClicked: effects.set({ gainDb: 0 })
+                            }
+                        }
+                    }
+
+                    SectionTitle { text: qsTr("Pista") }
                     RowLayout {
                         SmallLabel { text: qsTr("Volumen de la pista %1").arg(inspector.info.track ?? ""); Layout.fillWidth: true }
                         Text { text: Math.round((inspector.info.trackVolume ?? 1) * 100) + " %"; color: Theme.text; font.pixelSize: Theme.fontSmall + 1 }

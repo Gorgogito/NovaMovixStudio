@@ -336,6 +336,8 @@ void collectAudio(const Project& p, std::span<const Track> vtracks, std::span<co
     auto collect = [&](const Track& t, bool videoTrack) {
         if (t.muted)
             return;
+        // Balance: se atenúa el canal contrario; en el centro los dos quedan igual.
+        const float panLeft = float(std::min(1.0, 1.0 - t.pan)), panRight = float(std::min(1.0, 1.0 + t.pan));
         for (size_t i = 0; i < t.clips.size(); ++i) {
             const Clip& c = t.clips[i];
             if (!c.enabled || c.isSynthetic() || (videoTrack && c.audioDetached))
@@ -369,7 +371,10 @@ void collectAudio(const Project& p, std::span<const Track> vtracks, std::span<co
             const TimeUs fadeInEnd = cs + s.frameToTime(c.audioFadeIn);
             const TimeUs fadeOutStart = ce - s.frameToTime(c.audioFadeOut);
             auto gainAt = [&](TimeUs time) {
-                double g = t.volume * c.volume.at(s.timeToFrame(std::clamp(time, cs, ce - 1)) - c.start);
+                const FramePos rel = s.timeToFrame(std::clamp(time, cs, ce - 1)) - c.start;
+                double g = t.volume * c.volume.at(rel) * c.ducking.at(rel);
+                if (c.audioFx.gainDb != 0.0)
+                    g *= std::pow(10.0, c.audioFx.gainDb / 20.0);
                 if (c.audioFadeIn > 0 && time < fadeInEnd)
                     g *= std::clamp(double(time - cs) / double(fadeInEnd - cs), 0.0, 1.0);
                 if (c.audioFadeOut > 0 && time > fadeOutStart)
@@ -409,6 +414,9 @@ void collectAudio(const Project& p, std::span<const Track> vtracks, std::span<co
                     n.speed *= c.speed;
                     n.gainStart *= gainAt(n.timelineStart);
                     n.gainEnd *= gainAt(n.timelineEnd);
+                    n.trackId = t.id;
+                    n.left *= panLeft;
+                    n.right *= panRight;
                     segments.push_back(n);
                 }
                 continue;
@@ -428,6 +436,10 @@ void collectAudio(const Project& p, std::span<const Track> vtracks, std::span<co
                     seg.speed = b > a ? double(std::llabs(seg.sourceEnd - seg.sourceStart)) / double(b - a) : c.speed;
                 }
                 seg.denoise = c.denoise;
+                seg.effects = c.audioFx;
+                seg.trackId = t.id;
+                seg.left = panLeft;
+                seg.right = panRight;
                 seg.gainStart = gainAt(a);
                 seg.gainEnd = gainAt(b);
                 segments.push_back(seg);

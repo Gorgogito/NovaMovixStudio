@@ -1,6 +1,7 @@
 #pragma once
 
 #include "media/AudioDecoder.h"
+#include "media/AudioEffects.h"
 #include "media/AudioFilter.h"
 #include "media/TempoFilter.h"
 
@@ -19,11 +20,14 @@ public:
     // Suma `frames` muestras de salida que empiezan en el instante `t` del medio, reproducido a
     // `speed`, con una ganancia que va de `gainStart` a `gainEnd`. Fuera del medio hay silencio.
     // `denoise` (0..1) aplica la reducción de ruido (RNNoise) si hay modelo (media::denoiseModel()).
-    void mixInto(TimeUs t, int frames, double speed, float gainStart, float gainEnd, float* out, double denoise = 0.0);
+    // `effects`: ecualizador y compresor (su ganancia de normalización ya viene en gainStart/End).
+    void mixInto(TimeUs t, int frames, double speed, float gainStart, float gainEnd, float* out, double denoise = 0.0,
+                 const AudioEffectParams& effects = {});
 
     // Velocidad variable o al revés: suma `frames` muestras que recorren linealmente el medio de `from`
     // a `to` (antes que `from` si va hacia atrás), sin conservar el tono.
-    void mixVarispeed(TimeUs from, TimeUs to, int frames, float gainStart, float gainEnd, float* out, double denoise = 0.0);
+    void mixVarispeed(TimeUs from, TimeUs to, int frames, float gainStart, float gainEnd, float* out, double denoise = 0.0,
+                      const AudioEffectParams& effects = {});
 
     int seekCount() const { return m_seeks; }
 
@@ -49,11 +53,16 @@ private:
     media::AudioChunk m_chunk;
     std::vector<float> m_scratch;
 
-    // Reducción de ruido entre el decodificador y el FIFO (se reinicia con cada búsqueda).
-    void configureDenoise(double amount);
+    // Reducción de ruido, ecualizador y compresor entre el decodificador y el FIFO (se reinician
+    // con cada búsqueda y arrancan un poco antes del instante pedido).
+    void configureProcessing(double denoise, const AudioEffectParams& effects);
+    bool processing() const { return m_denoiseOn || m_effects.params().processes(); }
+    // Pasa un bloque decodificado por lo anterior y deja el resultado en m_processed.
+    void process(const media::AudioChunk& chunk);
     media::Denoiser m_denoiser;
     bool m_denoiseOn = false;
-    std::vector<float> m_denoised;
+    media::AudioEffects m_effects;
+    std::vector<float> m_processed;
 
     // Ventana de muestras del medio para la lectura a velocidad variable (al revés se lee por
     // bloques que acaban donde empezó el anterior, así que se busca una vez por bloque).

@@ -7,11 +7,13 @@
 #include "engine/VideoReader.h"
 #include "ofx/OfxHost.h"
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -196,6 +198,12 @@ private:
     std::function<std::string(const core::MediaItem&)> m_pathMapper;
 };
 
+// Pico (lineal) de cada canal en un bloque mezclado: el de la mezcla y el de cada pista que suena.
+struct MixLevels {
+    std::array<float, 2> master{};
+    std::vector<std::pair<core::Id, std::array<float, 2>>> tracks;
+};
+
 // Mezclador de audio de la línea de tiempo: suma todos los tramos que suenan en un intervalo.
 // El tiempo se expresa en muestras a la frecuencia del proyecto, sin errores acumulados.
 class AudioMixer {
@@ -203,8 +211,9 @@ public:
     AudioMixer(int sampleRate = 48000, int channels = 2, size_t maxOpen = 16)
         : m_rate(sampleRate), m_channels(channels), m_maxOpen(maxOpen) {}
 
-    // Escribe en `out` (frames × canales, intercalado) el audio de [samplePos, samplePos + frames).
-    void mix(const core::Project& project, int64_t samplePos, int frames, float* out);
+    // Escribe en `out` (frames × canales, intercalado) el audio de [samplePos, samplePos + frames),
+    // con el balance de las pistas y el volumen general; `levels` recibe los picos del bloque.
+    void mix(const core::Project& project, int64_t samplePos, int frames, float* out, MixLevels* levels = nullptr);
     void clear() { m_readers.clear(); }
     int sampleRate() const { return m_rate; }
     int channels() const { return m_channels; }
@@ -226,7 +235,24 @@ private:
     size_t m_maxOpen;
     uint64_t m_tick = 0;
     std::unordered_map<std::uint64_t, Entry> m_readers;
+    // Una mezcla parcial por pista (se reutilizan entre bloques).
+    struct Bus {
+        core::Id track = core::kNoId;
+        std::vector<float> samples;
+    };
+    std::vector<Bus> m_buses;
+    std::vector<float> m_segment;
 };
+
+// Sonoridad integrada (LUFS, ITU-R BS.1770) y pico de muestra (lineal) de lo que suena un clip de
+// la secuencia activa, con su velocidad, reducción de ruido, ecualizador y compresor, sin volumen
+// ni fundidos. nullopt si el clip no existe, no tiene audio o es silencio.
+struct ClipLoudness {
+    double lufs = 0.0;
+    double peak = 0.0;
+};
+std::optional<ClipLoudness> measureClipLoudness(const core::Project& project, core::Id clipId,
+                                                const std::function<bool()>& cancelled = {});
 
 // Decodifica una imagen fija a RGBA (conserva la transparencia de PNG/WebP).
 std::shared_ptr<media::VideoFrame> loadStill(const std::string& path, std::string* error = nullptr);

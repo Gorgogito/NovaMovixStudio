@@ -218,7 +218,18 @@ void TimelinePlayer::audioLoop()
         }
 
         const int n = int(std::min<int64_t>(kAudioBlock, endSample - samplePos));
-        mixer.mix(*proj, samplePos, n, block.data());
+        engine::MixLevels levels;
+        mixer.mix(*proj, samplePos, n, block.data(), &levels);
+        {
+            const TimeUs at = samplePos * kUsPerSecond / m_sampleRate;
+            std::lock_guard lock(m_levelsMutex);
+            // Tras una búsqueda hacia atrás sobra lo posterior; y se olvida lo ya oído hace rato.
+            while (!m_levels.empty() && m_levels.back().first >= at)
+                m_levels.pop_back();
+            m_levels.emplace_back(at, std::move(levels));
+            while (m_levels.size() > 64)
+                m_levels.pop_front();
+        }
         for (size_t i = 0; i < size_t(n) * kChannels; ++i)
             block[i] = std::clamp(block[i], -1.0f, 1.0f);
 
@@ -238,6 +249,19 @@ void TimelinePlayer::audioLoop()
         if (!stale)
             samplePos += n;
     }
+}
+
+engine::MixLevels TimelinePlayer::audioLevels() const
+{
+    if (!m_playing.load())
+        return {};
+    const TimeUs now = clockUs();
+    std::lock_guard lock(m_levelsMutex);
+    // El último bloque que empieza antes de lo que se oye, si no quedó muy atrás.
+    for (auto it = m_levels.rbegin(); it != m_levels.rend(); ++it)
+        if (it->first <= now)
+            return now - it->first < 200'000 ? it->second : engine::MixLevels{};
+    return {};
 }
 
 TimeUs TimelinePlayer::clockUs() const

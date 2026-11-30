@@ -109,6 +109,18 @@ bool setReverse(Project& p, Id clipId, bool reverse);
 bool setFades(Project& p, Id clipId, FramePos fadeIn, FramePos fadeOut);
 bool setAudioFades(Project& p, Id clipId, FramePos fadeIn, FramePos fadeOut);
 bool setDenoise(Project& p, Id clipId, double amount); // 0..1; solo clips con audio
+// Admite ecualizador, compresor y normalización: clips de un medio que suenan.
+bool acceptsAudioEffects(const Project& p, Id clipId);
+// Valores fuera de rango se limitan.
+bool setAudioEffects(Project& p, Id clipId, const AudioEffectParams& effects);
+bool setTrackPan(Project& p, Id trackId, double pan); // −1..1
+bool setMasterVolume(Project& p, double volume);      // 0..4
+// Baja los clips a `gain` (0..1) mientras haya voz (`speech`, en fotogramas de la línea de tiempo),
+// con rampas de `fade` fotogramas antes y después; las pausas cortas no la sueltan. Sustituye la
+// atenuación anterior y no toca el volumen. Devuelve cuántos clips quedaron atenuados.
+int setDucking(Project& p, const std::vector<Id>& clipIds, const std::vector<std::pair<FramePos, FramePos>>& speech, double gain,
+               FramePos fade);
+bool clearDucking(Project& p, const std::vector<Id>& clipIds);
 // Transición desde el clip anterior contiguo. TransitionType::None la quita; Ofx necesita el plugin
 // (si es el que ya tenía, conserva sus parámetros).
 bool setTransition(Project& p, Id clipId, TransitionType type, FramePos duration, const std::string& ofxPlugin = {});

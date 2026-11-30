@@ -109,6 +109,12 @@ struct AudioSegment {
     float gainStart = 1.0f;   // ganancia total al principio y al final del tramo (rampa lineal)
     float gainEnd = 1.0f;
     double denoise = 0.0;     // reducción de ruido del clip (0..1)
+    AudioEffectParams effects; // ecualizador y compresor del clip
+    // Pista de la secuencia evaluada por la que suena (en un compuesto, la del compuesto) y balance
+    // estéreo acumulado de las pistas: ganancia de cada canal.
+    Id trackId = kNoId;
+    float left = 1.0f;
+    float right = 1.0f;
 
     bool varispeed() const { return sourceEnd != kNoTime; }
     // Instante de la línea de tiempo en que suena el instante `source` del medio.

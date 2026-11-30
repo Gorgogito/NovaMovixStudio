@@ -5,6 +5,7 @@
 #include "media/ImageDecoder.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace movix::engine {
@@ -467,11 +468,23 @@ AudioReader* AudioMixer::readerFor(core::Id clipId)
     return it == m_readers.end() ? nullptr : it->second.reader.get();
 }
 
-void AudioMixer::mix(const core::Project& project, int64_t samplePos, int frames, float* out)
+void AudioMixer::mix(const core::Project& project, int64_t samplePos, int frames, float* out, MixLevels* levels)
 {
-    std::memset(out, 0, size_t(frames) * size_t(m_channels) * sizeof(float));
+    const size_t size = size_t(frames) * size_t(m_channels);
     const TimeUs t0 = sampleToTime(samplePos);
     const TimeUs t1 = sampleToTime(samplePos + frames);
+    size_t buses = 0; // en uso en este bloque
+    auto busFor = [&](core::Id track) -> std::vector<float>& {
+        for (size_t i = 0; i < buses; ++i)
+            if (m_buses[i].track == track)
+                return m_buses[i].samples;
+        if (buses == m_buses.size())
+            m_buses.emplace_back();
+        Bus& bus = m_buses[buses++];
+        bus.track = track;
+        bus.samples.assign(size, 0.0f);
+        return bus.samples;
+    };
 
     for (const core::AudioSegment& seg : core::audioSegmentsIn(project, t0, t1)) {
         // Rango de muestras del bloque cubierto por el tramo.
@@ -489,6 +502,16 @@ void AudioMixer::mix(const core::Project& project, int64_t samplePos, int frames
         }
         if (e.failed)
             continue;
+        // El tramo se lee aparte, se le aplica el balance de su pista y se suma a la mezcla de esta.
+        const size_t begin = size_t(first) * size_t(m_channels), end = size_t(last) * size_t(m_channels);
+        m_segment.assign(size, 0.0f);
+        auto addToBus = [&] {
+            std::vector<float>& bus = busFor(seg.trackId);
+            for (size_t i = begin; i < end; ++i) {
+                const size_t channel = i % size_t(m_channels);
+                bus[i] += m_segment[i] * (m_channels != 2 ? 1.0f : channel == 0 ? seg.left : seg.right);
+            }
+        };
         if (seg.varispeed()) {
             // Instantes del medio en la primera y la última muestra cubiertas (recorrido lineal).
             const double span = double(seg.timelineEnd - seg.timelineStart);
@@ -497,16 +520,86 @@ void AudioMixer::mix(const core::Project& project, int64_t samplePos, int frames
                 return seg.sourceStart + TimeUs(std::llround(f * double(seg.sourceEnd - seg.sourceStart)));
             };
             e.reader->mixVarispeed(sourceAt(first), sourceAt(last), int(last - first), seg.gainStart, seg.gainEnd,
-                                   out + size_t(first) * size_t(m_channels), seg.denoise);
+                                   m_segment.data() + begin, seg.denoise, seg.effects);
+            addToBus();
             continue;
         }
         // Instante del medio que corresponde a la primera muestra cubierta.
         const TimeUs offset = sampleToTime(samplePos + first) - seg.timelineStart;
         const TimeUs sourceTime = seg.sourceStart + (seg.speed == 1.0 ? offset : TimeUs(double(offset) * seg.speed));
-        e.reader->mixInto(sourceTime, int(last - first), seg.speed, seg.gainStart, seg.gainEnd,
-                          out + size_t(first) * size_t(m_channels), seg.denoise);
+        e.reader->mixInto(sourceTime, int(last - first), seg.speed, seg.gainStart, seg.gainEnd, m_segment.data() + begin,
+                          seg.denoise, seg.effects);
+        addToBus();
     }
     evictLeastRecentlyUsed(m_readers, m_maxOpen);
+
+    std::memset(out, 0, size * sizeof(float));
+    const float master = float(project.masterVolume);
+    auto peaks = [&](const float* samples, float gain) {
+        std::array<float, 2> peak{};
+        for (size_t i = 0; i < size; ++i) {
+            const size_t channel = std::min<size_t>(i % size_t(m_channels), 1);
+            peak[channel] = std::max(peak[channel], std::abs(samples[i] * gain));
+        }
+        if (m_channels == 1)
+            peak[1] = peak[0];
+        return peak;
+    };
+    if (levels)
+        *levels = {};
+    for (size_t b = 0; b < buses; ++b) {
+        const std::vector<float>& bus = m_buses[b].samples;
+        for (size_t i = 0; i < size; ++i)
+            out[i] += bus[i] * master;
+        if (levels)
+            levels->tracks.emplace_back(m_buses[b].track, peaks(bus.data(), 1.0f));
+    }
+    if (levels)
+        levels->master = peaks(out, 1.0f);
+}
+
+std::optional<ClipLoudness> measureClipLoudness(const core::Project& project, core::Id clipId,
+                                                const std::function<bool()>& cancelled)
+{
+    const core::Clip* clip = project.findClip(clipId);
+    const core::Track* track = project.trackOfClip(clipId);
+    if (!clip || !track)
+        return std::nullopt;
+    // Un proyecto con solo ese clip, tal como suena antes de su volumen.
+    core::Project alone = project;
+    core::Clip only = *clip;
+    only.enabled = true;
+    only.volume = core::Animated(1.0);
+    only.ducking = core::Animated(1.0);
+    only.audioFx.gainDb = 0.0;
+    only.audioFadeIn = only.audioFadeOut = 0;
+    only.transitionIn = {};
+    core::Track isolated;
+    isolated.id = track->id;
+    isolated.kind = track->kind;
+    isolated.clips = {only};
+    alone.videoTracks.clear();
+    alone.audioTracks.clear();
+    alone.tracksOf(track->kind) = {isolated};
+    alone.masterVolume = 1.0;
+
+    constexpr int kRate = 48000, kBlock = kRate / 10;
+    AudioMixer mixer(kRate, 2);
+    media::LoudnessMeter meter(2);
+    std::vector<float> block(size_t(kBlock) * 2);
+    const int64_t from = mixer.timeToSample(project.settings.frameToTime(only.start));
+    const int64_t to = mixer.timeToSample(project.settings.frameToTime(only.end()));
+    for (int64_t pos = from; pos < to; pos += kBlock) {
+        if (cancelled && cancelled())
+            return std::nullopt;
+        const int n = int(std::min<int64_t>(kBlock, to - pos));
+        mixer.mix(alone, pos, n, block.data());
+        meter.add(block.data(), n);
+    }
+    const auto lufs = meter.integrated();
+    if (!lufs)
+        return std::nullopt;
+    return ClipLoudness{*lufs, meter.samplePeak()};
 }
 
 } // namespace movix::engine

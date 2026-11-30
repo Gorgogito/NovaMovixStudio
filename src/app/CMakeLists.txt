@@ -88,6 +88,8 @@ qt_add_qml_module(MovixStudio
         qml/OfxEffects.qml
         qml/KeyframeButton.qml
         qml/ShortcutsDialog.qml
+        qml/MixerPanel.qml
+        qml/DuckDialog.qml
     RESOURCES
         ${MOVIX_ICONS}
 )

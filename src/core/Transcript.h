@@ -63,6 +63,10 @@ struct SpeechRange {
     TimeUs end = 0;
 };
 
+// Tramos [desde, hasta) en fotogramas en que se oye voz en la secuencia activa, según los tramos
+// con voz de cada medio analizado; ordenados y sin solaparse.
+std::vector<std::pair<FramePos, FramePos>> speechRanges(const Project& p, const std::map<Id, std::vector<SpeechRange>>& speechByMedia);
+
 // Silencios de la línea de tiempo: donde ningún clip audible de un medio analizado tiene voz.
 // `speechByMedia` contiene los tramos con voz de cada medio analizado (los demás, p. ej. música,
 // no cuentan como voz). Solo cuentan los silencios de al menos `minSilence`, y se acortan `padding`

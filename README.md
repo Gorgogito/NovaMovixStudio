@@ -16,6 +16,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
   imagen.
 - Exportación a **GIF**, secuencias de imágenes y **solo audio** (MP3, M4A, WAV, FLAC),
   **preajustes** para redes y **cola** de exportación.
+- Audio: **mezclador** con balance y medidores, **ecualizador**, **compresor**, **normalización de
+  sonoridad** y **atenuación de la música** bajo la voz.
 
 **Novedades de la 0.4.0**
 - **OpenFX**: los plugins que renderizan con OpenGL lo hacen en la GPU; menos trabajo del
@@ -155,6 +157,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 | Nuevo / abrir / guardar | `Ctrl+N` / `Ctrl+O` / `Ctrl+S` | Importar / exportar | `Ctrl+I` / `Ctrl+E` |
 | Crear / deshacer clip compuesto | `Ctrl+G` / `Ctrl+Mayús+G` | Abrir clip compuesto | doble clic |
 | Congelar fotograma | `Mayús+F` | Guardar fotograma como imagen | `Ctrl+Mayús+E` |
+| Mezclador de audio | `Ctrl+Mayús+M` | | |
 
 ## Arquitectura
 

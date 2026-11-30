@@ -45,6 +45,7 @@ ShortcutController::ShortcutController(QObject* parent) : QObject(parent)
         {"zoomOut", tr("Alejar la línea de tiempo"), view, {"-"}},
         {"fitAll", tr("Ajustar todo"), view, {"Shift+Z"}},
         {"snapping", tr("Imán"), view, {"N"}},
+        {"mixer", tr("Mezclador de audio"), view, {"Ctrl+Shift+M"}},
     };
     QSettings settings;
     settings.beginGroup(QStringLiteral("atajos"));

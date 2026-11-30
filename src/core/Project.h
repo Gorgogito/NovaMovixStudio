@@ -2,6 +2,7 @@
 
 #include "core/Animated.h"
 #include "core/Effects.h"
+#include "media/AudioEffectParams.h"
 #include "media/Time.h"
 
 #include <cstdint>
@@ -179,6 +180,8 @@ struct Clip {
     FramePos audioFadeOut = 0;
     bool audioDetached = false; // el audio de este clip de video se separó a otra pista
     double denoise = 0.0;       // reducción de ruido del audio (0 = ninguna, 1 = máxima)
+    AudioEffectParams audioFx; // ecualizador, compresor y normalización (clips de un medio)
+    Animated ducking{1.0};      // atenuación automática bajo la voz: multiplica a `volume`
     std::optional<TitleStyle> title;
     // Generador OpenFX: la imagen la crea el plugin (sin medio); sus parámetros, en fotogramas del clip.
     std::optional<OfxEffect> generator;
@@ -210,6 +213,7 @@ struct Track {
     bool hidden = false;   // oculta el video de la pista
     bool locked = false;   // impide editarla
     double volume = 1.0;   // ganancia de la pista (se multiplica por la de cada clip)
+    double pan = 0.0;      // balance estéreo: −1 = solo izquierda, 0 = centro, 1 = solo derecha
     std::vector<Clip> clips;
     bool operator==(const Track&) const = default;
 };
@@ -240,6 +244,7 @@ struct Project {
     // Pistas de audio: A1, A2...
     std::vector<Track> audioTracks;
     std::vector<Marker> markers; // de la secuencia activa, ordenados por fotograma
+    double masterVolume = 1.0;   // ganancia de la mezcla completa
     // Las pistas de arriba son las de la secuencia que se está editando (`activeSequence`); las
     // demás se guardan en `sequences`. La principal (`mainSequence`) es la que se exporta.
     std::vector<Sequence> sequences;

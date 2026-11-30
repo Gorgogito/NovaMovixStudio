@@ -88,6 +88,8 @@ public:
     // Último fotograma mostrado, sin efectos sobre el ritmo (p. ej. para muestrear un color).
     std::shared_ptr<const engine::FrameBundle> displayedFrame();
     TimeUs clockUs() const;
+    // Picos de lo que se está oyendo (en pausa, ceros).
+    engine::MixLevels audioLevels() const;
 
 signals:
     void playingChanged();
@@ -156,6 +158,9 @@ private:
     bool m_audioSeekPending = false;
     TimeUs m_audioSeekTarget = 0;
     std::atomic<bool> m_audioQuit{false};
+    // Picos de los bloques mezclados por adelantado, por su instante (con m_levelsMutex).
+    mutable std::mutex m_levelsMutex;
+    std::deque<std::pair<TimeUs, engine::MixLevels>> m_levels;
 
     // Estadísticas
     QTimer m_tick;

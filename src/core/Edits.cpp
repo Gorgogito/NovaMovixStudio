@@ -29,7 +29,7 @@ void forEachAnimated(Clip& c, const auto& fn)
 {
     Transform& t = c.transform;
     for (Animated* a : {&t.x, &t.y, &t.scale, &t.rotation, &t.opacity, &t.cropLeft, &t.cropTop, &t.cropRight, &t.cropBottom, &t.anchorX,
-                        &t.anchorY, &c.volume, &c.speedRamp})
+                        &t.anchorY, &c.volume, &c.speedRamp, &c.ducking})
         fn(*a);
     for (Mask& m : c.masks)
         for (Animated* a : {&m.x, &m.y, &m.width, &m.height, &m.rotation, &m.feather})
@@ -530,7 +530,7 @@ std::optional<Clip> retimeForCompound(const Project& p, const Clip& comp, const 
     auto map = [&](std::int64_t rel) { return compFrame(double(s.frameToTime(piece.start + rel))) - lo; };
     Transform& tr = out.transform;
     for (Animated* a : {&tr.x, &tr.y, &tr.scale, &tr.rotation, &tr.opacity, &tr.cropLeft, &tr.cropTop, &tr.cropRight, &tr.cropBottom,
-                        &tr.anchorX, &tr.anchorY, &out.volume})
+                        &tr.anchorX, &tr.anchorY, &out.volume, &out.ducking})
         remapKeys(a->keys, map, flip);
     for (Mask& m : out.masks) {
         for (Animated* a : {&m.x, &m.y, &m.width, &m.height, &m.rotation, &m.feather})
@@ -1009,6 +1009,20 @@ bool setTrackVolume(Project& p, Id trackId, double volume)
     return setTrackField(p, trackId, std::clamp(volume, 0.0, 4.0), &Track::volume);
 }
 
+bool setTrackPan(Project& p, Id trackId, double pan)
+{
+    return setTrackField(p, trackId, std::clamp(pan, -1.0, 1.0), &Track::pan);
+}
+
+bool setMasterVolume(Project& p, double volume)
+{
+    volume = std::clamp(volume, 0.0, 4.0);
+    if (p.masterVolume == volume)
+        return false;
+    p.masterVolume = volume;
+    return true;
+}
+
 // --- Clips ---
 
 FramePos availableFrames(const Project& p, const MediaItem& media, TimeUs sourceIn, double speed)
@@ -1148,6 +1162,99 @@ bool setDenoise(Project& p, Id clipId, double amount)
         return false;
     c->denoise = amount;
     return true;
+}
+
+bool acceptsAudioEffects(const Project& p, Id clipId)
+{
+    const Clip* c = p.findClip(clipId);
+    const Track* t = p.trackOfClip(clipId);
+    if (!c || !t || c->isGenerated() || c->freeze || (t->kind == TrackKind::Video && c->audioDetached))
+        return false;
+    const MediaItem* m = p.findMedia(c->mediaId);
+    return m && m->hasAudio;
+}
+
+bool setAudioEffects(Project& p, Id clipId, const AudioEffectParams& effects)
+{
+    if (!acceptsAudioEffects(p, clipId) || p.trackOfClip(clipId)->locked)
+        return false;
+    AudioEffectParams fx = effects;
+    for (double& g : fx.eq)
+        g = std::clamp(g, -12.0, 12.0);
+    fx.threshold = std::clamp(fx.threshold, -60.0, 0.0);
+    fx.ratio = std::clamp(fx.ratio, 1.0, 20.0);
+    fx.gainDb = std::clamp(fx.gainDb, -40.0, 40.0);
+    Clip* c = p.findClip(clipId);
+    if (c->audioFx == fx)
+        return false;
+    c->audioFx = fx;
+    return true;
+}
+
+int setDucking(Project& p, const std::vector<Id>& clipIds, const std::vector<std::pair<FramePos, FramePos>>& speech, double gain,
+               FramePos fade)
+{
+    gain = std::clamp(gain, 0.0, 1.0);
+    fade = std::max<FramePos>(1, fade);
+    // Tramos de voz ordenados; los separados por menos de dos rampas se unen.
+    std::vector<std::pair<FramePos, FramePos>> ranges = speech;
+    std::erase_if(ranges, [](const auto& r) { return r.second <= r.first; });
+    std::sort(ranges.begin(), ranges.end());
+    std::vector<std::pair<FramePos, FramePos>> merged;
+    for (const auto& r : ranges) {
+        if (!merged.empty() && r.first - merged.back().second <= 2 * fade)
+            merged.back().second = std::max(merged.back().second, r.second);
+        else
+            merged.push_back(r);
+    }
+    auto envelope = [&](FramePos t) {
+        double value = 1.0;
+        for (const auto& [a, b] : merged) {
+            double v = 1.0;
+            if (t >= a && t <= b)
+                v = gain;
+            else if (t > a - fade && t < a)
+                v = 1.0 + (gain - 1.0) * double(t - (a - fade)) / double(fade);
+            else if (t > b && t < b + fade)
+                v = gain + (1.0 - gain) * double(t - b) / double(fade);
+            value = std::min(value, v);
+        }
+        return value;
+    };
+
+    int changed = 0;
+    for (Id id : clipIds) {
+        auto loc = p.locateClip(id);
+        if (!loc.track || loc.track->locked)
+            continue;
+        Clip& c = *loc.clip();
+        // Los quiebres de la envolvente dentro del clip y sus dos extremos.
+        std::map<FramePos, double> points{{0, envelope(c.start)}, {c.duration - 1, envelope(c.end() - 1)}};
+        for (const auto& [a, b] : merged)
+            for (FramePos t : {a - fade, a, b, b + fade})
+                if (t > c.start && t < c.end() - 1)
+                    points[t - c.start] = envelope(t);
+        Animated ducking(1.0);
+        if (std::any_of(points.begin(), points.end(), [](const auto& pt) { return pt.second < 1.0 - 1e-9; }))
+            for (const auto& [frame, value] : points)
+                ducking.setKey(frame, value, Interpolation::Linear);
+        changed += ducking.isAnimated() ? 1 : 0;
+        c.ducking = ducking;
+    }
+    return changed;
+}
+
+bool clearDucking(Project& p, const std::vector<Id>& clipIds)
+{
+    bool changed = false;
+    for (Id id : clipIds) {
+        auto loc = p.locateClip(id);
+        if (!loc.track || loc.track->locked || loc.clip()->ducking == Animated(1.0))
+            continue;
+        loc.clip()->ducking = Animated(1.0);
+        changed = true;
+    }
+    return changed;
 }
 
 bool setTranscript(Project& p, Id mediaId, TranscriptRef transcript)
@@ -2076,6 +2183,8 @@ Id detachAudio(Project& p, Id clipId)
     audio.audioFadeIn = source.audioFadeIn;
     audio.audioFadeOut = source.audioFadeOut;
     audio.denoise = source.denoise;
+    audio.audioFx = source.audioFx;
+    audio.ducking = source.ducking;
     insertSorted(*target, audio);
 
     Clip* original = p.findClip(clipId); // la inserción pudo reubicar vectores de otras pistas

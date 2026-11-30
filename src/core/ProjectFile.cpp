@@ -380,6 +380,17 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
         };
         if (c.denoise > 0)
             o["denoise"] = c.denoise;
+        if (c.audioFx != AudioEffectParams{}) {
+            QJsonArray eq;
+            for (double gain : c.audioFx.eq)
+                eq.append(gain);
+            o["audioFx"] = QJsonObject{{"eq", eq},
+                                       {"threshold", c.audioFx.threshold},
+                                       {"ratio", c.audioFx.ratio},
+                                       {"gainDb", c.audioFx.gainDb}};
+        }
+        if (c.ducking != Animated(1.0))
+            o["ducking"] = animatedToJson(c.ducking);
         if (c.hasRamp())
             o["speedRamp"] = animatedToJson(c.speedRamp);
         if (c.reverse)
@@ -438,6 +449,7 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
         {"hidden", t.hidden},
         {"locked", t.locked},
         {"volume", t.volume},
+        {"pan", t.pan},
         {"clips", clips},
     };
 }
@@ -452,6 +464,7 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
     t.hidden = o["hidden"].toBool();
     t.locked = o["locked"].toBool();
     t.volume = o["volume"].toDouble(1.0);
+    t.pan = std::clamp(o["pan"].toDouble(0.0), -1.0, 1.0);
     for (const QJsonValue& v : o["clips"].toArray()) {
         const QJsonObject c = v.toObject();
         Clip clip;
@@ -489,6 +502,18 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
         clip.audioFadeIn = c["audioFades"].toArray().at(0).toInteger();
         clip.audioFadeOut = c["audioFades"].toArray().at(1).toInteger();
         clip.audioDetached = c["audioDetached"].toBool();
+        if (c.contains("audioFx")) {
+            const QJsonObject fx = c["audioFx"].toObject();
+            const QJsonArray eq = fx["eq"].toArray();
+            for (int i = 0; i < kEqBands; ++i)
+                clip.audioFx.eq[size_t(i)] = eq.at(i).toDouble(0.0);
+            const AudioEffectParams defaults;
+            clip.audioFx.threshold = fx["threshold"].toDouble(defaults.threshold);
+            clip.audioFx.ratio = fx["ratio"].toDouble(defaults.ratio);
+            clip.audioFx.gainDb = fx["gainDb"].toDouble(0.0);
+        }
+        if (c.contains("ducking"))
+            clip.ducking = animatedFromJson(c["ducking"], 1.0);
         if (c.contains("multicam") && clip.isCompound()) {
             const QJsonObject mc = c["multicam"].toObject();
             clip.angle = std::max(0, mc["angle"].toInt());
@@ -669,6 +694,7 @@ QByteArray serializeProject(const Project& p, const QString& projectFilePath)
         {"videoTracks", video},
         {"audioTracks", audio},
         {"markers", markersToJson(p.markers)},
+        {"masterVolume", p.masterVolume},
         // Las pistas de arriba son las de la secuencia activa; el resto, en "sequences".
         {"activeSequence", QJsonObject{{"id", qint64(p.activeSequence)}, {"name", QString::fromStdString(p.activeName)}}},
         {"mainSequence", qint64(p.mainSequence)},
@@ -740,6 +766,7 @@ LoadResult deserializeProject(const QByteArray& json, const QString& projectFile
     for (const QJsonValue& v : root["audioTracks"].toArray())
         p.audioTracks.push_back(trackFromJson(v.toObject(), TrackKind::Audio, projectDir, result.missingMedia));
     p.markers = markersFromJson(root["markers"]);
+    p.masterVolume = std::clamp(root["masterVolume"].toDouble(1.0), 0.0, 4.0);
     for (const QJsonValue& v : root["sequences"].toArray()) {
         const QJsonObject o = v.toObject();
         Sequence seq;

@@ -164,6 +164,7 @@ ApplicationWindow {
     Shortcut { sequences: keys.keys.zoomOut; onActivated: timeline.zoomBy(1 / 1.5) }
     Shortcut { sequences: keys.keys.fitAll; onActivated: timeline.fitAll() }
     Shortcut { sequences: keys.keys.snapping; onActivated: timeline.snapping = !timeline.snapping }
+    Shortcut { sequences: keys.keys.mixer; onActivated: mixerPanel.visible = !mixerPanel.visible }
     // Multicámara: 1–9 cortan al ángulo en el cabezal (también reproduciendo).
     Instantiator {
         model: 9
@@ -302,6 +303,7 @@ ApplicationWindow {
             MenuItem { text: qsTr("Ajustar &todo") + "\t" + keys.text("fitAll"); onTriggered: timeline.fitAll() }
             MenuItem { text: qsTr("&Imán") + "\t" + keys.text("snapping"); checkable: true; checked: timeline.snapping; onTriggered: timeline.snapping = checked }
             MenuItem { text: qsTr("Usar &proxies en la vista previa"); checkable: true; checked: project.useProxies; onTriggered: project.useProxies = checked }
+            MenuItem { text: qsTr("&Mezclador de audio") + "\t" + keys.text("mixer"); checkable: true; checked: mixerPanel.visible; onTriggered: mixerPanel.visible = checked }
             MenuSeparator {}
             Menu {
                 id: hdrMonitorMenu
@@ -353,6 +355,7 @@ ApplicationWindow {
             MenuItem { text: qsTr("Marcar los &pulsos de la música"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.markBeats() }
             MenuItem { text: qsTr("Dividir en &escenas"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.splitScenes() }
             MenuItem { text: qsTr("Separar &voz y música"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.separateVoice() }
+            MenuItem { text: qsTr("Ate&nuar la música bajo la voz…"); enabled: !ai.busy && project.selection.length > 0; onTriggered: duckDialog.open() }
             MenuSeparator {}
             MenuItem { text: qsTr("Quitar el fondo (&personas)"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.removeBackground("portrait") }
             MenuItem { text: qsTr("Quitar el fondo (cualquier &sujeto)"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.removeBackground("general") }
@@ -466,12 +469,25 @@ ApplicationWindow {
             }
         }
 
-        Timeline {
-            id: timeline
+        SplitView {
             SplitView.preferredHeight: 320
             SplitView.minimumHeight: 200
-            project: project
-            onActivated: viewer.showTimeline()
+            orientation: Qt.Horizontal
+
+            Timeline {
+                id: timeline
+                SplitView.fillWidth: true
+                SplitView.minimumWidth: 400
+                project: project
+                onActivated: viewer.showTimeline()
+            }
+            MixerPanel {
+                id: mixerPanel
+                visible: false
+                SplitView.preferredWidth: preferredWidth
+                SplitView.minimumWidth: 170
+                project: project
+            }
         }
     }
 
@@ -622,6 +638,7 @@ ApplicationWindow {
     SubtitlesDialog { id: subtitlesDialog; ai: ai }
     ModelsDialog { id: modelsDialog; ai: ai }
     SilenceDialog { id: silenceDialog; ai: ai }
+    DuckDialog { id: duckDialog; ai: ai }
     TtsDialog { id: ttsDialog; ai: ai }
     TranslateDialog { id: translateDialog; ai: ai }
     FileDialog {

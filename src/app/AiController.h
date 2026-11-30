@@ -69,6 +69,9 @@ public:
     // Detecta la voz de los medios audibles y elimina los silencios de la línea de tiempo (en todas
     // las pistas desbloqueadas, cerrando huecos).
     Q_INVOKABLE void removeSilences(double threshold, int minSilenceMs, int paddingMs);
+    // Baja los clips seleccionados (la música) `reductionDb` decibelios mientras se oye voz en los
+    // demás, con rampas de `fadeSeconds`.
+    Q_INVOKABLE void duckMusic(double reductionDb, double fadeSeconds);
     // Marca los pulsos de la música del clip seleccionado (con audio) en la línea de tiempo.
     Q_INVOKABLE void markBeats();
     // Divide los clips seleccionados en los cambios de escena del primero de video.
@@ -124,7 +127,10 @@ signals:
     void notice(const QString& message);
 
 private:
-    enum class Task { None, Download, Transcribe, Silences, Beats, Scenes, Speak, Translate, Separate, Matte, Upscale, SlowMotion, Track, Reframe };
+    enum class Task {
+        None, Download, Transcribe, Silences, Duck, Beats, Scenes, Speak, Translate, Separate, Matte, Upscale, SlowMotion, Track,
+        Reframe
+    };
     // Clip sobre el que se analiza (pulsos, escenas) y cómo se lleva su tiempo a la línea de tiempo.
     struct ClipContext {
         movix::core::Id clipId = movix::core::kNoId;
@@ -152,6 +158,12 @@ private:
     void continueTask();
     void completeTranscription();
     void completeSilences();
+    void completeDucking();
+    // La línea de tiempo sin los clips que se atenúan: de ella sale la voz.
+    movix::core::Project voiceOnly() const;
+    std::vector<movix::core::Id> m_duckTargets;
+    double m_duckGain = 0.25;
+    double m_duckFade = 0.4;
     void onDownloadFinished(const QString& modelId, bool ok, const QString& error);
     void onJobFinished(int job, const QJsonObject& result);
     void onJobFailed(int job, const QString& error, bool canceled);

@@ -497,9 +497,15 @@ iniciada el 30-11-2026.
       cuadrado, WhatsApp) con aviso si la proporción deja franjas, y cola de exportación: cada
       trabajo guarda el proyecto tal como estaba al añadirlo; cancelar detiene la cola. La cola no
       se conserva al cerrar la aplicación
-- [ ] Medidores de nivel y mezclador de pistas con paneo
-- [ ] Ecualizador, compresor y normalización LUFS
-- [ ] Atenuar la música bajo la voz
+- [x] Mezclador (Ver → Mezclador de audio, `Ctrl+Mayús+M`): por pista, volumen en dB, balance y
+      silencio; volumen general; medidores de pico con aviso de saturación de lo que se oye
+- [x] Por clip de un medio: ecualizador de cinco bandas con preajustes y compresor, aplicados igual
+      al reproducir y al exportar (al buscar arrancan 0,3 s antes)
+- [x] Normalizar la sonoridad a −14, −16 o −23 LUFS (ITU-R BS.1770, medida del clip en segundo
+      plano), limitada para que el pico no pase de −1 dBFS
+- [x] Atenuar la música bajo la voz (IA → «Atenuar la música bajo la voz…»): detecta la voz en lo
+      demás que suena y baja los clips elegidos con rampas, sin tocar su volumen; se puede quitar
+- [x] `.mxproj` v12. El balance, los efectos y la atenuación no tienen equivalente en OTIO
 - [ ] Grabar voz en off
 - [ ] Estabilización
 - [ ] Reducir ruido y parpadeo de video, corregir lente

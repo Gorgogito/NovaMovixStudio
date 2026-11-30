@@ -11,7 +11,7 @@ namespace {
 // Un salto hacia delante menor que esto se resuelve descartando muestras en vez de buscar.
 constexpr TimeUs kMaxSkipAhead = 500'000;
 constexpr int kTempoBlock = 1024;
-constexpr TimeUs kDenoisePreroll = 300'000;
+constexpr TimeUs kPreroll = 300'000; // contexto para la reducción de ruido y los filtros
 } // namespace
 
 bool AudioReader::open(const std::string& path, int sampleRate, int channels, std::string* error)
@@ -25,16 +25,25 @@ bool AudioReader::open(const std::string& path, int sampleRate, int channels, st
     m_eof = false;
     m_tempoSpeed = 0.0;
     m_denoiseOn = false;
+    m_effects.configure(sampleRate, channels, {});
     return m_decoder.open(path, sampleRate, channels, error);
 }
 
-void AudioReader::configureDenoise(double amount)
+void AudioReader::configureProcessing(double denoise, const AudioEffectParams& effects)
 {
-    const std::string model = amount > 0.001 ? media::denoiseModel() : std::string();
+    const std::string model = denoise > 0.001 ? media::denoiseModel() : std::string();
     const bool want = !model.empty();
-    if (want == m_denoiseOn && (!want || (m_denoiser.amount() == std::clamp(amount, 0.0, 1.0) && m_denoiser.model() == model)))
+    const bool sameDenoise = want == m_denoiseOn
+        && (!want || (m_denoiser.amount() == std::clamp(denoise, 0.0, 1.0) && m_denoiser.model() == model));
+    // La ganancia de normalización no cambia las muestras que se procesan aquí.
+    const AudioEffectParams& current = m_effects.params();
+    const bool sameEffects = current.eq == effects.eq && current.ratio == effects.ratio
+        && (!effects.hasCompressor() || current.threshold == effects.threshold);
+    if (sameDenoise && sameEffects)
         return;
-    m_denoiseOn = want && m_denoiser.init(m_rate, m_channels, model, amount);
+    if (!sameDenoise)
+        m_denoiseOn = want && m_denoiser.init(m_rate, m_channels, model, denoise);
+    m_effects.configure(m_rate, m_channels, effects);
     // Lo ya decodificado se procesó con otro ajuste: se vuelve a leer desde donde toque.
     m_fifo.clear();
     m_fifoRead = 0;
@@ -42,6 +51,16 @@ void AudioReader::configureDenoise(double amount)
     m_consumed = 0;
     m_eof = false;
     m_tempoBase = kNoTime;
+}
+
+void AudioReader::process(const media::AudioChunk& chunk)
+{
+    m_processed.clear();
+    if (m_denoiseOn)
+        m_denoiser.process(chunk.samples.data(), chunk.frames, m_processed);
+    else
+        m_processed.assign(chunk.samples.begin(), chunk.samples.end());
+    m_effects.process(m_processed.data(), int(m_processed.size() / size_t(m_channels)));
 }
 
 void AudioReader::seekTo(TimeUs t)
@@ -53,26 +72,28 @@ void AudioReader::seekTo(TimeUs t)
     m_basePts = kNoTime;
     m_consumed = 0;
     m_eof = false;
-    if (!m_denoiseOn) {
+    if (!processing()) {
         m_decoder.seek(t);
         return;
     }
-    // La red de RNNoise necesita contexto: se arranca un poco antes y se descarta lo anterior a `t`.
-    m_denoiser.reset();
-    const TimeUs from = std::max<TimeUs>(0, t - kDenoisePreroll);
+    // La red de RNNoise y los filtros necesitan contexto: se arranca un poco antes y se descarta lo
+    // anterior a `t`.
+    if (m_denoiseOn)
+        m_denoiser.reset();
+    m_effects.reset();
+    const TimeUs from = std::max<TimeUs>(0, t - kPreroll);
     m_decoder.seek(from);
     int64_t discard = (t - from) * m_rate / kUsPerSecond; // frames de salida previos a `t`
     while (discard > 0) {
         if (!m_decoder.read(m_chunk))
             break;
-        m_denoised.clear();
-        m_denoiser.process(m_chunk.samples.data(), m_chunk.frames, m_denoised);
-        const int64_t frames = int64_t(m_denoised.size()) / m_channels;
+        process(m_chunk);
+        const int64_t frames = int64_t(m_processed.size()) / m_channels;
         const int64_t drop = std::min(frames, discard);
         discard -= drop;
         if (drop < frames) {
             m_basePts = t;
-            m_fifo.insert(m_fifo.end(), m_denoised.begin() + std::ptrdiff_t(drop * m_channels), m_denoised.end());
+            m_fifo.insert(m_fifo.end(), m_processed.begin() + std::ptrdiff_t(drop * m_channels), m_processed.end());
         }
     }
     if (discard > 0) // el medio terminó antes de llegar a `t`
@@ -87,9 +108,10 @@ bool AudioReader::fill(int frames)
         if (!m_decoder.read(m_chunk)) {
             m_eof = true;
             if (m_denoiseOn) { // la cola retenida por el filtro
-                m_denoised.clear();
-                m_denoiser.flush(m_denoised);
-                m_fifo.insert(m_fifo.end(), m_denoised.begin(), m_denoised.end());
+                m_processed.clear();
+                m_denoiser.flush(m_processed);
+                m_effects.process(m_processed.data(), int(m_processed.size() / size_t(m_channels)));
+                m_fifo.insert(m_fifo.end(), m_processed.begin(), m_processed.end());
             }
             break;
         }
@@ -102,17 +124,15 @@ bool AudioReader::fill(int frames)
             m_fifo.erase(m_fifo.begin(), m_fifo.begin() + std::ptrdiff_t(m_fifoRead * size_t(m_channels)));
             m_fifoRead = 0;
         }
-        if (m_denoiseOn) {
-            m_denoised.clear();
-            m_denoiser.process(m_chunk.samples.data(), m_chunk.frames, m_denoised);
-            m_fifo.insert(m_fifo.end(), m_denoised.begin(), m_denoised.end());
+        if (processing()) {
+            process(m_chunk);
+            m_fifo.insert(m_fifo.end(), m_processed.begin(), m_processed.end());
         } else {
             m_fifo.insert(m_fifo.end(), m_chunk.samples.begin(), m_chunk.samples.end());
         }
     }
     return available() >= frames;
 }
-
 void AudioReader::readSource(TimeUs t, int frames, float* dst)
 {
     std::memset(dst, 0, size_t(frames) * size_t(m_channels) * sizeof(float));
@@ -225,11 +245,15 @@ void AudioReader::ensureWindow(TimeUs lo, TimeUs hi, bool forward)
     m_winFrames = frames;
 }
 
-void AudioReader::mixVarispeed(TimeUs from, TimeUs to, int frames, float gainStart, float gainEnd, float* out, double denoise)
+void AudioReader::mixVarispeed(TimeUs from, TimeUs to, int frames, float gainStart, float gainEnd, float* out, double denoise,
+                               const AudioEffectParams& effects)
 {
     if (!m_decoder.isOpen() || frames <= 0)
         return;
-    configureDenoise(denoise);
+    const AudioEffectParams before = m_effects.params();
+    configureProcessing(denoise, effects);
+    if (before != m_effects.params())
+        m_winStart = kNoTime; // la ventana se leyó con otros ajustes
     ensureWindow(std::min(from, to), std::max(from, to), from <= to);
     const float step = frames > 1 ? (gainEnd - gainStart) / float(frames) : 0.0f;
     for (int i = 0; i < frames; ++i) {
@@ -247,11 +271,12 @@ void AudioReader::mixVarispeed(TimeUs from, TimeUs to, int frames, float gainSta
     }
 }
 
-void AudioReader::mixInto(TimeUs t, int frames, double speed, float gainStart, float gainEnd, float* out, double denoise)
+void AudioReader::mixInto(TimeUs t, int frames, double speed, float gainStart, float gainEnd, float* out, double denoise,
+                          const AudioEffectParams& effects)
 {
     if (!m_decoder.isOpen() || frames <= 0)
         return;
-    configureDenoise(denoise);
+    configureProcessing(denoise, effects);
     m_scratch.resize(size_t(frames) * size_t(m_channels));
     if (std::abs(speed - 1.0) < 1e-9)
         readSource(t, frames, m_scratch.data());

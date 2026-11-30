@@ -25,7 +25,9 @@ namespace movix::core {
 // Versión 9 (F6): parámetros de los efectos OpenFX con keyframes.
 // Versión 10 (F6): generadores y transiciones OpenFX.
 // Versión 11 (F7): punto de anclaje, espejo y fotogramas congelados.
-inline constexpr int kProjectFormatVersion = 11;
+// Versión 12 (F7): balance de pistas, volumen general, ecualizador, compresor, normalización y
+// atenuación automática.
+inline constexpr int kProjectFormatVersion = 12;
 inline constexpr const char* kProjectExtension = "mxproj";
 
 struct LoadResult {
