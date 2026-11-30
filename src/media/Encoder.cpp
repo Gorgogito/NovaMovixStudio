@@ -8,6 +8,9 @@
 #include <mutex>
 
 extern "C" {
+#include <libavfilter/avfilter.h>
+#include <libavfilter/buffersink.h>
+#include <libavfilter/buffersrc.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/opt.h>
 #include <libswresample/swresample.h>
@@ -144,6 +147,11 @@ struct Encoder::Impl {
     FramePtr vframe;
     SwsContext* sws = nullptr;
     int64_t vpts = 0;
+    // GIF: un grafo que calcula una paleta de 256 colores para cada fotograma y lo reduce a ella.
+    AVFilterGraph* graph = nullptr;
+    AVFilterContext* graphIn = nullptr;
+    AVFilterContext* graphOut = nullptr;
+    FramePtr paletted;
 
     CodecContextPtr actx;
     AVStream* astream = nullptr;
@@ -163,6 +171,9 @@ struct Encoder::Impl {
             sws = nullptr;
         }
         swr_free(&swr);
+        avfilter_graph_free(&graph);
+        graphIn = graphOut = nullptr;
+        paletted.reset();
         vctx.reset();
         actx.reset();
         vframe.reset();
@@ -198,6 +209,47 @@ struct Encoder::Impl {
         }
     }
 
+    bool openGifGraph()
+    {
+        const VideoEncoderSettings& s = settings.video;
+        graph = avfilter_graph_alloc();
+        const std::string args = "video_size=" + std::to_string(s.width) + "x" + std::to_string(s.height) + ":pix_fmt=rgba:time_base="
+            + std::to_string(s.fpsDen) + "/" + std::to_string(s.fpsNum) + ":pixel_aspect=1/1";
+        bool ok = graph
+            && avfilter_graph_create_filter(&graphIn, avfilter_get_by_name("buffer"), "in", args.c_str(), nullptr, graph) >= 0
+            && avfilter_graph_create_filter(&graphOut, avfilter_get_by_name("buffersink"), "out", nullptr, nullptr, graph) >= 0;
+        if (ok) {
+            AVFilterInOut* outputs = avfilter_inout_alloc();
+            AVFilterInOut* inputs = avfilter_inout_alloc();
+            outputs->name = av_strdup("in");
+            outputs->filter_ctx = graphIn;
+            inputs->name = av_strdup("out");
+            inputs->filter_ctx = graphOut;
+            const char* chain = "[in]split[a][b];[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1:dither=sierra2_4a[out]";
+            ok = avfilter_graph_parse_ptr(graph, chain, &inputs, &outputs, nullptr) >= 0 && avfilter_graph_config(graph, nullptr) >= 0;
+            avfilter_inout_free(&inputs);
+            avfilter_inout_free(&outputs);
+        }
+        paletted.reset(av_frame_alloc());
+        return ok ? true : fail("No se pudo preparar la paleta de colores del GIF.");
+    }
+
+    // Codifica los fotogramas que el grafo del GIF ya tenga listos.
+    bool encodeFiltered()
+    {
+        while (av_buffersink_get_frame(graphOut, paletted.get()) >= 0) {
+            paletted->pts = av_rescale_q(paletted->pts, av_buffersink_get_time_base(graphOut), vctx->time_base);
+            paletted->duration = 1;
+            const int ret = avcodec_send_frame(vctx.get(), paletted.get());
+            av_frame_unref(paletted.get());
+            if (ret < 0)
+                return fail("Error del codificador de video: " + ffmpegError(ret));
+            if (!drain(vctx.get(), vstream))
+                return false;
+        }
+        return true;
+    }
+
     bool openVideo()
     {
         const VideoEncoderSettings& s = settings.video;
@@ -210,7 +262,8 @@ struct Encoder::Impl {
         vctx->time_base = AVRational{s.fpsDen, s.fpsNum};
         vctx->framerate = AVRational{s.fpsNum, s.fpsDen};
         vctx->sample_aspect_ratio = AVRational{1, 1};
-        vctx->pix_fmt = choosePixelFormat(vctx.get(), codec, s.tenBit);
+        const bool gif = s.codec == "gif";
+        vctx->pix_fmt = gif ? AV_PIX_FMT_PAL8 : choosePixelFormat(vctx.get(), codec, s.tenBit);
         if (vctx->pix_fmt == AV_PIX_FMT_NONE)
             return fail("El códec " + s.codec + " no admite 10 bits; para HDR usa HEVC, AV1, VP9 o ProRes.");
         vctx->gop_size = s.gop > 0 ? s.gop : std::max(1, 2 * s.fpsNum / std::max(1, s.fpsDen)); // keyframe cada ~2 s
@@ -266,6 +319,16 @@ struct Encoder::Impl {
         vstream->avg_frame_rate = vctx->framerate;
 
         vframe.reset(av_frame_alloc());
+        if (gif) { // la conversión de color la hace el grafo, a partir de RGBA de 8 bits
+            if (s.input16)
+                return fail("El GIF solo admite imágenes de 8 bits.");
+            vframe->format = AV_PIX_FMT_RGBA;
+            vframe->width = s.width;
+            vframe->height = s.height;
+            if (av_frame_get_buffer(vframe.get(), 0) < 0)
+                return fail("Sin memoria para el fotograma de salida.");
+            return openGifGraph();
+        }
         vframe->format = vctx->pix_fmt;
         vframe->width = s.width;
         vframe->height = s.height;
@@ -381,6 +444,11 @@ bool Encoder::open(const EncoderSettings& settings, std::string* error)
     const std::string name = d->fmt->oformat->name;
     if (name.find("mp4") != std::string::npos || name.find("mov") != std::string::npos)
         av_dict_set(&muxOpts, "movflags", "+faststart", 0); // reproducible antes de descargarse completo
+    if (name == "gif" && settings.hasVideo) { // se repite sin fin; el último fotograma dura como los demás
+        const int64_t centiseconds = av_rescale(100, settings.video.fpsDen, std::max(1, settings.video.fpsNum));
+        av_dict_set_int(&muxOpts, "final_delay", std::max<int64_t>(1, centiseconds), 0);
+        av_dict_set(&muxOpts, "loop", "0", 0);
+    }
     ret = avformat_write_header(d->fmt, &muxOpts);
     av_dict_free(&muxOpts);
     if (ret < 0) {
@@ -397,6 +465,17 @@ bool Encoder::writeVideo(const uint8_t* rgba, int stride)
         return false;
     if (av_frame_make_writable(d->vframe.get()) < 0)
         return d->fail("Sin memoria para el fotograma de salida.");
+    if (d->graph) {
+        const int h = d->settings.video.height;
+        const size_t row = size_t(d->settings.video.width) * 4;
+        for (int y = 0; y < h; ++y)
+            std::memcpy(d->vframe->data[0] + ptrdiff_t(y) * d->vframe->linesize[0], rgba + ptrdiff_t(y) * stride, row);
+        d->vframe->pts = d->vpts++;
+        const int ret = av_buffersrc_add_frame_flags(d->graphIn, d->vframe.get(), AV_BUFFERSRC_FLAG_KEEP_REF);
+        if (ret < 0)
+            return d->fail("Error al preparar el fotograma del GIF: " + ffmpegError(ret));
+        return d->encodeFiltered();
+    }
     const uint8_t* src[1] = {rgba};
     const int srcStride[1] = {stride};
     sws_scale(d->sws, src, srcStride, 0, d->settings.video.height, d->vframe->data, d->vframe->linesize);
@@ -487,6 +566,10 @@ bool Encoder::finish(std::string* error)
         d->afifo.clear();
         avcodec_send_frame(d->actx.get(), nullptr);
         if (!d->drain(d->actx.get(), d->astream))
+            return fail();
+    }
+    if (d->graph) { // los fotogramas que el grafo aún retiene
+        if (av_buffersrc_add_frame_flags(d->graphIn, nullptr, 0) < 0 || !d->encodeFiltered())
             return fail();
     }
     if (d->vctx) {

@@ -490,8 +490,13 @@ iniciada el 30-11-2026.
       OTIO viaja como `FreezeFrame`
 - [x] Guardar el fotograma del cabezal como PNG o JPEG a la resolución del proyecto (`Ctrl+Mayús+E`)
 - [x] `.mxproj` v11 (abre las versiones anteriores; una instalación antigua no abre los nuevos)
-- [ ] Exportar solo audio, GIF y secuencia de imágenes
-- [ ] Ajustes predefinidos de exportación y cola
+- [x] Exportar GIF animado (paleta de 256 colores por fotograma, repetición sin fin), secuencias
+      PNG o JPEG (en una carpeta propia, sin pisar nada y sin restos si se cancela) y solo audio en
+      MP3, AAC (M4A), WAV o FLAC. GIF e imágenes salen en SDR aunque el proyecto sea HDR
+- [x] Preajustes (YouTube 1080p y 4K, vertical para TikTok, Reels y Shorts, Instagram 4:5 y
+      cuadrado, WhatsApp) con aviso si la proporción deja franjas, y cola de exportación: cada
+      trabajo guarda el proyecto tal como estaba al añadirlo; cancelar detiene la cola. La cola no
+      se conserva al cerrar la aplicación
 - [ ] Medidores de nivel y mezclador de pistas con paneo
 - [ ] Ecualizador, compresor y normalización LUFS
 - [ ] Atenuar la música bajo la voz

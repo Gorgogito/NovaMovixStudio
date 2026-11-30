@@ -14,6 +14,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 - Interfaz solo en español de Perú.
 - Voltear clips, punto de anclaje animable, **congelar fotograma** y **guardar un fotograma** como
   imagen.
+- Exportación a **GIF**, secuencias de imágenes y **solo audio** (MP3, M4A, WAV, FLAC),
+  **preajustes** para redes y **cola** de exportación.
 
 **Novedades de la 0.4.0**
 - **OpenFX**: los plugins que renderizan con OpenGL lo hacen en la GPU; menos trabajo del

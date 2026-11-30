@@ -10,7 +10,16 @@
 
 namespace movix::exporting {
 
+enum class ExportFormat {
+    Video,  // video (con o sin audio) en un contenedor
+    Gif,    // GIF animado, sin audio
+    Images, // un archivo PNG o JPEG por fotograma (ver imageSequenceFile)
+    Audio,  // solo la mezcla de audio
+};
+
 struct ExportSettings {
+    ExportFormat format = ExportFormat::Video;
+    int imageQuality = 95;            // JPEG de las secuencias de imágenes (1–100)
     QString path;
     std::string container;            // vacío = según la extensión
     int width = 1920;
@@ -57,8 +66,15 @@ public:
     bool wasCancelled() const { return m_cancelled; }
 
 private:
+    bool runAudio(const core::Project& project, const ExportSettings& settings, TimeUs from, TimeUs to,
+                  const std::atomic<bool>& cancel, const ProgressCallback& progress, QString* error);
+
     bool m_cancelled = false;
 };
+
+// Archivo del fotograma `number` (desde 1) de una secuencia de imágenes pedida como `path`: con
+// «C:/salida/toma.png», «C:/salida/toma/toma_00001.png».
+QString imageSequenceFile(const QString& path, int64_t number);
 
 // Guarda el fotograma `frame` de la secuencia que se está editando como imagen (PNG o JPEG según
 // la extensión), a la resolución del proyecto; los proyectos HDR se guardan convertidos a SDR.
