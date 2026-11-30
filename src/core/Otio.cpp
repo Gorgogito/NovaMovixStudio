@@ -5,6 +5,7 @@
 #include "core/Timeline.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -80,7 +81,9 @@ QJsonObject timeRange(double start, double duration, double rate)
 
 class Exporter {
 public:
-    explicit Exporter(const Project& p) : m_p(p), m_rate(p.settings.frameRate.value()) {}
+    Exporter(const Project& p, const TitleImages& titles) : m_p(p), m_titles(titles), m_rate(p.settings.frameRate.value()) {}
+
+    const QString& error() const { return m_error; }
 
     QJsonObject timeline(const QString& name) const
     {
@@ -297,7 +300,13 @@ private:
 
         QString name;
         QJsonObject reference;
-        if (c.title) {
+        const QString titleImage = c.title && m_titles.write ? writeTitleImage(*c.title) : QString();
+        if (!titleImage.isEmpty()) {
+            name = QString::fromStdString(c.title->text);
+            meta["title"] = titleToJson(*c.title);
+            meta["titleImage"] = QFileInfo(titleImage).fileName();
+            reference = fileReference(name, titleImage, QJsonValue()); // imagen fija: sin duración propia
+        } else if (c.title) {
             name = QString::fromStdString(c.title->text);
             reference = QJsonObject{
                 {"OTIO_SCHEMA", "GeneratorReference.1"},
@@ -321,15 +330,8 @@ private:
             };
         } else if (const MediaItem* m = m_p.findMedia(c.mediaId)) {
             name = QString::fromStdString(m->name);
-            reference = QJsonObject{
-                {"OTIO_SCHEMA", "ExternalReference.1"},
-                {"name", name},
-                {"metadata", QJsonObject{}},
-                {"available_range", m->isStill ? QJsonValue() : QJsonValue(timeRange(0, toValue(m->duration), m_rate))},
-                {"available_image_bounds", QJsonValue()},
-                // Ruta absoluta tal cual (con barras normales): Kdenlive no entiende las URL file://.
-                {"target_url", QDir::fromNativeSeparators(QString::fromStdString(m->path))},
-            };
+            reference = fileReference(name, QString::fromStdString(m->path),
+                                      m->isStill ? QJsonValue() : QJsonValue(timeRange(0, toValue(m->duration), m_rate)));
         }
         return QJsonObject{
             {"OTIO_SCHEMA", "Clip.2"},
@@ -344,8 +346,48 @@ private:
         };
     }
 
+    // Referencia a un archivo (video, audio o imagen).
+    static QJsonObject fileReference(const QString& name, const QString& path, const QJsonValue& availableRange)
+    {
+        return QJsonObject{
+            {"OTIO_SCHEMA", "ExternalReference.1"},
+            {"name", name},
+            {"metadata", QJsonObject{}},
+            {"available_range", availableRange},
+            {"available_image_bounds", QJsonValue()},
+            // Ruta absoluta tal cual (con barras normales): Kdenlive no entiende las URL file://.
+            {"target_url", QDir::fromNativeSeparators(path)},
+        };
+    }
+
+    // Ruta de la imagen del título, escribiéndola la primera vez. El nombre sale de su contenido:
+    // los títulos iguales la comparten y volver a exportar no pisa la de otro. Vacía si falla.
+    QString writeTitleImage(const TitleStyle& style) const
+    {
+        const ProjectSettings& s = m_p.settings;
+        QJsonObject still = titleToJson(style);
+        for (const char* animation : {"animIn", "animOut", "animSeconds"}) // no cambian la imagen
+            still.remove(QLatin1String(animation));
+        const QByteArray content = QJsonDocument(still).toJson(QJsonDocument::Compact) + QByteArray::number(s.width) + 'x'
+                                 + QByteArray::number(s.height);
+        const QString hash = QString::fromLatin1(QCryptographicHash::hash(content, QCryptographicHash::Sha1).toHex().left(12));
+        const QString path = QDir(m_titles.folder).filePath(QStringLiteral("titulo_%1.png").arg(hash));
+        if (m_written.count(path))
+            return path;
+        if (!m_titles.write(style, s.width, s.height, path)) {
+            m_error = QCoreApplication::translate("Otio", "No se pudo guardar la imagen de un título en «%1».")
+                          .arg(QDir::toNativeSeparators(path));
+            return {};
+        }
+        m_written.insert(path);
+        return path;
+    }
+
     const Project& m_p;
+    const TitleImages& m_titles;
     double m_rate;
+    mutable std::set<QString> m_written;
+    mutable QString m_error;
 };
 
 // --- Importación ---
@@ -729,6 +771,14 @@ private:
 
         const QJsonObject ref = activeReference(o);
         const QString refSchema = schemaName(ref);
+        // Un título exportado como imagen vuelve a ser el título mientras el clip siga mostrando esa
+        // imagen (si en otro editor se cambió por otro archivo, se respeta el cambio).
+        if (kind == TrackKind::Video && meta.contains("title") && refSchema == QLatin1String("ExternalReference")
+            && ref["target_url"].toString().section(QLatin1Char('/'), -1) == meta["titleImage"].toString()) {
+            c.title = titleFromJson(meta["title"].toObject());
+            makeGenerated(c);
+            return c;
+        }
         if (refSchema == QLatin1String("GeneratorReference")) {
             const QString generatorKind = ref["generator_kind"].toString();
             const bool title = generatorKind == QLatin1String(kTitleGeneratorKind);
@@ -743,10 +793,7 @@ private:
                 c.title = titleFromJson(ref["parameters"].toObject());
             else
                 c.generator = std::move(generator);
-            c.speed = 1.0;
-            c.speedRamp = Animated(1.0);
-            c.reverse = false;
-            c.audioFadeIn = c.audioFadeOut = 0;
+            makeGenerated(c);
             return c;
         }
         if (refSchema != QLatin1String("ExternalReference")) {
@@ -768,6 +815,15 @@ private:
         if (kind == TrackKind::Audio)
             c.fadeIn = c.fadeOut = 0;
         return c;
+    }
+
+    // Los clips generados (títulos y generadores) no tienen velocidad ni audio.
+    static void makeGenerated(Clip& c)
+    {
+        c.speed = 1.0;
+        c.speedRamp = Animated(1.0);
+        c.reverse = false;
+        c.audioFadeIn = c.audioFadeOut = 0;
     }
 
     bool readSpeed(const QJsonObject& o, Clip& c)
@@ -948,9 +1004,16 @@ std::optional<QJsonObject> findTimeline(const QJsonObject& o)
 
 } // namespace
 
-QByteArray exportTimeline(const Project& project, const QString& name)
+QByteArray exportTimeline(const Project& project, const QString& name, const TitleImages& titles, QString* error)
 {
-    return QJsonDocument(Exporter(project).timeline(name)).toJson(QJsonDocument::Indented);
+    const Exporter exporter(project, titles);
+    const QJsonObject timeline = exporter.timeline(name);
+    if (!exporter.error().isEmpty()) {
+        if (error)
+            *error = exporter.error();
+        return {};
+    }
+    return QJsonDocument(timeline).toJson(QJsonDocument::Indented);
 }
 
 ImportResult importTimeline(const QByteArray& json, const QString& otioPath, const MediaProbe& probe)
@@ -982,11 +1045,20 @@ ImportResult importFile(const QString& path, const MediaProbe& probe)
     return importTimeline(file.readAll(), path, probe);
 }
 
-bool exportFile(const Project& project, const QString& path, QString* error)
+QString titleImagesFolder(const QString& otioPath)
 {
+    const QFileInfo info(otioPath);
+    return info.absoluteDir().filePath(info.completeBaseName() + QStringLiteral("_titulos"));
+}
+
+bool exportFile(const Project& project, const QString& path, QString* error, const decltype(TitleImages::write)& writeTitle)
+{
+    const QByteArray json = exportTimeline(project, QFileInfo(path).completeBaseName(), {titleImagesFolder(path), writeTitle}, error);
+    if (json.isEmpty())
+        return false;
     QSaveFile file(path);
     if (file.open(QIODevice::WriteOnly)) {
-        file.write(exportTimeline(project, QFileInfo(path).completeBaseName()));
+        file.write(json);
         if (file.commit())
             return true;
     }

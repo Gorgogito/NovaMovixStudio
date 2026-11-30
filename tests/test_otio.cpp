@@ -3,12 +3,14 @@
 #include "core/Edits.h"
 #include "core/Otio.h"
 #include "engine/MediaImport.h"
+#include "render/TitleRenderer.h"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -182,6 +184,79 @@ TEST_CASE("OTIO: exportar e importar conserva la línea de tiempo", "[core][otio
         const Clip& original = p.videoTracks[1].clips.back();
         CHECK(describe(q, *q.videoTracksOf(compound.sequenceId)) == describe(p, *p.videoTracksOf(original.sequenceId)));
     }
+}
+
+TEST_CASE("OTIO: los títulos salen como imágenes y vuelven como títulos", "[core][otio]")
+{
+    Project p = Project::createDefault();
+    p.settings.width = 640;
+    p.settings.height = 360;
+    p.settings.frameRate = {25, 1};
+    const Id v1 = p.videoTracks[0].id;
+    TitleStyle style;
+    style.text = "Repetido";
+    REQUIRE(edit::placeTitle(p, v1, 0, 25, style) != kNoId);
+    style.animIn = TextAnimation::Fade; // la misma imagen: comparten archivo
+    REQUIRE(edit::placeTitle(p, v1, 50, 25, style) != kNoId);
+    style.text = "Otro";
+    REQUIRE(edit::placeTitle(p, v1, 100, 25, style) != kNoId);
+
+    QStringList written;
+    const otio::TitleImages titles{QStringLiteral("C:/salida/montaje_titulos"),
+                                   [&](const TitleStyle&, int w, int h, const QString& path) {
+                                       CHECK(w == 640);
+                                       CHECK(h == 360);
+                                       written.append(path);
+                                       return true;
+                                   }};
+    const QByteArray json = otio::exportTimeline(p, QStringLiteral("t"), titles);
+    REQUIRE(written.size() == 2);
+    CHECK(written[0] != written[1]);
+    CHECK(otio::titleImagesFolder(QStringLiteral("C:/salida/montaje.otio")) == titles.folder);
+
+    QJsonObject root = QJsonDocument::fromJson(json).object();
+    QJsonObject stack = root["tracks"].toObject();
+    QJsonArray tracks = stack["children"].toArray();
+    QJsonObject track = tracks[0].toObject();
+    QJsonArray items = track["children"].toArray();
+    QJsonObject first = items[0].toObject();
+    QJsonObject refs = first["media_references"].toObject();
+    QJsonObject ref = refs["DEFAULT_MEDIA"].toObject();
+    CHECK(ref["OTIO_SCHEMA"].toString() == "ExternalReference.1");
+    CHECK(ref["target_url"].toString() == written[0]);
+
+    FakeProbe probe;
+    const auto result = otio::importTimeline(json, QStringLiteral("C:/salida/montaje.otio"), probe.probe());
+    REQUIRE(result.project);
+    CHECK(result.warnings.isEmpty());
+    CHECK(result.missingMedia.isEmpty()); // las imágenes ni se buscan
+    CHECK(result.project->media.empty());
+    CHECK(describe(*result.project, result.project->videoTracks) == describe(p, p.videoTracks));
+    CHECK(result.project->videoTracks[0].clips[1].title == p.videoTracks[0].clips[1].title);
+
+    // Si otro editor cambió el archivo del clip, manda el archivo.
+    ref["target_url"] = QStringLiteral("C:/otro/cartel.png");
+    refs["DEFAULT_MEDIA"] = ref;
+    first["media_references"] = refs;
+    items[0] = first;
+    track["children"] = items;
+    tracks[0] = track;
+    stack["children"] = tracks;
+    root["tracks"] = stack;
+    MediaItem poster = fakeMedia("C:/otro/cartel.png", 0, true, false);
+    poster.isStill = true;
+    poster.duration = kUnlimitedDuration;
+    probe.add(poster);
+    const auto replaced = otio::importTimeline(QJsonDocument(root).toJson(), QStringLiteral("C:/salida/montaje.otio"), probe.probe());
+    REQUIRE(replaced.project);
+    CHECK_FALSE(replaced.project->videoTracks[0].clips[0].title);
+    CHECK(replaced.project->media.size() == 1);
+
+    // Sin poder escribir las imágenes, la exportación falla y lo dice.
+    QString error;
+    const otio::TitleImages broken{titles.folder, [](const TitleStyle&, int, int, const QString&) { return false; }};
+    CHECK(otio::exportTimeline(p, QStringLiteral("t"), broken, &error).isEmpty());
+    CHECK_FALSE(error.isEmpty());
 }
 
 TEST_CASE("OTIO: importar una línea de tiempo de otro editor", "[core][otio]")
@@ -423,12 +498,25 @@ TEST_CASE("OTIO: exportar e importar desde la aplicación", "[otio][app]")
     REQUIRE(QTest::qWaitFor([&] { return project.importing() == 0 && !project.project().media.empty(); }, 10000));
     REQUIRE(project.appendToTimeline(qint64(project.project().media[0].id)));
     REQUIRE(project.appendToTimeline(qint64(project.project().media[0].id)));
+    REQUIRE(project.addTitle(0));
     const Project before = project.project();
 
     QTemporaryDir dir;
     const QUrl url = QUrl::fromLocalFile(dir.filePath(QStringLiteral("montaje"))); // sin extensión: se añade
     REQUIRE(project.exportOtio(url));
     REQUIRE(QFileInfo::exists(dir.filePath(QStringLiteral("montaje.otio"))));
+    // La imagen del título: del tamaño del proyecto y transparente salvo el texto.
+    const QDir images(dir.filePath(QStringLiteral("montaje_titulos")));
+    const QStringList pngs = images.entryList(QDir::Files);
+    REQUIRE(pngs.size() == 1);
+    const QImage title(images.filePath(pngs[0]));
+    CHECK(title.size() == QSize(before.settings.width, before.settings.height));
+    CHECK(qAlpha(title.pixel(0, 0)) == 0);
+    int opaque = 0;
+    for (int y = 0; y < title.height(); ++y)
+        for (int x = 0; x < title.width(); ++x)
+            opaque += qAlpha(title.pixel(x, y)) == 255;
+    CHECK(opaque > 100);
 
     project.newProject();
     project.importFiles({QUrl::fromLocalFile(dir.filePath(QStringLiteral("montaje.otio")))}); // como al soltarlo
@@ -476,7 +564,8 @@ TEST_CASE("OTIO: montaje de prueba para otros editores", "[.][otio-fuera]")
     REQUIRE(edit::addMarkers(p, {45}, "Marca de prueba") == 1);
     QFile file(out + "/movix.otio");
     REQUIRE(file.open(QIODevice::WriteOnly));
-    file.write(otio::exportTimeline(p, QStringLiteral("Prueba MovixStudio")));
+    file.write(otio::exportTimeline(p, QStringLiteral("Prueba MovixStudio"),
+                                    {otio::titleImagesFolder(file.fileName()), render::writeTitlePng}));
     for (const auto& line : describe(p, p.videoTracks))
         std::printf("[otio] %s\n", line.c_str());
     for (const auto& line : describe(p, p.audioTracks))

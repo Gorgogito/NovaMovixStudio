@@ -64,7 +64,10 @@ int main(int argc, char* argv[])
 #endif
 #endif
     // Aplicación gráfica sin ventanas: los títulos necesitan las fuentes del sistema (QPainter).
-    qputenv("QT_QPA_PLATFORM", "offscreen");
+    // Esa plataforma no tiene fuentes (el texto sale como recuadros): para generar imágenes que se
+    // vayan a mirar (p. ej. "[otio-fuera]") se ejecuta con QT_QPA_PLATFORM=windows.
+    if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
+        qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
     // Ajustes (QSettings) propios de las pruebas, separados de los de la aplicación.
     QGuiApplication::setOrganizationName(QStringLiteral("MovixStudio-pruebas"));

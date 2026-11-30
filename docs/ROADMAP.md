@@ -452,6 +452,12 @@ Orden acordado: instalador y actualizaciones → OpenTimelineIO → multicámara
       mostraba los marcadores sin nombre (lee el comentario: ahora va en los dos campos); los
       efectos desactivados que Resolve pone en cada clip ya no dan aviso. Sus archivos quedan como
       pruebas (`tests/data/otio/resolve.otio` y `kdenlive.otio`)
+- [x] Títulos en OTIO para otros editores: cada título distinto se exporta como un PNG con
+      transparencia del tamaño del proyecto, en la carpeta `<nombre>_titulos` junto al `.otio`, y su
+      clip lo referencia como a cualquier imagen (ruta absoluta). Los metadatos del clip conservan el
+      título: al importar en MovixStudio vuelve a ser editable, salvo que otro editor haya cambiado
+      el archivo del clip. La imagen muestra el título quieto (sin sus animaciones). Pendiente de
+      comprobar en Resolve y Kdenlive
 - [x] OpenFX en la GPU: el anfitrión ofrece la *suite* de render por OpenGL de OFX 1.4. Los plugins
       que la admiten reciben sus imágenes como texturas en un contexto OpenGL propio de cada hilo y
       dibujan el resultado en la GPU (en 8 bits o en coma flotante, RGBA32F); si no hay OpenGL o el

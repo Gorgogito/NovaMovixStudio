@@ -53,7 +53,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
   la actualización, comprueba su SHA-256 y la instala.
 - Intercambio de la línea de tiempo con otros editores (DaVinci Resolve, Premiere, Kdenlive…) en
   formato **OpenTimelineIO** (`.otio`): importar y exportar pistas, clips, transiciones, velocidad,
-  títulos, compuestos y marcadores.
+  títulos, compuestos y marcadores. Al exportar, los títulos se guardan además como imágenes PNG en
+  una carpeta junto al archivo para los demás editores; en MovixStudio vuelven a ser editables.
 - **Multicámara**: varias cámaras (y un micrófono aparte) sincronizadas automáticamente por el
   audio; vista de todos los ángulos en cuadrícula y corte en directo con las teclas 1–9.
 - **Plantillas propias** de título y de proyecto, **scripts** en JavaScript para automatizar la

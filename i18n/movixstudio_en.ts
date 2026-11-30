@@ -2288,6 +2288,10 @@ Do you want to recover it instead of opening “%2”?</translation>
         <source>Los clips congelados se importan a velocidad normal.</source>
         <translation>Frozen clips are imported at normal speed.</translation>
     </message>
+    <message>
+        <source>No se pudo guardar la imagen de un título en «%1».</source>
+        <translation>Could not save a title image to “%1”.</translation>
+    </message>
 </context>
 <context>
     <name>ProjectController</name>
@@ -2746,6 +2750,10 @@ Do you want to recover it instead of opening “%2”?</translation>
     <message>
         <source>Añadir «%1»</source>
         <translation>Add “%1”</translation>
+    </message>
+    <message>
+        <source>Para otros editores, los títulos van como imágenes en la carpeta «%1».</source>
+        <translation>For other editors, titles are exported as images in the “%1” folder.</translation>
     </message>
 </context>
 <context>

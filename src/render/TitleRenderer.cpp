@@ -1,5 +1,7 @@
 #include "render/TitleRenderer.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QFont>
 #include <QFontMetricsF>
 #include <QImage>
@@ -103,6 +105,15 @@ std::shared_ptr<const media::VideoFrame> QtTitleRenderer::render(const core::Tit
     for (int row = 0; row < h; ++row)
         std::memcpy(frame->rgba.data() + size_t(row) * size_t(w) * 4, rgba.constScanLine(row), size_t(w) * 4);
     return frame;
+}
+
+bool writeTitlePng(const core::TitleStyle& style, int width, int height, const QString& path)
+{
+    if (width <= 0 || height <= 0 || !QDir().mkpath(QFileInfo(path).absolutePath()))
+        return false;
+    const auto frame = QtTitleRenderer().render(style, width, height);
+    const QImage image(frame->rgba.data(), frame->width, frame->height, frame->width * 4, QImage::Format_RGBA8888);
+    return image.save(path, "PNG");
 }
 
 } // namespace movix::render

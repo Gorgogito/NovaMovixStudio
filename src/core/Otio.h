@@ -23,8 +23,20 @@ inline constexpr const char* kOtioExtension = "otio";
 inline constexpr const char* kTitleGeneratorKind = "MovixStudioTitle";
 inline constexpr const char* kOfxGeneratorKind = "MovixStudioOpenFX"; // generador OpenFX (plugin y parámetros)
 
-// `name` es el nombre de la línea de tiempo (p. ej. el del archivo).
-QByteArray exportTimeline(const Project& project, const QString& name);
+// Los demás editores no entienden los títulos de MovixStudio. Con `write`, cada título distinto se
+// guarda como imagen PNG en `folder` y su clip la referencia como a cualquier imagen; los metadatos
+// del clip conservan el título, que al importar vuelve a ser editable. Sin ella, el título va como
+// GeneratorReference. La imagen muestra el título completo y quieto (sin sus animaciones).
+struct TitleImages {
+    QString folder; // ruta absoluta
+    // Dibuja el título en un lienzo transparente de width × height y lo guarda en `path` (creando su
+    // carpeta); false si no se pudo.
+    std::function<bool(const TitleStyle& style, int width, int height, const QString& path)> write;
+};
+
+// `name` es el nombre de la línea de tiempo (p. ej. el del archivo). Si no se puede escribir una
+// imagen de título devuelve un documento vacío y lo explica en `error`.
+QByteArray exportTimeline(const Project& project, const QString& name, const TitleImages& titles = {}, QString* error = nullptr);
 
 // Sondea un archivo de medio (duración, flujos...). nullopt si no existe o no se puede leer.
 using MediaProbe = std::function<std::optional<MediaItem>(const std::string& path)>;
@@ -41,6 +53,9 @@ struct ImportResult {
 ImportResult importTimeline(const QByteArray& json, const QString& otioPath, const MediaProbe& probe);
 
 ImportResult importFile(const QString& path, const MediaProbe& probe);
-bool exportFile(const Project& project, const QString& path, QString* error = nullptr);
+// Las imágenes de los títulos van en la carpeta titleImagesFolder(path), junto al archivo.
+bool exportFile(const Project& project, const QString& path, QString* error = nullptr,
+                const decltype(TitleImages::write)& writeTitle = {});
+QString titleImagesFolder(const QString& otioPath);
 
 } // namespace movix::core::otio

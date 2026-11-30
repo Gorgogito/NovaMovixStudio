@@ -8,6 +8,7 @@
 
 #include "core/Edits.h"
 #include "core/Otio.h"
+#include "render/TitleRenderer.h"
 #include "core/Timeline.h"
 #include "core/ProjectFile.h"
 #include "engine/MediaImport.h"
@@ -303,12 +304,21 @@ bool ProjectController::exportOtio(const QUrl& url)
     if (QFileInfo(path).suffix().compare(QLatin1String(otio::kOtioExtension), Qt::CaseInsensitive) != 0)
         path += QLatin1Char('.') + QLatin1String(otio::kOtioExtension);
     QString error;
-    if (!otio::exportFile(project(), path, &error)) {
+    bool titles = false;
+    const auto writeTitle = [&titles](const TitleStyle& style, int width, int height, const QString& image) {
+        titles = true;
+        return render::writeTitlePng(style, width, height, image);
+    };
+    if (!otio::exportFile(project(), path, &error, writeTitle)) {
         emit errorOccurred(tr("No se pudo exportar la línea de tiempo: %1").arg(error));
         return false;
     }
-    emit notice(tr("Línea de tiempo exportada a «%1». Los efectos de imagen (color, máscaras, transformaciones…) no se incluyen.")
-                    .arg(QFileInfo(path).fileName()));
+    QString message = tr("Línea de tiempo exportada a «%1». Los efectos de imagen (color, máscaras, transformaciones…) no se incluyen.")
+                          .arg(QFileInfo(path).fileName());
+    if (titles)
+        message += QLatin1Char(' ') + tr("Para otros editores, los títulos van como imágenes en la carpeta «%1».")
+                                          .arg(QFileInfo(otio::titleImagesFolder(path)).fileName());
+    emit notice(message);
     return true;
 }
 
