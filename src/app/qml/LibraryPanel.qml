@@ -78,6 +78,8 @@ Rectangle {
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(implicitWidth, card.width - 8)
+                elide: Text.ElideRight
                 text: card.label
                 color: Theme.text
                 font.pixelSize: Theme.fontSmall + 1
@@ -209,38 +211,74 @@ Rectangle {
             }
 
             ColumnLayout {
+                id: transitionTab
                 spacing: 8
+
+                // Las propias y las de los plugins, filtradas por categoría y por nombre.
+                readonly property var all: library.project.transitionCatalog.concat(
+                    library.project.ofxTransitions.map(p => ({ type: "ofx:" + p.id, name: p.label, category: "OpenFX" })))
+                readonly property var categories: [qsTr("Todas")].concat(all.map(t => t.category).filter((c, i, list) => list.indexOf(c) === i))
+                readonly property var found: {
+                    const q = plain(transitionSearch.text.trim())
+                    const category = transitionCategory.currentIndex > 0 ? categories[transitionCategory.currentIndex] : ""
+                    return all.filter(t => (category === "" || t.category === category) && (q === "" || plain(t.name).indexOf(q) >= 0))
+                }
+                // Sin tildes ni mayúsculas, para buscar.
+                function plain(text) { return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") }
+                function glyphFor(category) {
+                    return { "Básicas": "◐", "Disolvencias": "◌", "Barridos": "▤", "Formas": "★", "Movimiento": "⇄", "3D": "◧",
+                             "Distorsión": "≋", "Luz": "☀", "Digital y retro": "▦" }[category] ?? "✦"
+                }
+
                 Text {
                     Layout.margins: 10
                     Layout.bottomMargin: 0
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1 // que ajuste al panel en vez de ensancharlo
                     wrapMode: Text.WordWrap
-                    text: qsTr("Arrastra una transición al corte entre dos clips contiguos de la misma pista.")
+                    text: qsTr("Arrastra una transición al corte entre dos clips contiguos de la misma pista, o haz doble clic con el segundo seleccionado.")
                     color: Theme.textMuted
                     font.pixelSize: Theme.fontSmall + 1
                 }
-                GridLayout {
-                    Layout.margins: 10
+                RowLayout {
+                    Layout.leftMargin: 10
+                    Layout.rightMargin: 10
                     Layout.fillWidth: true
-                    columns: 2
-                    columnSpacing: 8
-                    rowSpacing: 8
-                    Repeater {
-                        model: [
-                            { type: "dissolve", name: qsTr("Disolver"), glyph: "◐" },
-                            { type: "dipToBlack", name: qsTr("Fundido a negro"), glyph: "●" },
-                            { type: "wipeLeft", name: qsTr("Barrido ←"), glyph: "▤" },
-                            { type: "wipeRight", name: qsTr("Barrido →"), glyph: "▤" },
-                            { type: "pushLeft", name: qsTr("Empujar ←"), glyph: "⇇" },
-                            { type: "pushRight", name: qsTr("Empujar →"), glyph: "⇉" },
-                            { type: "slideLeft", name: qsTr("Deslizar"), glyph: "⇐" }
-                        ].concat(library.project.ofxTransitions.map(p => ({ type: "ofx:" + p.id, name: p.label, glyph: "✦" })))
+                    TextField {
+                        id: transitionSearch
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        placeholderText: qsTr("Buscar")
+                    }
+                    ComboBox {
+                        id: transitionCategory
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        focusPolicy: Qt.NoFocus
+                        model: transitionTab.categories
+                    }
+                }
+                GridView {
+                    id: transitionGrid
+                    Layout.leftMargin: 10
+                    Layout.rightMargin: 2
+                    Layout.bottomMargin: 6
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    cellWidth: Math.floor((width - 8) / 2)
+                    cellHeight: 82
+                    model: transitionTab.found
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: Item {
+                        required property var modelData
+                        width: transitionGrid.cellWidth
+                        height: transitionGrid.cellHeight
                         LibraryCard {
-                            required property var modelData
-                            Layout.fillWidth: true
+                            width: parent.width - 8
                             label: modelData.name
-                            glyph: modelData.glyph
+                            glyph: transitionTab.glyphFor(modelData.category)
                             mimeKey: "application/x-movix-transition"
                             mimeValue: modelData.type
                             // Doble clic: en el corte de entrada del clip seleccionado, si lo tiene.
@@ -251,7 +289,6 @@ Rectangle {
                         }
                     }
                 }
-                Item { Layout.fillHeight: true }
             }
 
             TranscriptPanel {

@@ -101,6 +101,8 @@ struct VideoLayer {
     // plugin las mezcla con el progreso `transitionProgress` (0..1) en el fotograma
     // `transitionFrame` de la transición.
     const OfxEffect* transition = nullptr;
+    // Transición de la GPU: las mismas dos capas en `nested`, que el compositor mezcla.
+    const std::string* shaderTransition = nullptr;
     double transitionProgress = 0.0;
     FramePos transitionFrame = 0;
 };

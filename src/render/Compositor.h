@@ -7,7 +7,11 @@
 #include <QRectF>
 #include <QSize>
 
+#include <QMatrix4x4>
+
+#include <map>
 #include <memory>
+#include <string>
 #include <vector>
 
 class QRhi;
@@ -102,8 +106,11 @@ private:
     void ensureSlotTextures(Slot& slot, const media::VideoFrame& frame);
     void ensureSlotLut(Slot& slot, const std::shared_ptr<const color::Lut3D>& lut, QRhiResourceUpdateBatch* updates);
     void ensureSlotMask(Slot& slot, const std::shared_ptr<const engine::MaskImage>& mask, QRhiResourceUpdateBatch* updates);
-    void prepareNested(Slot& slot, const engine::FrameBundle& nested, QSize size);
-    void updateSlotBindings(Slot& slot);
+    struct FxImage; // textura intermedia de una pasada (efectos y transiciones)
+    void prepareNested(Slot& slot, int side, const engine::FrameBundle& nested, QSize size);
+    void prepareTransition(Slot& slot, const std::string& name, double progress, QSize size, QRhiResourceUpdateBatch* updates);
+    bool ensureImage(Slot& slot, FxImage& image, QSize size, quint32 uniformSize);
+    QMatrix4x4 fullQuad(QSize target) const;    void updateSlotBindings(Slot& slot);
     void bindLayer(std::unique_ptr<QRhiShaderResourceBindings>& srb, QRhiTexture* (&bound)[5], QRhiBuffer* ubuf,
                    QRhiTexture* const (&want)[5]);
     void prepareEffects(Slot& slot, const std::vector<FxPass>& plan, QSize size, double time, const void* layerUniforms,
@@ -136,6 +143,7 @@ private:
     std::unique_ptr<QRhiRenderPassDescriptor> m_fxPass;
     std::unique_ptr<QRhiGraphicsPipeline> m_fxBasePipeline;
     std::unique_ptr<QRhiGraphicsPipeline> m_fxPipelines[4];
+    std::map<std::string, std::unique_ptr<QRhiGraphicsPipeline>> m_transitionPipelines; // por nombre
 
     // Pasada final (y dibujo directo en el destino).
     std::unique_ptr<QRhiGraphicsPipeline> m_blitPipeline;

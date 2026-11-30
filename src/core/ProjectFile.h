@@ -29,7 +29,8 @@ namespace movix::core {
 // atenuación automática.
 // Versión 13 (F7): reparación de video (ruido, lente, estabilización y parpadeo).
 // Versión 14 (F8): efectos propios apilables por clip.
-inline constexpr int kProjectFormatVersion = 14;
+// Versión 15 (F8): transiciones de la GPU.
+inline constexpr int kProjectFormatVersion = 15;
 inline constexpr const char* kProjectExtension = "mxproj";
 
 struct LoadResult {

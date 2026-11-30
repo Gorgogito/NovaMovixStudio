@@ -1,5 +1,7 @@
 #include "core/Edits.h"
 
+#include "core/Transitions.h"
+
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -1796,6 +1798,8 @@ bool setAudioFades(Project& p, Id clipId, FramePos fadeIn, FramePos fadeOut)
 
 bool setTransition(Project& p, Id clipId, TransitionType type, FramePos duration, const std::string& ofxPlugin)
 {
+    if (type == TransitionType::Shader && !findTransition(ofxPlugin))
+        return false;
     auto loc = p.locateClip(clipId);
     if (!loc.track || loc.track->locked)
         return false;
@@ -1810,6 +1814,8 @@ bool setTransition(Project& p, Id clipId, TransitionType type, FramePos duration
             return false; // hace falta al menos un fotograma a cada lado del corte
         next.type = type;
         next.duration = std::clamp<FramePos>(duration, 2, longest);
+        if (type == TransitionType::Shader)
+            next.shader = ofxPlugin;
         if (type == TransitionType::Ofx) {
             if (ofxPlugin.empty())
                 return false;

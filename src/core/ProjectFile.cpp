@@ -18,7 +18,7 @@ namespace {
 const QString kFormatName = QStringLiteral("movixstudio-project");
 
 // Nombres estables de los enumerados en el archivo (no dependen del orden en el código).
-const char* const kTransitionNames[] = {"none", "dissolve", "dipToBlack", "wipeLeft", "wipeRight", "pushLeft", "pushRight", "slideLeft", "ofx"};
+const char* const kTransitionNames[] = {"none", "dissolve", "dipToBlack", "wipeLeft", "wipeRight", "pushLeft", "pushRight", "slideLeft", "ofx", "shader"};
 const char* const kInterpolationNames[] = {"linear", "hold", "smooth"};
 const char* const kBlendNames[] = {"normal",    "multiply",  "screen",    "overlay",    "darken",    "lighten", "colorDodge",
                                    "colorBurn", "hardLight", "softLight", "difference", "exclusion", "add",     "subtract"};
@@ -418,6 +418,8 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
             QJsonObject ti{{"type", QLatin1String(kTransitionNames[int(c.transitionIn.type)])}, {"duration", qint64(c.transitionIn.duration)}};
             if (c.transitionIn.type == TransitionType::Ofx)
                 ti["ofx"] = ofxEffectToJson(c.transitionIn.ofx);
+            if (c.transitionIn.type == TransitionType::Shader)
+                ti["shader"] = QString::fromStdString(c.transitionIn.shader);
             o["transitionIn"] = ti;
         }
         if (!c.color.isIdentity())
@@ -573,6 +575,11 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
                 clip.transitionIn.ofx = ofxEffectFromJson(ti["ofx"].toObject());
             if (clip.transitionIn.type == TransitionType::Ofx && clip.transitionIn.ofx.pluginId.empty())
                 clip.transitionIn = {};
+            if (clip.transitionIn.type == TransitionType::Shader) {
+                clip.transitionIn.shader = ti["shader"].toString().toStdString(); // las desconocidas se conservan
+                if (clip.transitionIn.shader.empty())
+                    clip.transitionIn = {};
+            }
         }
         if (c.contains("color"))
             clip.color = animatedGradeFromJson(c["color"].toObject(), projectDir, missing);

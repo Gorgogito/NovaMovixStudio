@@ -569,7 +569,14 @@ ya no envía el fin de flujo: empuja silencio hasta recuperar toda la salida ret
       y los que se mueven dependen solo del tiempo del clip. `.mxproj` v14; no viajan en OTIO
 - [x] 48 efectos: desenfoque y nitidez (6), color (12), luz (7), estilo (11), distorsión (6) y
       retro (6). A 1080p, cada uno cuesta menos de 3 ms por fotograma en una RTX 3050
-- [ ] Transiciones (decenas; *gl-transitions*, revisando la licencia de cada una)
+- [x] 90 transiciones de [gl-transitions](https://github.com/gl-transitions/gl-transitions) en la
+      GPU, además de las 7 propias y las OpenFX: disolvencias, barridos, formas, movimiento, 3D,
+      distorsión, luz y digital, con búsqueda y categorías. Todas con licencia MIT o BSD (lista y
+      textos en `packaging/licenses/gl-transitions`); se escogieron entre 446 y se revisó cada una a
+      la vista. `scripts/importar-transiciones.ps1` incorpora más. Cuestan hasta unos 10 ms por
+      fotograma a 1080p en una RTX 3050. `.mxproj` v15; en OTIO viajan solo entre copias de Nova
+      MovixStudio (otros editores ven una transición genérica). Sus parámetros quedan en los valores
+      por defecto y en la biblioteca aún no tienen miniatura
 - [ ] Biblioteca nueva: miniaturas animadas, favoritos y búsqueda; arrastrar efectos a los clips
 - [ ] Capas de ajuste y track matte
 - [ ] Animaciones de entrada, salida y combinadas para cualquier clip

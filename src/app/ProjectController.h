@@ -204,7 +204,10 @@ public:
     Q_INVOKABLE void removeMarker(qint64 frame);
     Q_INVOKABLE void clearMarkers();
     Q_INVOKABLE void jumpToMarker(bool forward);
-    // type: "none", "dissolve", "dipToBlack", "wipeLeft", "wipeRight", "pushLeft", "pushRight", "slideLeft".
+    // Transiciones propias: [{type, name, category}].
+    Q_PROPERTY(QVariantList transitionCatalog READ transitionCatalog CONSTANT)
+    QVariantList transitionCatalog() const;
+    // type: "none", uno de transitionCatalog o "ofx:<plugin>".
     Q_INVOKABLE bool setTransition(qint64 clipId, const QString& type, double seconds);
     // Aplica una transición en el corte más cercano a `frame` en la pista de la fila `trackRow`.
     Q_INVOKABLE bool dropTransition(const QString& type, qint64 trackId, qint64 frame);

@@ -199,6 +199,8 @@ bool Project::validate(std::string* why) const
                     || c.audioFadeIn + c.audioFadeOut > c.duration)
                     return fail("Fundidos más largos que el clip: " + cid);
                 if (c.transitionIn.active()) {
+                    if (c.transitionIn.type == TransitionType::Shader && c.transitionIn.shader.empty())
+                        return fail("Transición sin nombre");
                     if (c.transitionIn.type == TransitionType::Ofx && c.transitionIn.ofx.pluginId.empty())
                         return fail("Transición OpenFX sin plugin: " + cid);
                     if (!prev || prev->end() != c.start)

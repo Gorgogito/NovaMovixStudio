@@ -226,6 +226,25 @@ void VideoSources::buildLayers(const std::vector<core::VideoLayer>& layers, Fram
             buildTransition(layer, bundle);
             continue;
         }
+        if (layer.shaderTransition) {
+            // Cada lado se compone por separado, sobre fondo transparente.
+            auto side = [&](size_t i) {
+                auto out = std::make_shared<FrameBundle>(bundle);
+                out->layers.clear();
+                buildLayers({layer.nested[i]}, *out);
+                return out;
+            };
+            LayerFrame out;
+            out.clipId = layer.clipId;
+            out.trackIndex = layer.trackIndex;
+            out.nested = side(0);
+            out.nestedTo = side(1);
+            out.transition = *layer.shaderTransition;
+            out.progress = layer.transitionProgress;
+            out.rawSignal = true;
+            bundle.layers.push_back(std::move(out));
+            continue;
+        }
         std::shared_ptr<const media::VideoFrame> f;
         std::shared_ptr<FrameBundle> nested;
         int layerW = bundle.canvasWidth, layerH = bundle.canvasHeight;

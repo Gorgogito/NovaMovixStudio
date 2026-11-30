@@ -97,6 +97,16 @@ void setVec(float* dst, float a, float b = 0, float c = 0, float d = 0)
 
 } // namespace
 
+// Textura intermedia de una pasada, con lo necesario para dibujar en ella.
+struct Compositor::FxImage {
+    std::unique_ptr<QRhiTexture> texture;
+    std::unique_ptr<QRhiTextureRenderTarget> target;
+    std::unique_ptr<QRhiBuffer> ubuf;
+    std::unique_ptr<QRhiShaderResourceBindings> srb;
+    QRhiTexture* bound[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
+    int program = 0;
+};
+
 struct Compositor::Slot {
     std::unique_ptr<QRhiTexture> tex0; // Y o RGBA
     std::unique_ptr<QRhiTexture> tex1; // UV (solo NV12)
@@ -118,26 +128,25 @@ struct Compositor::Slot {
     std::unique_ptr<QRhiTexture> maskTex;
     std::shared_ptr<const engine::MaskImage> maskUploaded;
     bool useMaskTex = false;
-    // Clip compuesto: un compositor propio dibuja su secuencia en `nestedTex` (transparente).
+    // Clip compuesto: un compositor propio dibuja su secuencia en una textura (transparente). Una
+    // transición usa dos, una por lado, y las mezcla en `mix`.
+    struct Side {
+        std::unique_ptr<QRhiTexture> texture;
+        std::unique_ptr<QRhiTextureRenderTarget> target;
+        std::unique_ptr<QRhiRenderPassDescriptor> pass;
+        std::unique_ptr<Compositor> child;
+        QRhiResourceUpdateBatch* updates = nullptr;
+    };
     bool nested = false;
-    std::unique_ptr<QRhiTexture> nestedTex;
-    std::unique_ptr<QRhiTextureRenderTarget> nestedTarget;
-    std::unique_ptr<QRhiRenderPassDescriptor> nestedPass;
-    std::unique_ptr<Compositor> child;
-    QRhiResourceUpdateBatch* childUpdates = nullptr;
+    Side sides[2];
+    bool mixing = false;
+    QRhiGraphicsPipeline* mixPipeline = nullptr; // el de la transición en curso
     // Texturas con las que se creó `srb` (para rehacerlo solo si cambian).
     QRhiTexture* bound[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
     // Efectos propios: la capa se dibuja sola en la imagen `base` (color premultiplicado), cada
     // pasada lee la anterior y la composición usa la última (`fxOutput`) en lugar de la fuente.
-    struct FxImage {
-        std::unique_ptr<QRhiTexture> texture;
-        std::unique_ptr<QRhiTextureRenderTarget> target;
-        std::unique_ptr<QRhiBuffer> ubuf;
-        std::unique_ptr<QRhiShaderResourceBindings> srb;
-        QRhiTexture* bound[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
-        int program = 0;
-    };
     FxImage base;
+    FxImage mix; // resultado de la transición
     std::vector<std::unique_ptr<FxImage>> passes;
     size_t activePasses = 0;
     QRhiTexture* fxOutput = nullptr; // nullptr = sin efectos
@@ -408,30 +417,96 @@ void Compositor::ensureSlotMask(Slot& slot, const std::shared_ptr<const engine::
     slot.maskUploaded = mask; // mantiene vivos los datos hasta la subida
 }
 
-void Compositor::prepareNested(Slot& slot, const engine::FrameBundle& nested, QSize size)
+void Compositor::prepareNested(Slot& slot, int index, const engine::FrameBundle& nested, QSize size)
 {
-    if (!slot.nestedTex || slot.nestedTex->pixelSize() != size) {
-        slot.nestedTarget.reset();
-        slot.nestedTex.reset(m_rhi->newTexture(QRhiTexture::Format(m_canvasFormat), size, 1, QRhiTexture::RenderTarget));
-        slot.nestedTex->create();
-        slot.nestedTarget.reset(m_rhi->newTextureRenderTarget({slot.nestedTex.get()}));
-        if (!slot.nestedPass)
-            slot.nestedPass.reset(slot.nestedTarget->newCompatibleRenderPassDescriptor());
-        slot.nestedTarget->setRenderPassDescriptor(slot.nestedPass.get());
-        slot.nestedTarget->create();
+    Slot::Side& side = slot.sides[index];
+    if (!side.texture || side.texture->pixelSize() != size) {
+        side.target.reset();
+        side.texture.reset(m_rhi->newTexture(QRhiTexture::Format(m_canvasFormat), size, 1, QRhiTexture::RenderTarget));
+        side.texture->create();
+        side.target.reset(m_rhi->newTextureRenderTarget({side.texture.get()}));
+        if (!side.pass)
+            side.pass.reset(side.target->newCompatibleRenderPassDescriptor());
+        side.target->setRenderPassDescriptor(side.pass.get());
+        side.target->create();
+        // La textura nueva puede reutilizar la dirección de la anterior: los enlaces se rehacen.
+        std::fill(std::begin(slot.bound), std::end(slot.bound), nullptr);
+        std::fill(std::begin(slot.base.bound), std::end(slot.base.bound), nullptr);
+        std::fill(std::begin(slot.mix.bound), std::end(slot.mix.bound), nullptr);
     }
-    if (!slot.child) {
-        slot.child = std::make_unique<Compositor>(m_rhi);
-        slot.child->m_transparent = true;
-        slot.child->setRenderTarget(slot.nestedPass.get(), 1);
+    if (!side.child) {
+        side.child = std::make_unique<Compositor>(m_rhi);
+        side.child->m_transparent = true;
+        side.child->setRenderTarget(side.pass.get(), 1);
     }
-    slot.childUpdates = m_rhi->nextResourceUpdateBatch();
-    slot.child->prepare(nested, slot.childUpdates, size, QRectF(QPointF(0, 0), QSizeF(size)));
+    side.updates = m_rhi->nextResourceUpdateBatch();
+    side.child->prepare(nested, side.updates, size, QRectF(QPointF(0, 0), QSizeF(size)));
 }
 
+QMatrix4x4 Compositor::fullQuad(QSize target) const
+{
+    // La fila 0 de cada imagen es la de arriba, como en las texturas subidas desde memoria.
+    const double half = target.height() / 2.0;
+    return placement(m_rhi, QPointF(target.width() / 2.0, half),
+                     QSizeF(target.width() / 2.0, m_rhi->isYUpInFramebuffer() ? -half : half), 0.0, target);
+}
+
+bool Compositor::ensureImage(Slot& slot, FxImage& image, QSize size, quint32 uniformSize)
+{
+    if (!image.ubuf) {
+        image.ubuf.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, uniformSize));
+        image.ubuf->create();
+    }
+    if (image.texture && image.texture->pixelSize() == size)
+        return true;
+    image.target.reset();
+    image.texture.reset(m_rhi->newTexture(QRhiTexture::Format(m_canvasFormat), size, 1, QRhiTexture::RenderTarget));
+    if (!image.texture->create()) {
+        image.texture.reset();
+        return false;
+    }
+    image.target.reset(m_rhi->newTextureRenderTarget({image.texture.get()}));
+    if (!m_fxPass)
+        m_fxPass.reset(image.target->newCompatibleRenderPassDescriptor());
+    image.target->setRenderPassDescriptor(m_fxPass.get());
+    // La textura nueva puede reutilizar la dirección de la anterior: los enlaces se rehacen.
+    std::fill(std::begin(image.bound), std::end(image.bound), nullptr);
+    for (auto& pass : slot.passes)
+        std::fill(std::begin(pass->bound), std::end(pass->bound), nullptr);
+    std::fill(std::begin(slot.bound), std::end(slot.bound), nullptr);
+    return image.target->create();
+}
+
+// Pasada que mezcla los dos lados de una transición en `mix`.
+void Compositor::prepareTransition(Slot& slot, const std::string& name, double progress, QSize size,
+                                   QRhiResourceUpdateBatch* updates)
+{
+    if (!ensureImage(slot, slot.mix, size, sizeof(FxUniforms)))
+        return;
+    FxUniforms u{};
+    const QMatrix4x4 mvp = fullQuad(size);
+    std::memcpy(u.mvp, mvp.constData(), sizeof(u.mvp));
+    setVec(u.info, float(progress), float(double(size.width()) / size.height()));
+    updates->updateDynamicBuffer(slot.mix.ubuf.get(), 0, sizeof(FxUniforms), &u);
+    QRhiTexture* want[5] = {slot.sides[0].texture.get(), slot.sides[1].texture.get(), nullptr, nullptr, nullptr};
+    if (!slot.mix.srb || !std::equal(std::begin(want), std::end(want), std::begin(slot.mix.bound))) {
+        if (!slot.mix.srb)
+            slot.mix.srb.reset(m_rhi->newShaderResourceBindings());
+        setEffectBindings(*slot.mix.srb, slot.mix.ubuf.get(), want[0], want[1]);
+        std::copy(std::begin(want), std::end(want), std::begin(slot.mix.bound));
+    }
+    auto& pipeline = m_transitionPipelines[name];
+    if (!pipeline) {
+        const std::string shader = "transitions/" + name + ".frag.qsb";
+        pipeline = makePipeline(m_rhi, shader.c_str(), slot.mix.srb.get(), m_fxPass.get(), 1, false, "effect.vert.qsb");
+    }
+    slot.mixPipeline = pipeline.get();
+}
 void Compositor::updateSlotBindings(Slot& slot)
 {
-    QRhiTexture* source0 = slot.nested ? slot.nestedTex.get() : slot.gpu0 ? slot.gpu0 : slot.tex0.get();
+    QRhiTexture* source0 = slot.mixing ? slot.mix.texture.get()
+                           : slot.nested ? slot.sides[0].texture.get()
+                           : slot.gpu0 ? slot.gpu0 : slot.tex0.get();
     QRhiTexture* source1 = slot.gpu1 && !slot.nested ? slot.gpu1 : slot.tex1 && !slot.nested ? slot.tex1.get() : m_dummy2D.get();
     QRhiTexture* lut = slot.useLut ? slot.lutTex.get() : m_dummy3D.get();
     // Con efectos, la composición lee su resultado (color ya corregido).
@@ -475,38 +550,7 @@ void Compositor::bindLayer(std::unique_ptr<QRhiShaderResourceBindings>& srb, QRh
 void Compositor::prepareEffects(Slot& slot, const std::vector<FxPass>& plan, QSize size, double time, const void* layerUniforms,
                                 QRhiResourceUpdateBatch* updates)
 {
-    // La fila 0 de cada imagen es la de arriba, como en las texturas subidas desde memoria.
-    auto fullQuad = [&](QSize target) {
-        const double half = target.height() / 2.0;
-        return placement(m_rhi, QPointF(target.width() / 2.0, half),
-                         QSizeF(target.width() / 2.0, m_rhi->isYUpInFramebuffer() ? -half : half), 0.0, target);
-    };
-    auto ensureImage = [&](Slot::FxImage& image, QSize wanted, quint32 uniformSize) {
-        if (!image.ubuf) {
-            image.ubuf.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, uniformSize));
-            image.ubuf->create();
-        }
-        if (image.texture && image.texture->pixelSize() == wanted)
-            return true;
-        image.target.reset();
-        image.texture.reset(m_rhi->newTexture(QRhiTexture::Format(m_canvasFormat), wanted, 1, QRhiTexture::RenderTarget));
-        if (!image.texture->create()) {
-            image.texture.reset();
-            return false;
-        }
-        image.target.reset(m_rhi->newTextureRenderTarget({image.texture.get()}));
-        if (!m_fxPass)
-            m_fxPass.reset(image.target->newCompatibleRenderPassDescriptor());
-        image.target->setRenderPassDescriptor(m_fxPass.get());
-        // La textura nueva puede reutilizar la dirección de la anterior: los enlaces se rehacen.
-        std::fill(std::begin(image.bound), std::end(image.bound), nullptr);
-        for (auto& pass : slot.passes)
-            std::fill(std::begin(pass->bound), std::end(pass->bound), nullptr);
-        std::fill(std::begin(slot.bound), std::end(slot.bound), nullptr);
-        return image.target->create();
-    };
-
-    if (!ensureImage(slot.base, size, kUniformSize))
+    if (!ensureImage(slot, slot.base, size, kUniformSize))
         return;
     Uniforms base = *static_cast<const Uniforms*>(layerUniforms);
     const QMatrix4x4 mvp = fullQuad(size);
@@ -521,12 +565,12 @@ void Compositor::prepareEffects(Slot& slot, const std::vector<FxPass>& plan, QSi
     QRhiTexture* previous = slot.base.texture.get();
     QRhiTexture* start = previous; // entrada del efecto en curso
     while (slot.passes.size() < plan.size())
-        slot.passes.push_back(std::make_unique<Slot::FxImage>());
+        slot.passes.push_back(std::make_unique<FxImage>());
     for (size_t i = 0; i < plan.size(); ++i) {
         const FxPass& pass = plan[i];
-        Slot::FxImage& image = *slot.passes[i];
+        FxImage& image = *slot.passes[i];
         const QSize out((size.width() + pass.divide - 1) / pass.divide, (size.height() + pass.divide - 1) / pass.divide);
-        if (!ensureImage(image, out, sizeof(FxUniforms)))
+        if (!ensureImage(slot, image, out, sizeof(FxUniforms)))
             return;
         image.program = int(pass.program);
         FxUniforms u{};
@@ -631,6 +675,7 @@ void Compositor::prepare(const engine::FrameBundle& bundle, QRhiResourceUpdateBa
         }
         Slot& slot = *m_slots[m_activeLayers++];
         slot.nested = layer.nested != nullptr;
+        slot.mixing = slot.nested && layer.nestedTo != nullptr;
         static const media::VideoFrame kNestedFormat = [] {
             media::VideoFrame f;
             f.format = media::PixelFormat::RGBA;
@@ -640,8 +685,11 @@ void Compositor::prepare(const engine::FrameBundle& bundle, QRhiResourceUpdateBa
         if (slot.nested) {
             nestedInfo.width = layer.nested->canvasWidth;
             nestedInfo.height = layer.nested->canvasHeight;
-            prepareNested(slot, *layer.nested, canvasSize);
-        }
+            prepareNested(slot, 0, *layer.nested, canvasSize);
+            if (slot.mixing) {
+                prepareNested(slot, 1, *layer.nestedTo, canvasSize);
+                prepareTransition(slot, layer.transition, layer.progress, canvasSize, updates);
+            }        }
         const media::VideoFrame& f = slot.nested ? nestedInfo : *layer.frame;
         if (!slot.nested)
             ensureSlotTextures(slot, f);
@@ -760,10 +808,11 @@ void Compositor::render(QRhiCommandBuffer* cb, QRhiRenderTarget* target, const Q
     // Las secuencias anidadas se componen antes, cada una en su textura.
     for (size_t j = 0; j < m_activeLayers; ++j) {
         Slot& slot = *m_slots[j];
-        if (slot.nested && slot.child) {
-            slot.child->render(cb, slot.nestedTarget.get(), QColor(0, 0, 0, 0), slot.childUpdates);
-            m_lastPassCount += slot.child->lastPassCount();
-            slot.childUpdates = nullptr;
+        for (int i = 0; slot.nested && i < (slot.mixing ? 2 : 1); ++i) {
+            Slot::Side& side = slot.sides[i];
+            side.child->render(cb, side.target.get(), QColor(0, 0, 0, 0), side.updates);
+            m_lastPassCount += side.child->lastPassCount();
+            side.updates = nullptr;
         }
     }
     if (m_canvasRect.isEmpty() || !m_canvasTarget || !m_blitPipeline) {
@@ -772,21 +821,29 @@ void Compositor::render(QRhiCommandBuffer* cb, QRhiRenderTarget* target, const Q
         m_lastPassCount = 1;
         return;
     }
-    // Imágenes de los efectos, cada una antes de que la composición la lea.
+    // Imágenes de las transiciones y de los efectos, cada una antes de que la composición la lea.
     for (size_t j = 0; j < m_activeLayers; ++j) {
         Slot& slot = *m_slots[j];
-        if (!slot.fxOutput)
+        if (!slot.fxOutput && !slot.mixing)
             continue;
         if (updates) { // texturas y uniformes tienen que estar subidos antes de la primera pasada
             cb->resourceUpdate(updates);
             updates = nullptr;
         }
         const QColor clear(0, 0, 0, 0);
+        if (slot.mixing) {
+            cb->beginPass(slot.mix.target.get(), clear, {1.0f, 0});
+            drawQuad(cb, slot.mixPipeline, slot.mix.srb.get(), slot.mix.texture->pixelSize());
+            cb->endPass();
+            ++m_lastPassCount;
+        }
+        if (!slot.fxOutput)
+            continue;
         cb->beginPass(slot.base.target.get(), clear, {1.0f, 0});
         drawQuad(cb, m_fxBasePipeline.get(), slot.base.srb.get(), slot.base.texture->pixelSize());
         cb->endPass();
         for (size_t i = 0; i < slot.activePasses; ++i) {
-            Slot::FxImage& image = *slot.passes[i];
+            FxImage& image = *slot.passes[i];
             cb->beginPass(image.target.get(), clear, {1.0f, 0});
             drawQuad(cb, m_fxPipelines[image.program].get(), image.srb.get(), image.texture->pixelSize());
             cb->endPass();

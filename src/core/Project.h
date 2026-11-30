@@ -142,8 +142,9 @@ struct TitleStyle {
     bool operator==(const TitleStyle&) const = default;
 };
 
-// Ofx: la hace un plugin OpenFX (TransitionIn::ofx).
-enum class TransitionType { None, Dissolve, DipToBlack, WipeLeft, WipeRight, PushLeft, PushRight, SlideLeft, Ofx };
+// Ofx: la hace un plugin OpenFX (TransitionIn::ofx). Shader: una del catálogo de la GPU
+// (TransitionIn::shader, ver core/Transitions.h).
+enum class TransitionType { None, Dissolve, DipToBlack, WipeLeft, WipeRight, PushLeft, PushRight, SlideLeft, Ofx, Shader };
 
 // Transición desde el clip anterior de la misma pista. Solo tiene efecto si ambos clips son
 // contiguos; se centra en el corte y usa material de más allá de los bordes (o lo congela).
@@ -151,6 +152,7 @@ struct TransitionIn {
     TransitionType type = TransitionType::None;
     FramePos duration = 0;
     OfxEffect ofx; // TransitionType::Ofx: el plugin y sus parámetros (fijos: el progreso lo pone el anfitrión)
+    std::string shader; // TransitionType::Shader: su nombre en el catálogo
     bool active() const { return type != TransitionType::None && duration > 0; }
     bool operator==(const TransitionIn&) const = default;
 };

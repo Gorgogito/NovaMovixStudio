@@ -126,7 +126,8 @@ bool setMasterVolume(Project& p, double volume);      // 0..4
 int setDucking(Project& p, const std::vector<Id>& clipIds, const std::vector<std::pair<FramePos, FramePos>>& speech, double gain,
                FramePos fade);
 bool clearDucking(Project& p, const std::vector<Id>& clipIds);
-// Transición desde el clip anterior contiguo. TransitionType::None la quita; Ofx necesita el plugin
+// Transición desde el clip anterior contiguo. TransitionType::None la quita; Shader necesita en
+// ofxPlugin su nombre en el catálogo; Ofx necesita el plugin
 // (si es el que ya tenía, conserva sus parámetros).
 bool setTransition(Project& p, Id clipId, TransitionType type, FramePos duration, const std::string& ofxPlugin = {});
 bool setTitleStyle(Project& p, Id clipId, const TitleStyle& style);

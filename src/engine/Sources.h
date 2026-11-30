@@ -36,6 +36,11 @@ struct LayerFrame {
     std::shared_ptr<const struct MaskImage> maskImage;
     // Clip compuesto: en lugar de `frame`, las capas de su secuencia (se componen en una textura).
     std::shared_ptr<const struct FrameBundle> nested;
+    // Transición de la GPU: `nested` es el lado saliente, `nestedTo` el entrante y `transition` el
+    // nombre del sombreador que los mezcla con el avance `progress` (0..1).
+    std::shared_ptr<const struct FrameBundle> nestedTo;
+    std::string transition;
+    double progress = 0.0;
     // La corrección incluye una transformación de entrada (OCIO) que ya lleva la señal a la del
     // proyecto: el compositor no debe convertirla.
     bool rawSignal = false;

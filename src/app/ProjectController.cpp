@@ -7,6 +7,7 @@
 #include "EffectNames.h"
 
 #include "core/Edits.h"
+#include "core/Transitions.h"
 #include "core/Otio.h"
 #include "render/TitleRenderer.h"
 #include "core/Timeline.h"
@@ -1150,7 +1151,7 @@ std::optional<int> maskPathFromName(const QString& name)
     return ok && index >= 0 ? std::optional<int>(index) : std::nullopt;
 }
 
-const char* const kTransitionNames[] = {"none", "dissolve", "dipToBlack", "wipeLeft", "wipeRight", "pushLeft", "pushRight", "slideLeft", "ofx"};
+const char* const kTransitionNames[] = {"none", "dissolve", "dipToBlack", "wipeLeft", "wipeRight", "pushLeft", "pushRight", "slideLeft", "ofx", "shader"};
 
 TransitionType transitionFromName(const QString& name)
 {
@@ -1457,15 +1458,37 @@ void ProjectController::setDenoise(qint64 clipId, double amount)
           QStringLiteral("denoise:%1").arg(clipId));
 }
 
+QVariantList ProjectController::transitionCatalog() const
+{
+    QVariantList out;
+    auto add = [&](const QString& type, const QString& name, const QString& category) {
+        out.append(QVariantMap{{"type", type}, {"name", name}, {"category", category}});
+    };
+    const QString basic = tr("Básicas");
+    add(QStringLiteral("dissolve"), tr("Disolver"), basic);
+    add(QStringLiteral("dipToBlack"), tr("Fundido a negro"), basic);
+    add(QStringLiteral("wipeLeft"), tr("Barrido a la izquierda"), basic);
+    add(QStringLiteral("wipeRight"), tr("Barrido a la derecha"), basic);
+    add(QStringLiteral("pushLeft"), tr("Empujar a la izquierda"), basic);
+    add(QStringLiteral("pushRight"), tr("Empujar a la derecha"), basic);
+    add(QStringLiteral("slideLeft"), tr("Deslizar"), basic);
+    for (const TransitionDef& d : core::transitionCatalog())
+        add(QStringLiteral("gl:") + QString::fromStdString(d.id), QString::fromStdString(d.name), QString::fromStdString(d.category));
+    return out;
+}
+
 bool ProjectController::setTransition(qint64 clipId, const QString& type, double seconds)
 {
     const FramePos frames = project().settings.framesIn(fromSeconds(std::max(0.0, seconds)));
-    // "ofx:<plugin>": transición OpenFX; "ofx" a secas, la que ya tiene el clip.
+    // "gl:<nombre>": transición de la GPU; "ofx:<plugin>": OpenFX; "ofx" a secas, la que ya tiene el clip.
     TransitionType kind = transitionFromName(type);
     std::string plugin;
     if (type.startsWith(QLatin1String("ofx:"))) {
         kind = TransitionType::Ofx;
         plugin = type.mid(4).toStdString();
+    } else if (type.startsWith(QLatin1String("gl:"))) {
+        kind = TransitionType::Shader;
+        plugin = type.mid(3).toStdString();
     } else if (const Clip* c = project().findClip(Id(clipId)); c && kind == TransitionType::Ofx) {
         plugin = c->transitionIn.ofx.pluginId;
     }
@@ -1978,11 +2001,14 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
                                                                                               : c->sourceIn + clipSourceSpan(s, *c)))}}},
         {"audioFadeOut", toSeconds(s.frameToTime(c->audioFadeOut))},
         {"hasCut", hasCut},
-        {"transition", QLatin1String(kTransitionNames[int(c->transitionIn.type)])},
+        {"transition", c->transitionIn.type == TransitionType::Shader
+                           ? QStringLiteral("gl:") + QString::fromStdString(c->transitionIn.shader)
+                           : QString(QLatin1String(kTransitionNames[int(c->transitionIn.type)]))},
         {"effectCount", int(c->effects.size())},
         {"transitionPlugin", QString::fromStdString(c->transitionIn.ofx.pluginId)},
         {"transitionLabel", c->transitionIn.type == TransitionType::Ofx ? pluginLabel(c->transitionIn.ofx.pluginId, ofx::Role::Transition)
-                                                                         : QString()},
+                            : c->transitionIn.type == TransitionType::Shader ? QString::fromStdString(c->transitionIn.shader)
+                                                                             : QString()},
         {"transitionSeconds", toSeconds(s.frameToTime(c->transitionIn.duration))},
         {"durationSeconds", toSeconds(s.frameToTime(c->duration))},
         {"blend", QLatin1String(movix::app::kBlendModeNames[int(c->blend)])},

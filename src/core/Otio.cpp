@@ -29,7 +29,7 @@ namespace {
 const QString kMeta = QStringLiteral("movixstudio");
 const QString kDefaultMedia = QStringLiteral("DEFAULT_MEDIA");
 
-const char* const kTransitionNames[] = {"none", "dissolve", "dipToBlack", "wipeLeft", "wipeRight", "pushLeft", "pushRight", "slideLeft", "ofx"};
+const char* const kTransitionNames[] = {"none", "dissolve", "dipToBlack", "wipeLeft", "wipeRight", "pushLeft", "pushRight", "slideLeft", "ofx", "shader"};
 
 // Colores de marcador de OTIO y el ARGB con el que se muestran aquí.
 struct MarkerColor {
@@ -210,6 +210,8 @@ private:
                 QJsonObject meta{{"type", type}};
                 if (c.transitionIn.type == TransitionType::Ofx)
                     meta["ofx"] = ofxEffectToJson(c.transitionIn.ofx);
+                if (c.transitionIn.type == TransitionType::Shader)
+                    meta["shader"] = QString::fromStdString(c.transitionIn.shader);
                 children.append(QJsonObject{
                     {"OTIO_SCHEMA", "Transition.1"},
                     {"name", type},
@@ -712,6 +714,11 @@ private:
         if (result.type == TransitionType::Ofx) { // sin el plugin, una disolvencia
             result.ofx = ofxEffectFromJson(movixMeta(o)["ofx"].toObject());
             if (result.ofx.pluginId.empty())
+                result = {TransitionType::Dissolve};
+        }
+        if (result.type == TransitionType::Shader) {
+            result.shader = movixMeta(o)["shader"].toString().toStdString();
+            if (result.shader.empty())
                 result = {TransitionType::Dissolve};
         }
         result.duration = std::clamp<FramePos>(toFrame(seconds(o["in_offset"]) + seconds(o["out_offset"])), 2, longest);

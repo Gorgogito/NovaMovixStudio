@@ -583,16 +583,15 @@ Rectangle {
                         Layout.fillWidth: true
                         // Las propias y, detrás, las de los plugins OpenFX («ofx:<plugin>»).
                         readonly property var plugins: inspector.project.ofxTransitions
-                        readonly property var types: ["none", "dissolve", "dipToBlack", "wipeLeft", "wipeRight", "pushLeft", "pushRight", "slideLeft"]
-                                                     .concat(plugins.map(p => "ofx:" + p.id))
-                        model: [qsTr("Ninguna"), qsTr("Disolver"), qsTr("Fundido a negro"), qsTr("Barrido a la izquierda"),
-                                qsTr("Barrido a la derecha"), qsTr("Empujar a la izquierda"), qsTr("Empujar a la derecha"), qsTr("Deslizar")]
-                               .concat(plugins.map(p => "OpenFX › " + p.label))
+                        readonly property var builtIn: inspector.project.transitionCatalog
+                        readonly property var types: ["none"].concat(builtIn.map(t => t.type), plugins.map(p => "ofx:" + p.id))
+                        model: [qsTr("Ninguna")].concat(builtIn.map(t => t.category + " › " + t.name), plugins.map(p => "OpenFX › " + p.label))
                         readonly property string current: inspector.info.transition === "ofx" ? "ofx:" + inspector.info.transitionPlugin
                                                                                               : inspector.info.transition ?? "none"
                         currentIndex: Math.max(0, types.indexOf(current))
-                        displayText: current.startsWith("ofx:") && types.indexOf(current) < 0
-                                     ? qsTr("%1 (no instalada)").arg(inspector.info.transitionLabel) : currentText
+                        displayText: types.indexOf(current) >= 0 ? currentText
+                                     : current.startsWith("ofx:") ? qsTr("%1 (no instalada)").arg(inspector.info.transitionLabel)
+                                                                  : qsTr("%1 (de una versión más nueva)").arg(inspector.info.transitionLabel)
                         onActivated: (i) => inspector.project.setTransition(inspector.info.clipId, types[i], inspector.info.transitionSeconds > 0 ? inspector.info.transitionSeconds : 1.0)
                     }
                     RowLayout {

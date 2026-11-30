@@ -4,6 +4,7 @@ add_library(movix_core STATIC
     Animated.h Animated.cpp
     Effects.h Effects.cpp
     ClipEffects.h ClipEffects.cpp
+    Transitions.h Transitions.cpp
     VideoFix.h VideoFix.cpp
     Project.h Project.cpp
     Edits.h Edits.cpp

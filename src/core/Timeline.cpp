@@ -1,6 +1,7 @@
 #include "core/Timeline.h"
 
 #include "core/Edits.h"
+#include "core/Transitions.h"
 
 #include <algorithm>
 #include <cmath>
@@ -207,6 +208,9 @@ void applyTransition(TransitionType type, double t, VideoLayer& a, VideoLayer& b
     case TransitionType::None:
         drawA = false;
         break;
+    case TransitionType::Ofx: // las mezclan el plugin o el compositor
+    case TransitionType::Shader:
+        break;
     }
 }
 
@@ -325,12 +329,18 @@ std::vector<VideoLayer> layersOf(const Project& p, std::span<const Track> tracks
             const double progress = (double(k) + 0.5) / double(incoming->transitionIn.duration);
             VideoLayer a = makeLayer(p, *outgoing, track, frame, outgoing != c, outer, depth);
             VideoLayer b = makeLayer(p, *incoming, track, frame, incoming != c, outer, depth);
-            if (incoming->transitionIn.type == TransitionType::Ofx) {
+            TransitionType type = incoming->transitionIn.type;
+            if (type == TransitionType::Shader && !findTransition(incoming->transitionIn.shader))
+                type = TransitionType::Dissolve; // de una versión más nueva
+            if (type == TransitionType::Ofx || type == TransitionType::Shader) {
                 VideoLayer mix;
                 mix.clipId = incoming->id;
                 mix.instance = b.instance;
                 mix.trackIndex = track;
-                mix.transition = &incoming->transitionIn.ofx;
+                if (type == TransitionType::Ofx)
+                    mix.transition = &incoming->transitionIn.ofx;
+                else
+                    mix.shaderTransition = &incoming->transitionIn.shader;
                 mix.transitionProgress = progress;
                 mix.transitionFrame = k;
                 mix.nested = {std::move(a), std::move(b)};
@@ -338,7 +348,7 @@ std::vector<VideoLayer> layersOf(const Project& p, std::span<const Track> tracks
                 continue;
             }
             bool drawA = true, drawB = true;
-            applyTransition(incoming->transitionIn.type, progress, a, b, drawA, drawB);
+            applyTransition(type, progress, a, b, drawA, drawB);
             if (drawA)
                 layers.push_back(a);
             if (drawB)
