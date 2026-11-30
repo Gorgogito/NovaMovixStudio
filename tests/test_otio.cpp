@@ -18,6 +18,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 
 #include <cmath>
 #include <map>
@@ -212,6 +213,9 @@ TEST_CASE("OTIO: los títulos salen como imágenes y vuelven como títulos", "[c
     const QByteArray json = otio::exportTimeline(p, QStringLiteral("t"), titles);
     REQUIRE(written.size() == 2);
     CHECK(written[0] != written[1]);
+    // Sin cifras en el nombre: DaVinci Resolve lo tomaría por una secuencia de imágenes.
+    for (const QString& path : written)
+        CHECK_FALSE(QFileInfo(path).fileName().contains(QRegularExpression(QStringLiteral("[0-9]"))));
     CHECK(otio::titleImagesFolder(QStringLiteral("C:/salida/montaje.otio")) == titles.folder);
 
     QJsonObject root = QJsonDocument::fromJson(json).object();

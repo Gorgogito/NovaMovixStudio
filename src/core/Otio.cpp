@@ -370,8 +370,12 @@ private:
             still.remove(QLatin1String(animation));
         const QByteArray content = QJsonDocument(still).toJson(QJsonDocument::Compact) + QByteArray::number(s.width) + 'x'
                                  + QByteArray::number(s.height);
-        const QString hash = QString::fromLatin1(QCryptographicHash::hash(content, QCryptographicHash::Sha1).toHex().left(12));
-        const QString path = QDir(m_titles.folder).filePath(QStringLiteral("titulo_%1.png").arg(hash));
+        // Solo letras (a–p por cada cifra hexadecimal): DaVinci Resolve toma cualquier número del
+        // nombre por el fotograma de una secuencia de imágenes y da el medio por perdido.
+        QString id;
+        for (const char hex : QCryptographicHash::hash(content, QCryptographicHash::Sha1).toHex().left(12))
+            id += QLatin1Char(static_cast<char>('a' + (hex <= '9' ? hex - '0' : hex - 'a' + 10)));
+        const QString path = QDir(m_titles.folder).filePath(QStringLiteral("titulo_%1.png").arg(id));
         if (m_written.count(path))
             return path;
         if (!m_titles.write(style, s.width, s.height, path)) {
