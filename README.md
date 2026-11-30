@@ -5,12 +5,13 @@ Antes **MovixStudio** (las versiones publicadas hasta la 0.4.0 llevan ese nombre
 Editor de video de escritorio **libre y de código abierto** (GPLv3): sin suscripciones, sin marcas
 de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, sin servicios de pago.
 
-> **Versión 0.4.0** — fase F6 (pulido y ecosistema) sobre la IA visual de F5 y la de audio y texto
-> de F4, con aceleración por GPU 100 % libre (Vulkan/WebGPU). Descargas en
+> **Versión 0.5.0** — fase F7 (básicos de edición, audio y exportación), la primera del
+> [plan](docs/COMPARATIVA_FILMORA.md) para igualar a Filmora. IA local con aceleración por GPU
+> 100 % libre (Vulkan/WebGPU). Descargas en
 > [Releases](https://github.com/Gorgogito/NovaMovixStudio/releases); consulta la
 > [hoja de ruta](docs/ROADMAP.md).
 
-**En desarrollo (F7, aún sin publicar)**
+**Novedades de la 0.5.0**
 - **Voz en off** grabada sobre la línea de tiempo.
 - **Estabilización**, reducción de **ruido** y de **parpadeo** y corrección de **lente**.
 - Interfaz solo en español de Perú.
