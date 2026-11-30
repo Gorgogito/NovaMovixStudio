@@ -444,10 +444,9 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
             // la capa seguida, con su posición, escala y giro.
             auto onCanvas = [&](const Clip& c, FramePos rel, double cx, double cy) {
                 const Transform& t = c.transform;
-                const LayerTransform lt{t.x.at(rel), t.y.at(rel), t.scale.at(rel), t.rotation.at(rel),
-                                        t.anchorX.at(rel), t.anchorY.at(rel), t.flipX, t.flipY};
+                const LayerTransform lt = layerTransformAt(c, rel, sourceTimeAt(s, c, c.start + rel), layerAspect);
                 const LayerPlacement at = placeLayer(lt, W, H, fitW * W, fitH * H);
-                const double r = lt.rotation * std::numbers::pi / 180.0;
+                const double r = at.rotation * std::numbers::pi / 180.0;
                 const double lx = (t.flipX ? 0.5 - cx : cx - 0.5) * 2 * at.halfWidth;
                 const double ly = (t.flipY ? 0.5 - cy : cy - 0.5) * 2 * at.halfHeight;
                 return std::pair{at.centerX - W / 2 + lx * std::cos(r) - ly * std::sin(r),

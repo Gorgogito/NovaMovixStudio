@@ -139,6 +139,20 @@ make_media(subject_card.mp4
     -f lavfi -i "color=c=gray:s=640x360:r=15:d=2,format=rgb24,geq=r='if(${card_in},if(gt(${card_u},0),220,40),90+20*sin(X/9))':g='if(${card_in},if(gt(${card_v},0),200,60),100+20*sin(Y/7))':b='if(${card_in},80+120*gt(sin(${card_u}/5),0),110)',format=yuv420p"
     -c:v libx264 -preset veryfast -crf 12)
 
+# 10d) Cámara temblorosa: textura quieta de ruido recortada a 640×360 con un temblor conocido: la
+#      imagen se desplaza −12·sen(2π·2,1t) en x y −9·sen(2π·3,3t) en y, y gira 0,025·sen(2π·2,9t) rad.
+#      3 s a 30 fps.
+set(texture "color=c=gray:s=160x96:r=30:d=0.034,format=gray,noise=all_seed=7:alls=100:allf=u,scale=800:480:flags=bicubic,loop=loop=89:size=1:start=0,setpts=N/30/TB")
+set(ext .mp4)
+make_media(shaky.mp4
+    -f lavfi -i "${texture},rotate=a='0.025*sin(2*PI*2.9*t)':c=black,crop=640:360:'80+12*sin(2*PI*2.1*t)':'60+9*sin(2*PI*3.3*t)',format=yuv420p"
+    -frames:v 90 -c:v libx264 -preset veryfast -crf 14)
+
+# 10e) Parpadeo: la misma textura quieta con el brillo oscilando 7 veces por segundo.
+make_media(flicker.mp4
+    -f lavfi -i "${texture},crop=640:360:80:60,format=yuv420p,eq=brightness='0.10*sin(2*PI*7*t)':eval=frame"
+    -frames:v 90 -c:v libx264 -preset veryfast -crf 14)
+
 # 11) Multicámara: la misma voz grabada por dos cámaras y un micrófono aparte, con desfases conocidos
 #     respecto de mc_cam1 (que empieza con la voz): mc_cam2 empieza 1,7 s después, más baja, filtrada
 #     y con ruido; mc_mic empieza 0,6 s después, sin agudos.

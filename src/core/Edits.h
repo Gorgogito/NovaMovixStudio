@@ -113,6 +113,11 @@ bool setDenoise(Project& p, Id clipId, double amount); // 0..1; solo clips con a
 bool acceptsAudioEffects(const Project& p, Id clipId);
 // Valores fuera de rango se limitan.
 bool setAudioEffects(Project& p, Id clipId, const AudioEffectParams& effects);
+// Reparación de video: clips de un medio con imagen en una pista de video. La estabilización y el
+// parpadeo necesitan además un video con duración (y su análisis, en VideoFix::motion).
+bool acceptsVideoRepair(const Project& p, Id clipId);
+// Valores fuera de rango se limitan y el acercamiento de la estabilización se calcula aquí.
+bool setVideoFix(Project& p, Id clipId, const VideoFix& fix);
 bool setTrackPan(Project& p, Id trackId, double pan); // −1..1
 bool setMasterVolume(Project& p, double volume);      // 0..4
 // Baja los clips a `gain` (0..1) mientras haya voz (`speech`, en fotogramas de la línea de tiempo),

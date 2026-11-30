@@ -12,6 +12,7 @@
 #include "core/Timeline.h"
 #include "core/ProjectFile.h"
 #include "engine/MediaImport.h"
+#include "engine/MotionAnalysis.h"
 #include "engine/Proxy.h"
 #include "export/Exporter.h"
 #include "media/MediaInfo.h"
@@ -156,6 +157,7 @@ void ProjectController::refresh()
 
 void ProjectController::resetTo(Project project, const QUrl& url)
 {
+    m_voiceover.interrupt(); // la grabación pertenecía al proyecto anterior
     m_player->pause();
     m_player->seek(0);
     m_selection.clear();
@@ -897,6 +899,8 @@ void ProjectController::discardAutosave()
 
 void ProjectController::shutdown()
 {
+    m_voiceover.interrupt(); // lo grabado se conserva
+    cancelAnalysis();
     *m_proxyCancel = true; // un proxy a medias no debe retrasar el cierre
     m_player->pause();
     m_sourcePlayer->pause();
@@ -1335,9 +1339,7 @@ QVariantMap ProjectController::clipGeometry(qint64 clipId) const
     const double fitW = aspect > canvasAspect ? 1.0 : aspect / canvasAspect; // fracción del ancho del lienzo
     const double fitH = aspect > canvasAspect ? canvasAspect / aspect : 1.0;
     const FramePos rel = std::clamp<FramePos>(playheadRel(*c), 0, c->duration - 1);
-    const Transform& tr = c->transform;
-    const LayerTransform layer{tr.x.at(rel), tr.y.at(rel), tr.scale.at(rel), tr.rotation.at(rel),
-                               tr.anchorX.at(rel), tr.anchorY.at(rel), tr.flipX, tr.flipY};
+    const LayerTransform layer = layerTransformAt(*c, rel, sourceTimeAt(s, *c, c->start + rel), aspect);
     const LayerPlacement place = placeLayer(layer, s.width, s.height, fitW * s.width, fitH * s.height);
     QVariantList masks;
     for (const Mask& m : c->masks) {
@@ -1356,7 +1358,7 @@ QVariantMap ProjectController::clipGeometry(qint64 clipId) const
             {"cy", place.centerY / s.height},
             {"hw", place.halfWidth / s.width},
             {"hh", place.halfHeight / s.height},
-            {"rotation", layer.rotation},
+            {"rotation", place.rotation},
             // Posición (sin el desplazamiento del punto de anclaje) y espejo, para arrastrar la capa.
             {"x", layer.x},
             {"y", layer.y},
@@ -1620,6 +1622,104 @@ void ProjectController::setTrackVolume(qint64 trackId, double volume)
           QStringLiteral("trackvol:%1").arg(trackId));
 }
 
+// --- Reparar video ---
+
+void ProjectController::repairVideo(qint64 clipId, const QVariantMap& settings)
+{
+    const Id id = Id(clipId);
+    const Clip* c = project().findClip(id);
+    if (!c || !edit::acceptsVideoRepair(project(), id))
+        return;
+    VideoFix fix = c->fix;
+    fix.denoise = settings.value("denoise", fix.denoise).toDouble();
+    fix.lens = settings.value("lens", fix.lens).toDouble();
+    fix.stabilize = settings.value("stabilize", fix.stabilize).toDouble();
+    fix.deflicker = settings.value("deflicker", fix.deflicker).toDouble();
+
+    // ¿Hace falta analizar el material? El tramo del medio que usa el clip.
+    const auto& s = project().settings;
+    const TimeUs from = c->sourceIn;
+    const TimeUs to = c->freeze ? c->sourceIn : c->sourceIn + clipSourceSpan(s, *c);
+    const MediaItem* m = project().findMedia(c->mediaId);
+    const bool needs = (fix.stabilize > 0 || fix.deflicker > 0) && m && !m->isStill && !(fix.motion && fix.motion->covers(from, to));
+    if (!needs) {
+        apply(tr("Reparar video"), [&](Project& p) { return edit::setVideoFix(p, id, fix); },
+              QStringLiteral("fix:%1").arg(clipId));
+        return;
+    }
+    if (m_analysisProgress >= 0) {
+        emit notice(tr("Espera a que termine el análisis en curso."));
+        return;
+    }
+    m_analysisProgress = 0;
+    m_analysisCancel = std::make_shared<std::atomic<bool>>(false);
+    emit analysisChanged();
+    const std::string path = m->path;
+    const Id media = m->id;
+    QPointer<ProjectController> self(this);
+    auto cancel = m_analysisCancel;
+    QThreadPool::globalInstance()->start([self, cancel, path, media, from, to, id, settings] {
+        int shown = 0;
+        const auto motion = engine::analyzeMotion(
+            path, from, to,
+            [&](double progress) {
+                if (int(progress * 100) == shown || cancel->load() || !self)
+                    return;
+                shown = int(progress * 100);
+                QMetaObject::invokeMethod(self.data(), [self, cancel, progress] {
+                    if (self && !cancel->load()) {
+                        self->m_analysisProgress = progress;
+                        emit self->analysisChanged();
+                    }
+                }, Qt::QueuedConnection);
+            },
+            [cancel] { return cancel->load(); });
+        if (cancel->load() || !self)
+            return;
+        QMetaObject::invokeMethod(self.data(), [self, cancel, motion, media, from, to, id, settings] {
+            if (self && !cancel->load())
+                self->finishAnalysis(id, media, from, to, settings, motion);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void ProjectController::finishAnalysis(Id clipId, Id mediaId, TimeUs from, TimeUs to, const QVariantMap& settings,
+                                       const std::shared_ptr<const MotionTrack>& motion)
+{
+    m_analysisProgress = -1;
+    emit analysisChanged();
+    const Clip* c = project().findClip(clipId);
+    if (!c || c->mediaId != mediaId) {
+        emit notice(tr("El clip cambió durante el análisis. Vuelve a intentarlo."));
+        return;
+    }
+    if (!motion) {
+        emit errorOccurred(tr("No se pudo analizar el video del clip."));
+        return;
+    }
+    VideoFix fix = c->fix;
+    fix.motion = MotionRef(motion);
+    fix.denoise = settings.value("denoise", fix.denoise).toDouble();
+    fix.lens = settings.value("lens", fix.lens).toDouble();
+    fix.stabilize = settings.value("stabilize", fix.stabilize).toDouble();
+    fix.deflicker = settings.value("deflicker", fix.deflicker).toDouble();
+    apply(tr("Reparar video"), [&](Project& p) { return edit::setVideoFix(p, clipId, fix); });
+    // Si mientras tanto se alargó el clip, parte queda sin analizar.
+    const Clip* now = project().findClip(clipId);
+    if (now && (now->sourceIn < from - kUsPerSecond / 2
+                || (!now->freeze && now->sourceIn + clipSourceSpan(project().settings, *now) > to + kUsPerSecond / 2)))
+        emit notice(tr("El clip se alargó durante el análisis: vuelve a aplicar la reparación para incluir todo."));
+}
+
+void ProjectController::cancelAnalysis()
+{
+    if (m_analysisProgress < 0)
+        return;
+    *m_analysisCancel = true;
+    m_analysisProgress = -1;
+    emit analysisChanged();
+}
+
 // --- Mezclador y efectos de audio ---
 
 void ProjectController::setTrackPan(qint64 trackId, double pan)
@@ -1864,6 +1964,14 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
                                 {"gainDb", c->audioFx.gainDb}};
          }()},
         {"ducked", c->ducking != Animated(1.0)},
+        {"canRepair", edit::acceptsVideoRepair(project(), c->id)},
+        {"fix", QVariantMap{{"denoise", c->fix.denoise}, {"lens", c->fix.lens}, {"stabilize", c->fix.stabilize},
+                            {"deflicker", c->fix.deflicker}, {"zoom", c->fix.zoom},
+                            // ¿Falta analizar parte del tramo que usa el clip?
+                            {"outdated", (c->fix.stabilize > 0 || c->fix.deflicker > 0)
+                                             && !(c->fix.motion && c->fix.motion->covers(c->sourceIn, c->freeze
+                                                                                              ? c->sourceIn
+                                                                                              : c->sourceIn + clipSourceSpan(s, *c)))}}},
         {"audioFadeOut", toSeconds(s.frameToTime(c->audioFadeOut))},
         {"hasCut", hasCut},
         {"transition", QLatin1String(kTransitionNames[int(c->transitionIn.type)])},

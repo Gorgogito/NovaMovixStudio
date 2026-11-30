@@ -188,7 +188,10 @@ como terminado. Los filtros de FFmpeg citados están en la compilación que usa 
 
 ### Etapa A — Igualar lo que se usa a diario
 
-#### F7 · Básicos de edición, audio y exportación
+#### F7 · Básicos de edición, audio y exportación ✅
+
+Completada el 30-11-2026 (detalle y límites en la [hoja de ruta](ROADMAP.md)). Las tablas de la
+sección 4 describen el estado anterior a esta fase.
 
 | Entrega | Cómo | Tamaño |
 |---|---|---|

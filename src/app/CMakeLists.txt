@@ -13,6 +13,7 @@ qt_add_executable(MovixStudio WIN32
     ProjectController.h ProjectController.cpp ProjectControllerColor.cpp ProjectControllerOfx.cpp
     OfxOverlayItem.h OfxOverlayItem.cpp
     ExportController.h ExportController.cpp
+    VoiceoverController.h VoiceoverController.cpp
     AiController.h AiController.cpp
     UpdateController.h UpdateController.cpp
     TemplateStore.h TemplateStore.cpp
@@ -90,6 +91,7 @@ qt_add_qml_module(MovixStudio
         qml/ShortcutsDialog.qml
         qml/MixerPanel.qml
         qml/DuckDialog.qml
+        qml/VoiceoverDialog.qml
     RESOURCES
         ${MOVIX_ICONS}
 )

@@ -3,6 +3,7 @@
 #include "ExportController.h"
 #include "TemplateStore.h"
 #include "TimelineModels.h"
+#include "VoiceoverController.h"
 #include "core/Edits.h"
 #include "core/History.h"
 #include "playback/TimelinePlayer.h"
@@ -172,6 +173,20 @@ public:
     bool isNormalizing() const { return m_normalizing; }
     Q_INVOKABLE void normalizeLoudness(qint64 clipId, double targetLufs);
     Q_INVOKABLE void removeDucking(const QVariantList& clipIds);
+
+    // --- Reparar video ---
+    // settings: denoise, lens, stabilize (segundos), deflicker; lo que no venga se conserva. Si la
+    // estabilización o el parpadeo necesitan analizar el material, se hace en segundo plano y se
+    // aplica al terminar.
+    Q_INVOKABLE void repairVideo(qint64 clipId, const QVariantMap& settings);
+    // Avance del análisis en curso (0..1) o −1 si no hay ninguno.
+    Q_PROPERTY(double analysisProgress READ analysisProgress NOTIFY analysisChanged)
+    double analysisProgress() const { return m_analysisProgress; }
+    Q_INVOKABLE void cancelAnalysis();
+
+    // --- Voz en off ---
+    Q_PROPERTY(VoiceoverController* voiceover READ voiceover CONSTANT)
+    VoiceoverController* voiceover() { return &m_voiceover; }
 
     // --- Fotogramas ---
     // Congela durante `seconds` el fotograma del cabezal del clip seleccionado (o del que se ve).
@@ -392,6 +407,7 @@ signals:
     void clipboardChanged();
     void insertModeChanged();
     void normalizingChanged();
+    void analysisChanged();
     void multicamViewChanged();
     void templatesChanged();
     void scriptsChanged();
@@ -407,10 +423,14 @@ private:
     void autosave();
     QString autosavePath() const;
     void finishImport();
+    void finishAnalysis(movix::core::Id clipId, movix::core::Id mediaId, movix::TimeUs from, movix::TimeUs to, const QVariantMap& settings,
+                        const std::shared_ptr<const movix::core::MotionTrack>& motion);
     void finishNormalization(const movix::core::Project& measuredOn, movix::core::Id clipId, double targetLufs,
                              const std::optional<movix::engine::ClipLoudness>& measured);
 
     bool m_normalizing = false;
+    double m_analysisProgress = -1;
+    std::shared_ptr<std::atomic<bool>> m_analysisCancel;
     movix::core::History m_history;
     std::shared_ptr<const movix::core::Project> m_snapshot;
     bool m_multicamView = false;
@@ -439,6 +459,7 @@ private:
     std::unique_ptr<movix::playback::TimelinePlayer> m_player;
     std::unique_ptr<movix::playback::TimelinePlayer> m_sourcePlayer;
     ExportController m_exporter;
+    VoiceoverController m_voiceover{this};
     QString m_sourceName;
     QTimer m_autosaveTimer;
     uint64_t m_autosavedRevision = 0;

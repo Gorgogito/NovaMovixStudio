@@ -11,6 +11,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 > [hoja de ruta](docs/ROADMAP.md).
 
 **En desarrollo (F7, aún sin publicar)**
+- **Voz en off** grabada sobre la línea de tiempo.
+- **Estabilización**, reducción de **ruido** y de **parpadeo** y corrección de **lente**.
 - Interfaz solo en español de Perú.
 - Voltear clips, punto de anclaje animable, **congelar fotograma** y **guardar un fotograma** como
   imagen.
@@ -157,7 +159,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 | Nuevo / abrir / guardar | `Ctrl+N` / `Ctrl+O` / `Ctrl+S` | Importar / exportar | `Ctrl+I` / `Ctrl+E` |
 | Crear / deshacer clip compuesto | `Ctrl+G` / `Ctrl+Mayús+G` | Abrir clip compuesto | doble clic |
 | Congelar fotograma | `Mayús+F` | Guardar fotograma como imagen | `Ctrl+Mayús+E` |
-| Mezclador de audio | `Ctrl+Mayús+M` | | |
+| Mezclador de audio | `Ctrl+Mayús+M` | Grabar voz en off | `Ctrl+Mayús+R` |
 
 ## Arquitectura
 

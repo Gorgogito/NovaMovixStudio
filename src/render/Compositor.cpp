@@ -48,8 +48,10 @@ struct Uniforms {
     float lutCoord[4];
     float canvas[4];
     float signal[4];
+    float repair[4];
+    float texel[4];
 };
-static_assert(sizeof(Uniforms) == 272);
+static_assert(sizeof(Uniforms) == 304);
 constexpr quint32 kUniformSize = sizeof(Uniforms);
 
 // Lleva el rectángulo unidad a un rectángulo rotado de centro `c` y semiejes `half` en píxeles
@@ -135,7 +137,7 @@ Compositor::LayerGeometry Compositor::layerGeometry(const QRectF& canvas, double
     g.center = canvas.topLeft() + QPointF(p.centerX, p.centerY);
     // Un medio tamaño negativo dibuja el rectángulo reflejado (con su recorte y sus máscaras).
     g.halfSize = QSizeF(t.flipX ? -p.halfWidth : p.halfWidth, t.flipY ? -p.halfHeight : p.halfHeight);
-    g.rotation = t.rotation;
+    g.rotation = p.rotation;
     return g;
 }
 
@@ -549,6 +551,8 @@ void Compositor::prepare(const engine::FrameBundle& bundle, QRhiResourceUpdateBa
         const bool source2020 = video && f.colorSpace == media::ColorSpace::BT2020;
         const bool convert = !slot.nested && !layer.rawSignal && color::needsConversion(source, source2020, bundle.colorMode);
         setVec(u.signal, float(int(source)), source2020 ? 1.0f : 0.0f, float(int(bundle.colorMode)), convert ? 1.0f : 0.0f);
+        setVec(u.repair, float(layer.denoise), float(-layer.lens), float(layer.gain));
+        setVec(u.texel, 1.0f / float(std::max(1, f.width)), 1.0f / float(std::max(1, f.height)));
         updates->updateDynamicBuffer(slot.ubuf.get(), 0, kUniformSize, &u);
     }
 }

@@ -40,6 +40,9 @@ struct LayerFrame {
     // proyecto: el compositor no debe convertirla.
     bool rawSignal = false;
     core::BlendMode blend = core::BlendMode::Normal;
+    double denoise = 0.0; // reducción de ruido (0..1)
+    double lens = 0.0;    // corrección de lente
+    double gain = 1.0;    // contra el parpadeo
 };
 
 // Todo lo necesario para dibujar un fotograma de la línea de tiempo.

@@ -27,7 +27,8 @@ namespace movix::core {
 // Versión 11 (F7): punto de anclaje, espejo y fotogramas congelados.
 // Versión 12 (F7): balance de pistas, volumen general, ecualizador, compresor, normalización y
 // atenuación automática.
-inline constexpr int kProjectFormatVersion = 12;
+// Versión 13 (F7): reparación de video (ruido, lente, estabilización y parpadeo).
+inline constexpr int kProjectFormatVersion = 13;
 inline constexpr const char* kProjectExtension = "mxproj";
 
 struct LoadResult {

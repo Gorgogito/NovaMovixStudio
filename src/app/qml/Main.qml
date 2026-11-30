@@ -145,6 +145,7 @@ ApplicationWindow {
     Shortcut { sequences: keys.keys.paste; onActivated: { viewer.showTimeline(); project.paste() } }
     Shortcut { sequences: keys.keys.title; onActivated: { viewer.showTimeline(); project.addTitle(0) } }
     Shortcut { sequences: keys.keys.deselect; onActivated: project.clearSelection() }
+    Shortcut { sequences: keys.keys.voiceover; onActivated: { viewer.showTimeline(); voiceoverDialog.open() } }
     Shortcut { sequences: keys.keys.marker; onActivated: project.addMarker() }
     Shortcut { sequences: keys.keys.freeze; onActivated: { viewer.showTimeline(); project.freezeFrame() } }
     Shortcut { sequences: keys.keys.saveFrame; onActivated: window.saveFrameAs() }
@@ -274,6 +275,7 @@ ApplicationWindow {
             MenuItem { text: qsTr("Añadir pista de &video"); onTriggered: project.addTrack("video") }
             MenuItem { text: qsTr("Añadir pista de &audio"); onTriggered: project.addTrack("audio") }
             MenuSeparator {}
+            MenuItem { text: qsTr("Grabar &voz en off…") + "\t" + keys.text("voiceover"); onTriggered: { viewer.showTimeline(); voiceoverDialog.open() } }
             MenuItem { text: qsTr("Añadir &marcador") + "\t" + keys.text("marker"); onTriggered: project.addMarker() }
             MenuItem { text: qsTr("Quitar los marcadores"); enabled: project.markers.length > 0; onTriggered: project.clearMarkers() }
             MenuSeparator {}
@@ -639,6 +641,7 @@ ApplicationWindow {
     ModelsDialog { id: modelsDialog; ai: ai }
     SilenceDialog { id: silenceDialog; ai: ai }
     DuckDialog { id: duckDialog; ai: ai }
+    VoiceoverDialog { id: voiceoverDialog; project: project }
     TtsDialog { id: ttsDialog; ai: ai }
     TranslateDialog { id: translateDialog; ai: ai }
     FileDialog {

@@ -427,6 +427,80 @@ Rectangle {
                         }
                     }
 
+                    // ---- Reparar video ----
+                    ColumnLayout {
+                        id: repair
+                        Layout.fillWidth: true
+                        visible: inspector.info.canRepair === true
+                        spacing: 6
+                        readonly property var fix: inspector.info.fix ?? ({ denoise: 0, lens: 0, stabilize: 0, deflicker: 0, zoom: 1 })
+                        readonly property bool moving: inspector.info.isStill !== true
+                        readonly property bool analyzing: inspector.project.analysisProgress >= 0
+                        function set(change) { inspector.project.repairVideo(inspector.info.clipId, change) }
+
+                        SectionTitle { text: qsTr("Reparar video") }
+                        RowLayout {
+                            visible: repair.moving
+                            SmallLabel { text: qsTr("Estabilizar"); Layout.fillWidth: true }
+                            Switch {
+                                focusPolicy: Qt.NoFocus
+                                enabled: !repair.analyzing
+                                checked: repair.fix.stabilize > 0
+                                onClicked: repair.set({ stabilize: checked ? 1.0 : 0 })
+                            }
+                        }
+                        SliderRow {
+                            visible: repair.moving && repair.fix.stabilize > 0
+                            label: qsTr("Suavizado")
+                            from: 0.2; to: 3; defaultValue: 1; displayScale: 1; decimals: 1; suffix: "s"
+                            value: repair.fix.stabilize
+                            onMoved: (v) => repair.set({ stabilize: Math.round(v * 10) / 10 })
+                            onReleased: inspector.project.endInteraction()
+                        }
+                        SmallLabel {
+                            visible: repair.moving && repair.fix.stabilize > 0
+                            font.pixelSize: Theme.fontSmall
+                            color: Theme.textDisabled
+                            text: qsTr("Se acerca un %1 % para tapar los bordes.").arg(Math.round((repair.fix.zoom - 1) * 100))
+                        }
+                        SliderRow {
+                            visible: repair.moving
+                            enabled: !repair.analyzing
+                            label: qsTr("Reducir parpadeo")
+                            from: 0; to: 1; suffix: "%"
+                            value: repair.fix.deflicker
+                            onMoved: (v) => repair.set({ deflicker: v })
+                            onReleased: inspector.project.endInteraction()
+                        }
+                        SliderRow {
+                            label: qsTr("Reducir ruido")
+                            from: 0; to: 1; suffix: "%"
+                            value: repair.fix.denoise
+                            onMoved: (v) => repair.set({ denoise: v })
+                            onReleased: inspector.project.endInteraction()
+                        }
+                        SliderRow {
+                            label: qsTr("Corregir lente")
+                            from: -0.5; to: 0.5; displayScale: 200
+                            value: repair.fix.lens
+                            onMoved: (v) => repair.set({ lens: v })
+                            onReleased: inspector.project.endInteraction()
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: repair.analyzing
+                            ProgressBar { Layout.fillWidth: true; from: 0; to: 1; value: Math.max(0, inspector.project.analysisProgress) }
+                            Button { text: qsTr("Cancelar"); focusPolicy: Qt.NoFocus; onClicked: inspector.project.cancelAnalysis() }
+                        }
+                        Button {
+                            visible: !repair.analyzing && repair.fix.outdated === true
+                            Layout.fillWidth: true
+                            text: qsTr("Analizar el tramo que falta")
+                            focusPolicy: Qt.NoFocus
+                            onClicked: repair.set({})
+                        }
+                    }
+
                     SectionTitle { text: qsTr("Recorte") }
                     PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "cropLeft"; label: qsTr("Izquierda"); from: 0; to: 0.9; displayScale: 100; suffix: "%" }
                     PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "cropRight"; label: qsTr("Derecha"); from: 0; to: 0.9; displayScale: 100; suffix: "%" }

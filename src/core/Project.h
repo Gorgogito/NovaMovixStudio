@@ -2,6 +2,7 @@
 
 #include "core/Animated.h"
 #include "core/Effects.h"
+#include "core/VideoFix.h"
 #include "media/AudioEffectParams.h"
 #include "media/Time.h"
 
@@ -182,6 +183,7 @@ struct Clip {
     double denoise = 0.0;       // reducción de ruido del audio (0 = ninguna, 1 = máxima)
     AudioEffectParams audioFx; // ecualizador, compresor y normalización (clips de un medio)
     Animated ducking{1.0};      // atenuación automática bajo la voz: multiplica a `volume`
+    VideoFix fix;               // ruido, lente, estabilización y parpadeo (clips de un medio)
     std::optional<TitleStyle> title;
     // Generador OpenFX: la imagen la crea el plugin (sin medio); sus parámetros, en fotogramas del clip.
     std::optional<OfxEffect> generator;

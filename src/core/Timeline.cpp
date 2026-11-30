@@ -88,9 +88,14 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
         l.sourceTime = l.media && l.media->isStill ? 0 : std::max<TimeUs>(0, sourceTimeAt(p.settings, c, f));
     }
     const FramePos rel = f - c.start;
-    const Transform& t = c.transform;
-    l.transform = {t.x.at(rel), t.y.at(rel), t.scale.at(rel), t.rotation.at(rel),
-                   t.anchorX.at(rel), t.anchorY.at(rel), t.flipX, t.flipY};
+    double aspect = double(p.settings.width) / double(p.settings.height);
+    if (l.media && l.media->width > 0 && l.media->height > 0)
+        aspect = double(l.media->width) / double(l.media->height);
+    l.transform = layerTransformAt(c, rel, l.sourceTime, aspect);
+    l.denoise = c.fix.denoise;
+    l.lens = c.fix.lens;
+    if (c.fix.deflicker > 0)
+        l.gain = fixAt(c.fix, l.sourceTime, aspect).gain;
     l.opacity = std::clamp(c.transform.opacity.at(rel), 0.0, 1.0);
     const Transform& tr = c.transform;
     l.crop = {std::clamp(tr.cropLeft.at(rel), 0.0, 1.0), std::clamp(tr.cropTop.at(rel), 0.0, 1.0),
@@ -234,6 +239,21 @@ int MulticamGrid::angleAt(double x, double y, int angles) const
     return -1;
 }
 
+LayerTransform layerTransformAt(const Clip& c, FramePos rel, TimeUs sourceTime, double aspect)
+{
+    const Transform& t = c.transform;
+    LayerTransform out{t.x.at(rel), t.y.at(rel), t.scale.at(rel), t.rotation.at(rel),
+                       t.anchorX.at(rel), t.anchorY.at(rel), t.flipX, t.flipY};
+    if (c.fix.stabilize > 0) {
+        const FixAt fix = fixAt(c.fix, sourceTime, aspect);
+        out.stabX = fix.x;
+        out.stabY = fix.y;
+        out.stabRotation = fix.angle * 180.0 / std::numbers::pi;
+        out.stabZoom = fix.zoom;
+    }
+    return out;
+}
+
 LayerPlacement placeLayer(const LayerTransform& t, double canvasWidth, double canvasHeight, double fitWidth, double fitHeight)
 {
     // El punto de anclaje queda donde estaría sin escala ni giro; el centro se mueve alrededor de él.
@@ -244,6 +264,14 @@ LayerPlacement placeLayer(const LayerTransform& t, double canvasWidth, double ca
     p.centerY = canvasHeight * (0.5 + t.y) + ay - t.scale * (s * ax + c * ay);
     p.halfWidth = fitWidth / 2 * t.scale;
     p.halfHeight = fitHeight / 2 * t.scale;
+    // La estabilización mueve la imagen dentro de la capa (reflejada, si la capa lo está).
+    const double ox = (t.flipX ? -1.0 : 1.0) * t.stabX * 2 * p.halfWidth * t.stabZoom;
+    const double oy = (t.flipY ? -1.0 : 1.0) * t.stabY * 2 * p.halfHeight * t.stabZoom;
+    p.centerX += c * ox - s * oy;
+    p.centerY += s * ox + c * oy;
+    p.halfWidth *= t.stabZoom;
+    p.halfHeight *= t.stabZoom;
+    p.rotation = t.rotation + (t.flipX != t.flipY ? -t.stabRotation : t.stabRotation);
     return p;
 }
 

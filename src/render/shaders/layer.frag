@@ -19,6 +19,8 @@ layout(std140, binding = 0) uniform buf {
     vec4 lutCoord;  // x escala, y desplazamiento de las coordenadas de la LUT
     vec4 canvas;    // x 1/ancho, y 1/alto del lienzo (para leer el fondo); z ¿componer en luz lineal?
     vec4 signal;    // x señal de la fuente (0 SDR, 1 PQ, 2 HLG), y ¿Rec.2020?, z señal del proyecto, w ¿convertir?
+    vec4 repair;    // x reducción de ruido (0..1), y curvatura de lente, z ganancia contra el parpadeo
+    vec4 texel;     // x, y tamaño de un píxel de la fuente en coordenadas de textura
 } ubuf;
 
 layout(binding = 1) uniform sampler2D tex0;     // Y o RGBA
@@ -178,6 +180,56 @@ float maskAlpha(vec2 uv)
     return ubuf.mask0.y > 0.5 ? 1.0 - m : m;
 }
 
+// Corrección de lente: de dónde se toma el punto `uv`. La escala radial es 1 en las esquinas y,
+// si hiciera falta mirar fuera de la imagen, se ajusta para que los bordes quepan.
+vec2 lensUv(vec2 uv)
+{
+    float k = ubuf.repair.y;
+    if (k == 0.0)
+        return uv;
+    float aspect = ubuf.keyChroma.z;
+    vec2 d = uv - 0.5;
+    vec2 p = d * vec2(aspect, 1.0);
+    float corner = 0.25 * (aspect * aspect + 1.0);
+    float edgeX = 0.25 * aspect * aspect / corner, edgeY = 0.25 / corner; // r² en el centro de cada borde
+    float fit = max(1.0, max(1.0 + k * (edgeX - 1.0), 1.0 + k * (edgeY - 1.0)));
+    return 0.5 + d * (1.0 + k * (dot(p, p) / corner - 1.0)) / fit;
+}
+
+// Muestra de la fuente tal cual: (Y, Cb, Cr, 1) o (R, G, B, A).
+vec4 sourceAt(vec2 uv)
+{
+    if (ubuf.params.w > 0.5)
+        return texture(tex0, uv);
+    return vec4(texture(tex0, uv).r, texture(tex1, uv).rg, 1.0);
+}
+
+// Con reducción de ruido: media de los vecinos que se parecen en brillo (filtro bilateral 5×5), que
+// alisa el grano sin borrar los bordes.
+vec4 sourceFiltered(vec2 uv)
+{
+    vec4 center = sourceAt(uv);
+    float amount = ubuf.repair.x;
+    if (amount <= 0.0)
+        return center;
+    bool rgbSource = ubuf.params.w > 0.5;
+    vec2 texel = ubuf.texel.xy;
+    float range = 0.02 + 0.10 * amount; // diferencia de brillo que aún se considera ruido
+    float light = rgbSource ? dot(center.rgb, kLuma) : center.x;
+    vec4 sum = vec4(0.0);
+    float weights = 0.0;
+    for (int y = -2; y <= 2; ++y) {
+        for (int x = -2; x <= 2; ++x) {
+            vec4 v = sourceAt(uv + vec2(float(x), float(y)) * texel);
+            float difference = (rgbSource ? dot(v.rgb, kLuma) : v.x) - light;
+            float w = exp(-float(x * x + y * y) / 6.0 - difference * difference / (2.0 * range * range));
+            sum += w * v;
+            weights += w;
+        }
+    }
+    return mix(center, sum / weights, min(1.0, 2.0 * amount));
+}
+
 void main()
 {
     vec2 uv = vTexcoord;
@@ -186,15 +238,16 @@ void main()
 
     vec3 rgb;
     float alpha;
+    vec4 source = sourceFiltered(lensUv(uv));
     if (ubuf.params.w > 0.5) {
-        vec4 c = texture(tex0, uv);
-        rgb = ubuf.keyChroma.w > 0.5 ? c.rgb / max(c.a, 1e-5) : c.rgb;
-        alpha = c.a;
+        rgb = ubuf.keyChroma.w > 0.5 ? source.rgb / max(source.a, 1e-5) : source.rgb;
+        alpha = source.a;
     } else {
-        vec4 yuv = vec4(texture(tex0, uv).r, texture(tex1, uv).rg, 1.0);
-        rgb = clamp((ubuf.yuvToRgb * yuv).rgb, 0.0, 1.0);
+        rgb = clamp((ubuf.yuvToRgb * source).rgb, 0.0, 1.0);
         alpha = 1.0;
     }
+    if (ubuf.repair.z != 1.0)
+        rgb = clamp(rgb * ubuf.repair.z, 0.0, 1.0);
 
     if (ubuf.key.x > 0.5) {
         vec2 pc = chromaOf(rgb);

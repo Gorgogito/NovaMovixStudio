@@ -391,6 +391,17 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
         }
         if (c.ducking != Animated(1.0))
             o["ducking"] = animatedToJson(c.ducking);
+        if (c.fix != VideoFix{}) {
+            QJsonObject fix{{"denoise", c.fix.denoise}, {"lens", c.fix.lens}, {"stabilize", c.fix.stabilize},
+                            {"deflicker", c.fix.deflicker}, {"zoom", c.fix.zoom}};
+            if (c.fix.motion) {
+                QJsonArray frames; // [instante, x, y, giro, brillo]
+                for (const FrameMotion& f : c.fix.motion->frames)
+                    frames.append(QJsonArray{qint64(f.time), double(f.x), double(f.y), double(f.angle), double(f.luma)});
+                fix["motion"] = frames;
+            }
+            o["fix"] = fix;
+        }
         if (c.hasRamp())
             o["speedRamp"] = animatedToJson(c.speedRamp);
         if (c.reverse)
@@ -514,6 +525,26 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
         }
         if (c.contains("ducking"))
             clip.ducking = animatedFromJson(c["ducking"], 1.0);
+        if (c.contains("fix")) {
+            const QJsonObject fix = c["fix"].toObject();
+            clip.fix.denoise = std::clamp(fix["denoise"].toDouble(), 0.0, 1.0);
+            clip.fix.lens = std::clamp(fix["lens"].toDouble(), -0.5, 0.5);
+            clip.fix.stabilize = std::clamp(fix["stabilize"].toDouble(), 0.0, 5.0);
+            clip.fix.deflicker = std::clamp(fix["deflicker"].toDouble(), 0.0, 1.0);
+            clip.fix.zoom = std::clamp(fix["zoom"].toDouble(1.0), 1.0, kMaxStabilizeZoom);
+            if (fix.contains("motion")) {
+                auto track = std::make_shared<MotionTrack>();
+                for (const QJsonValue& v : fix["motion"].toArray()) {
+                    const QJsonArray a = v.toArray();
+                    track->frames.push_back({a.at(0).toInteger(), float(a.at(1).toDouble()), float(a.at(2).toDouble()),
+                                             float(a.at(3).toDouble()), float(a.at(4).toDouble())});
+                }
+                std::sort(track->frames.begin(), track->frames.end(),
+                          [](const FrameMotion& x, const FrameMotion& y) { return x.time < y.time; });
+                if (!track->frames.empty())
+                    clip.fix.motion = MotionRef(std::shared_ptr<const MotionTrack>(track));
+            }
+        }
         if (c.contains("multicam") && clip.isCompound()) {
             const QJsonObject mc = c["multicam"].toObject();
             clip.angle = std::max(0, mc["angle"].toInt());

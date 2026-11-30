@@ -21,7 +21,17 @@ struct LayerTransform {
     double anchorY = 0.5;
     bool flipX = false; // espejo horizontal y vertical
     bool flipY = false;
+    // Estabilización, en el sistema de la propia capa: desplazamiento en fracciones de su tamaño,
+    // giro en grados y acercamiento alrededor de su centro.
+    double stabX = 0.0;
+    double stabY = 0.0;
+    double stabRotation = 0.0;
+    double stabZoom = 1.0;
 };
+
+// Transformación de la capa de un clip en el fotograma `rel`, que muestra el instante `sourceTime`
+// de un medio de relación de aspecto `aspect`.
+LayerTransform layerTransformAt(const Clip& c, FramePos rel, TimeUs sourceTime, double aspect);
 
 // Colocación de una capa en un lienzo, en píxeles con la y hacia abajo.
 struct LayerPlacement {
@@ -29,6 +39,7 @@ struct LayerPlacement {
     double centerY = 0.0;
     double halfWidth = 0.0;
     double halfHeight = 0.0;
+    double rotation = 0.0; // grados, sentido horario
 };
 // `fitWidth` × `fitHeight`: tamaño de la capa ajustada al lienzo, sin escala.
 LayerPlacement placeLayer(const LayerTransform& t, double canvasWidth, double canvasHeight, double fitWidth, double fitHeight);
@@ -78,6 +89,9 @@ struct VideoLayer {
     const std::vector<OfxEffect>* ofx = nullptr;
     FramePos clipFrame = 0;
     BlendMode blend = BlendMode::Normal;
+    double denoise = 0.0; // reducción de ruido de la imagen (0..1)
+    double lens = 0.0;    // corrección de lente (ver VideoFix)
+    double gain = 1.0;    // ganancia contra el parpadeo en este fotograma
     // Clip compuesto: capas de su secuencia en el fotograma que corresponde (de abajo arriba).
     bool compound = false;
     std::vector<VideoLayer> nested;

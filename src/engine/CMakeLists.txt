@@ -6,6 +6,7 @@ add_library(movix_engine STATIC
     Sources.h Sources.cpp
     MediaImport.h MediaImport.cpp
     Proxy.h Proxy.cpp
+    MotionAnalysis.h MotionAnalysis.cpp
 )
 
 target_include_directories(movix_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)

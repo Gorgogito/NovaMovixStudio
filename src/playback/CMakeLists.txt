@@ -1,6 +1,7 @@
 # movix_playback: reproducción en tiempo real (hilos de decodificación, salida de audio, reloj A/V).
 add_library(movix_playback STATIC
     AudioOutput.h AudioOutput.cpp
+    AudioRecorder.h AudioRecorder.cpp
     TimelinePlayer.h TimelinePlayer.cpp
 )
 

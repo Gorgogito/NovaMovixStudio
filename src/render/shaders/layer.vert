@@ -17,6 +17,8 @@ layout(std140, binding = 0) uniform buf {
     vec4 lutCoord;
     vec4 canvas;
     vec4 signal;
+    vec4 repair;
+    vec4 texel;
 } ubuf;
 
 void main()

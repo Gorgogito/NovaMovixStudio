@@ -475,7 +475,7 @@ Orden acordado: instalador y actualizaciones → OpenTimelineIO → multicámara
       generados), el formato `.mxproj`, los metadatos de OTIO, el identificador del anfitrión OpenFX
       y el código de actualización del MSI (el instalador nuevo sustituye al anterior)
 
-## F7 — Básicos de edición, audio y exportación (en curso)
+## F7 — Básicos de edición, audio y exportación ✅
 
 Primera fase del plan para igualar a Filmora ([COMPARATIVA_FILMORA.md](COMPARATIVA_FILMORA.md)),
 iniciada el 30-11-2026.
@@ -506,12 +506,24 @@ iniciada el 30-11-2026.
 - [x] Atenuar la música bajo la voz (IA → «Atenuar la música bajo la voz…»): detecta la voz en lo
       demás que suena y baja los clips elegidos con rampas, sin tocar su volumen; se puede quitar
 - [x] `.mxproj` v12. El balance, los efectos y la atenuación no tienen equivalente en OTIO
-- [ ] Grabar voz en off
-- [ ] Estabilización
-- [ ] Reducir ruido y parpadeo de video, corregir lente
+- [x] Grabar voz en off (`Ctrl+Mayús+R`): micrófono elegible, cuenta regresiva y nivel; reproduce
+      la línea de tiempo desde el cabezal (silenciada si se quiere) y coloca la grabación en una
+      pista «Voz en off» sin pisar nada. El audio se escribe en disco mientras se graba (junto al
+      proyecto o en Música/Nova MovixStudio)
+- [x] Estabilización: analiza el movimiento de la cámara (desplazamiento y giro) y lo suaviza al
+      componer, acercando lo justo para tapar los bordes (hasta un 35 %); no recodifica el video,
+      se ajusta el suavizado al momento y se puede quitar
+- [x] Reducir parpadeo (con el mismo análisis), reducir ruido (filtro espacial en la GPU, sin
+      comparar fotogramas) y corregir la distorsión de la lente. `.mxproj` v13; nada de esto viaja
+      en OTIO
 
-Pendiente de comprobar: el aspecto de los controles nuevos en la aplicación real (solo se verificó
-que la interfaz carga sin errores).
+Cambios respecto del plan: la estabilización, el ruido, el parpadeo y la lente se hacen en el
+compositor en lugar de con filtros de FFmpeg, para no recodificar ni perder calidad.
+
+Pendiente de comprobar en la aplicación real: el aspecto de los controles nuevos (se verificó que la
+interfaz carga y responde, sin ventana), la voz en off con un micrófono de verdad (las pruebas usan
+uno virtual) y la estabilización y el ruido con grabaciones propias (se midieron con material
+sintético).
 
 ### Limitaciones de OpenFX
 

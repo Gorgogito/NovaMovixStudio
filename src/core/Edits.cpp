@@ -1257,6 +1257,37 @@ bool clearDucking(Project& p, const std::vector<Id>& clipIds)
     return changed;
 }
 
+bool acceptsVideoRepair(const Project& p, Id clipId)
+{
+    const Clip* c = p.findClip(clipId);
+    const Track* t = p.trackOfClip(clipId);
+    if (!c || !t || t->kind != TrackKind::Video || c->isGenerated())
+        return false;
+    const MediaItem* m = p.findMedia(c->mediaId);
+    return m && m->hasVideo;
+}
+
+bool setVideoFix(Project& p, Id clipId, const VideoFix& fix)
+{
+    if (!acceptsVideoRepair(p, clipId) || p.trackOfClip(clipId)->locked)
+        return false;
+    Clip* c = p.findClip(clipId);
+    const MediaItem* m = p.findMedia(c->mediaId);
+    VideoFix next = fix;
+    next.denoise = std::clamp(next.denoise, 0.0, 1.0);
+    next.lens = std::clamp(next.lens, -0.5, 0.5);
+    next.stabilize = std::clamp(next.stabilize, 0.0, 5.0);
+    next.deflicker = std::clamp(next.deflicker, 0.0, 1.0);
+    if (m->isStill)
+        next.stabilize = next.deflicker = 0.0;
+    const double aspect = m->height > 0 ? double(m->width) / double(m->height) : 16.0 / 9.0;
+    next.zoom = next.motion ? stabilizeZoom(*next.motion, next.stabilize, aspect) : 1.0;
+    if (c->fix == next)
+        return false;
+    c->fix = next;
+    return true;
+}
+
 bool setTranscript(Project& p, Id mediaId, TranscriptRef transcript)
 {
     MediaItem* m = p.findMedia(mediaId);
