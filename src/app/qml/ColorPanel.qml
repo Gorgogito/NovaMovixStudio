@@ -119,7 +119,7 @@ ColumnLayout {
             interp: panel.grade.interp || "linear"
             addTip: qsTr("Añadir keyframe de color en el cabezal")
             removeTip: qsTr("Quitar keyframe de color en el cabezal")
-            onToggled: panel.project.toggleColorKeyframe(panel.clipId)
+            onKeyToggled: panel.project.toggleColorKeyframe(panel.clipId)
             onInterpolationChosen: (mode) => panel.project.setKeyInterpolation(panel.clipId, "color", mode)
         }
         IconButton {

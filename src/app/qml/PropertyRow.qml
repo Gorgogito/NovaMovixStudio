@@ -83,7 +83,7 @@ ColumnLayout {
             keyHere: row.state_.keyHere === true
             animated: row.state_.animated === true
             interp: row.state_.interp || "linear"
-            onToggled: row.project.toggleKeyframe(row.clipId, row.prop)
+            onKeyToggled: row.project.toggleKeyframe(row.clipId, row.prop)
             onInterpolationChosen: (mode) => row.project.setKeyInterpolation(row.clipId, row.prop, mode)
         }
         IconButton {

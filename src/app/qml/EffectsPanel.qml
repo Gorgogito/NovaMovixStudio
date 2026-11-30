@@ -354,7 +354,7 @@ ColumnLayout {
                 interp: pathKeys.state_.interp || "linear"
                 addTip: qsTr("Añadir keyframe de la forma en el cabezal (luego mueve los puntos en otro instante)")
                 removeTip: qsTr("Quitar el keyframe de la forma en el cabezal")
-                onToggled: panel.project.toggleKeyframe(panel.clipId, pathKeys.prop)
+                onKeyToggled: panel.project.toggleKeyframe(panel.clipId, pathKeys.prop)
                 onInterpolationChosen: (mode) => panel.project.setKeyInterpolation(panel.clipId, pathKeys.prop, mode)
             }
             IconButton {

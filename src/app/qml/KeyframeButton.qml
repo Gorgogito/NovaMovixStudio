@@ -13,7 +13,7 @@ AbstractButton {
     property string interp: "linear"
     property string addTip: qsTr("Añadir keyframe en el cabezal")
     property string removeTip: qsTr("Quitar keyframe en el cabezal")
-    signal toggled()
+    signal keyToggled()
     signal interpolationChosen(string interp)
 
     implicitWidth: 22
@@ -22,7 +22,7 @@ AbstractButton {
     ToolTip.visible: hovered
     ToolTip.delay: 600
     ToolTip.text: keyHere ? removeTip + qsTr(" (clic derecho: interpolación)") : addTip
-    onClicked: toggled()
+    onClicked: keyToggled()
 
     TapHandler {
         acceptedButtons: Qt.RightButton
