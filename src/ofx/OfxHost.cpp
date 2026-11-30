@@ -1228,7 +1228,7 @@ PropertySet& hostProps()
         PropertySet h;
         h.setS(kOfxPropType, {kOfxTypeImageEffectHost});
         h.setS(kOfxPropName, {"io.github.gorgogito.movixstudio"});
-        h.setS(kOfxPropLabel, {"MovixStudio"});
+        h.setS(kOfxPropLabel, {"Nova MovixStudio"});
         h.setI(kOfxPropAPIVersion, {1, 4});
         h.setI(kOfxPropVersion, {MOVIX_VERSION_MAJOR, MOVIX_VERSION_MINOR, MOVIX_VERSION_PATCH});
         h.setS(kOfxPropVersionLabel, {MOVIX_VERSION});

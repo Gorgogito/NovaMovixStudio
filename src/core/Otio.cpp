@@ -675,7 +675,7 @@ private:
             clip->audioFadeOut = std::min(clip->audioFadeOut, clip->duration - clip->audioFadeIn);
             if (clip->mediaId != kNoId)
                 growPlaceholder(*clip);
-            // Un clip de audio de MovixStudio solo se une a uno de video si se exportó como su audio.
+            // Un clip de audio de Nova MovixStudio solo se une a uno de video si se exportó como su audio.
             if (t.kind == TrackKind::Audio && child["metadata"].toObject().contains(kMeta) && !movixMeta(child)["linked"].toBool())
                 m_unlinkable.insert(clip->id);
             if (pendingTransition && !t.clips.empty() && t.clips.back().end() == start)

@@ -1,11 +1,13 @@
-# MovixStudio
+# Nova MovixStudio
+
+Antes **MovixStudio** (las versiones publicadas hasta la 0.4.0 llevan ese nombre).
 
 Editor de video de escritorio **libre y de código abierto** (GPLv3): sin suscripciones, sin marcas
 de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, sin servicios de pago.
 
 > **Versión 0.4.0** — fase F6 (pulido y ecosistema) sobre la IA visual de F5 y la de audio y texto
 > de F4, con aceleración por GPU 100 % libre (Vulkan/WebGPU). Descargas en
-> [Releases](https://github.com/Gorgogito/movixstudio/releases); consulta la
+> [Releases](https://github.com/Gorgogito/NovaMovixStudio/releases); consulta la
 > [hoja de ruta](docs/ROADMAP.md).
 
 **Novedades de la 0.4.0**
@@ -54,7 +56,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 - Intercambio de la línea de tiempo con otros editores (DaVinci Resolve, Premiere, Kdenlive…) en
   formato **OpenTimelineIO** (`.otio`): importar y exportar pistas, clips, transiciones, velocidad,
   títulos, compuestos y marcadores. Al exportar, los títulos se guardan además como imágenes PNG en
-  una carpeta junto al archivo para los demás editores; en MovixStudio vuelven a ser editables.
+  una carpeta junto al archivo para los demás editores; en Nova MovixStudio vuelven a ser editables.
 - **Multicámara**: varias cámaras (y un micrófono aparte) sincronizadas automáticamente por el
   audio; vista de todos los ángulos en cuadrícula y corte en directo con las teclas 1–9.
 - **Plantillas propias** de título y de proyecto, **scripts** en JavaScript para automatizar la
@@ -161,7 +163,7 @@ src/
                              Kokoro, Opus-MT, HTDemucs, MODNet, BiRefNet, SAM 2, Real-ESRGAN, RIFE
                              (ONNX Runtime, CPU o GPU por WebGPU), seguimiento, ritmo y escenas
   aiworker/  movix-ai-worker proceso que ejecuta los trabajos de IA (JSON por stdin/stdout)
-  app/       MovixStudio     interfaz Qt Quick, modelos, miniaturas, formas de onda, controladores
+  app/       NovaMovixStudio interfaz Qt Quick, modelos, miniaturas, formas de onda, controladores
 tests/       Catch2 + medios sintéticos generados con FFmpeg
 i18n/        traducciones (el español es el idioma fuente)
 ```
@@ -185,9 +187,9 @@ vcpkg y el ejecutable `ffmpeg` (para generar los medios de prueba). Las rutas es
 ./scripts/run.ps1 -Preset release -- "C:\ruta\proyecto.mxproj"
 
 # Carpeta distribuible autocontenida (ejecutables, Qt, FFmpeg, IA y licencias):
-cmake --install build/release --prefix "$PWD/dist/MovixStudio"
+cmake --install build/release --prefix "$PWD/dist/NovaMovixStudio"
 
-# Instalador MSI y ZIP portable (build/release/MovixStudio-<versión>-win64.*):
+# Instalador MSI y ZIP portable (build/release/NovaMovixStudio-<versión>-win64.*):
 ./scripts/build.ps1 -Preset release -Package
 ```
 
@@ -230,4 +232,4 @@ GPL-3.0-or-later. Ver [LICENSE](LICENSE). Los componentes de terceros que se dis
 licencias y dónde obtener su código están en [packaging/AVISOS_DE_TERCEROS.txt](packaging/AVISOS_DE_TERCEROS.txt);
 la instalación copia el texto de cada licencia en `licenses/`. Catch2 (BSL-1.0) solo se usa en las pruebas.
 
-MovixStudio no está afiliado a Wondershare ni a Filmora; no usa su código, marca ni recursos.
+Nova MovixStudio no está afiliado a Wondershare ni a Filmora; no usa su código, marca ni recursos.

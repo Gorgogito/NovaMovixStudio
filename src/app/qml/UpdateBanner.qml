@@ -32,8 +32,8 @@ Rectangle {
 
         Label {
             text: bar.updates.downloading
-                  ? qsTr("Descargando MovixStudio %1… %2 %").arg(bar.updates.latestVersion).arg(Math.round(Math.max(0, bar.updates.progress) * 100))
-                  : qsTr("MovixStudio %1 está disponible.").arg(bar.updates.latestVersion)
+                  ? qsTr("Descargando Nova MovixStudio %1… %2 %").arg(bar.updates.latestVersion).arg(Math.round(Math.max(0, bar.updates.progress) * 100))
+                  : qsTr("Nova MovixStudio %1 está disponible.").arg(bar.updates.latestVersion)
             color: Theme.text
         }
         ProgressBar {

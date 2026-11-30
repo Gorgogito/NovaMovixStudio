@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(MovixStudio
+project(NovaMovixStudio
     VERSION 0.4.0
     DESCRIPTION "Editor de video de escritorio libre y de código abierto"
-    HOMEPAGE_URL "https://github.com/Gorgogito/movixstudio"
+    HOMEPAGE_URL "https://github.com/Gorgogito/NovaMovixStudio"
     LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)

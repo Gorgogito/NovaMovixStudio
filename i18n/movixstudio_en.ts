@@ -990,8 +990,8 @@
 <context>
     <name>HdrMonitor</name>
     <message>
-        <source>MovixStudio — Monitor HDR</source>
-        <translation>MovixStudio — HDR Monitor</translation>
+        <source>Nova MovixStudio — Monitor HDR</source>
+        <translation>Nova MovixStudio — HDR Monitor</translation>
     </message>
 </context>
 <context>
@@ -1545,8 +1545,8 @@
         <translation>&amp;Help</translation>
     </message>
     <message>
-        <source>&amp;Acerca de MovixStudio</source>
-        <translation>&amp;About MovixStudio</translation>
+        <source>&amp;Acerca de Nova MovixStudio</source>
+        <translation>&amp;About Nova MovixStudio</translation>
     </message>
     <message>
         <source>Medios compatibles</source>
@@ -1557,8 +1557,8 @@
         <translation>All files</translation>
     </message>
     <message>
-        <source>Acerca de MovixStudio</source>
-        <translation>About MovixStudio</translation>
+        <source>Acerca de Nova MovixStudio</source>
+        <translation>About Nova MovixStudio</translation>
     </message>
     <message>
         <source>Versión %1</source>
@@ -1661,8 +1661,8 @@
         <translation>Open project</translation>
     </message>
     <message>
-        <source>Proyectos de MovixStudio</source>
-        <translation>MovixStudio projects</translation>
+        <source>Proyectos de Nova MovixStudio</source>
+        <translation>Nova MovixStudio projects</translation>
     </message>
     <message>
         <source>Guardar proyecto</source>
@@ -1693,9 +1693,9 @@
         <translation>Recover project</translation>
     </message>
     <message>
-        <source>MovixStudio no se cerró correctamente. Hay una copia automática del %1.
+        <source>Nova MovixStudio no se cerró correctamente. Hay una copia automática del %1.
 ¿Quieres recuperarla?</source>
-        <translation>MovixStudio did not close properly. There is an automatic copy from %1.
+        <translation>Nova MovixStudio did not close properly. There is an automatic copy from %1.
 Do you want to recover it?</translation>
     </message>
     <message>
@@ -1863,9 +1863,9 @@ Do you want to recover it?</translation>
         <translation>Check for updates at &amp;startup</translation>
     </message>
     <message>
-        <source>MovixStudio no se cerró correctamente. Hay una copia automática del %1.
+        <source>Nova MovixStudio no se cerró correctamente. Hay una copia automática del %1.
 ¿Quieres recuperarla en lugar de abrir «%2»?</source>
-        <translation>MovixStudio did not close properly. There is an automatic copy from %1.
+        <translation>Nova MovixStudio did not close properly. There is an automatic copy from %1.
 Do you want to recover it instead of opening “%2”?</translation>
     </message>
     <message>
@@ -2210,8 +2210,8 @@ Do you want to recover it instead of opening “%2”?</translation>
         <translation>Remove the effect</translation>
     </message>
     <message>
-        <source>No hay plugins OpenFX instalados. Instálalos en la carpeta de plugins de MovixStudio o en la carpeta común de OpenFX del sistema y pulsa «Buscar de nuevo».</source>
-        <translation>No OpenFX plugins are installed. Install them in MovixStudio&apos;s plugin folder or in the system-wide OpenFX folder and press “Scan again”.</translation>
+        <source>No hay plugins OpenFX instalados. Instálalos en la carpeta de plugins de Nova MovixStudio o en la carpeta común de OpenFX del sistema y pulsa «Buscar de nuevo».</source>
+        <translation>No OpenFX plugins are installed. Install them in Nova MovixStudio&apos;s plugin folder or in the system-wide OpenFX folder and press “Scan again”.</translation>
     </message>
     <message>
         <source>Keyframe anterior</source>
@@ -2763,12 +2763,12 @@ Do you want to recover it instead of opening “%2”?</translation>
         <translation>The file is not a valid project (%1).</translation>
     </message>
     <message>
-        <source>El archivo no es un proyecto de MovixStudio.</source>
-        <translation>The file is not a MovixStudio project.</translation>
+        <source>El archivo no es un proyecto de Nova MovixStudio.</source>
+        <translation>The file is not a Nova MovixStudio project.</translation>
     </message>
     <message>
-        <source>El proyecto se creó con una versión más reciente de MovixStudio.</source>
-        <translation>The project was created with a newer version of MovixStudio.</translation>
+        <source>El proyecto se creó con una versión más reciente de Nova MovixStudio.</source>
+        <translation>The project was created with a newer version of Nova MovixStudio.</translation>
     </message>
     <message>
         <source>El proyecto está dañado: %1</source>
@@ -3583,12 +3583,12 @@ Do you want to recover it instead of opening “%2”?</translation>
 <context>
     <name>UpdateBanner</name>
     <message>
-        <source>Descargando MovixStudio %1… %2 %</source>
-        <translation>Downloading MovixStudio %1… %2%</translation>
+        <source>Descargando Nova MovixStudio %1… %2 %</source>
+        <translation>Downloading Nova MovixStudio %1… %2%</translation>
     </message>
     <message>
-        <source>MovixStudio %1 está disponible.</source>
-        <translation>MovixStudio %1 is available.</translation>
+        <source>Nova MovixStudio %1 está disponible.</source>
+        <translation>Nova MovixStudio %1 is available.</translation>
     </message>
     <message>
         <source>Novedades</source>
@@ -3634,8 +3634,8 @@ Do you want to recover it instead of opening “%2”?</translation>
         <translation>Could not check for updates: %1</translation>
     </message>
     <message>
-        <source>MovixStudio está al día (versión %1).</source>
-        <translation>MovixStudio is up to date (version %1).</translation>
+        <source>Nova MovixStudio está al día (versión %1).</source>
+        <translation>Nova MovixStudio is up to date (version %1).</translation>
     </message>
     <message>
         <source>No se pudo abrir el instalador %1</source>

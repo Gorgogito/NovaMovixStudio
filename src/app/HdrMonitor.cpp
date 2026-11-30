@@ -27,7 +27,7 @@ public:
 #ifdef Q_OS_WIN
         setSurfaceType(QSurface::Direct3DSurface);
 #endif
-        setTitle(QCoreApplication::translate("HdrMonitor", "MovixStudio — Monitor HDR"));
+        setTitle(QCoreApplication::translate("HdrMonitor", "Nova MovixStudio — Monitor HDR"));
         resize(960, 540);
         setMinimumSize(QSize(160, 90));
     }

@@ -21,13 +21,15 @@ qt_add_executable(MovixStudio WIN32
     ShortcutController.h ShortcutController.cpp
     ${PROJECT_SOURCE_DIR}/cmake/utf8.manifest
 )
+# Nombre del ejecutable (el objetivo y el módulo QML conservan el nombre interno).
+set_target_properties(MovixStudio PROPERTIES OUTPUT_NAME NovaMovixStudio)
 if(WIN32)
     set(MOVIX_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/icons/movixstudio.ico")
     configure_file(movixstudio.rc.in movixstudio.rc @ONLY)
     target_sources(MovixStudio PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/movixstudio.rc)
 endif()
 # Versión publicada más reciente (API de GitHub); vacía = sin búsqueda de actualizaciones.
-set(MOVIX_UPDATE_URL "https://api.github.com/repos/Gorgogito/movixstudio/releases/latest"
+set(MOVIX_UPDATE_URL "https://api.github.com/repos/Gorgogito/NovaMovixStudio/releases/latest"
     CACHE STRING "Dirección de la versión más reciente (formato de la API de versiones de GitHub)")
 target_compile_definitions(MovixStudio PRIVATE MOVIX_VERSION="${PROJECT_VERSION}" MOVIX_UPDATE_URL="${MOVIX_UPDATE_URL}")
 if(MSVC)

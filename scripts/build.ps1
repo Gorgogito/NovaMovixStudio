@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Configura, compila y (opcionalmente) prueba MovixStudio con MSVC + Ninja.
+    Configura, compila y (opcionalmente) prueba Nova MovixStudio con MSVC + Ninja.
 .EXAMPLE
     ./scripts/build.ps1                 # Debug
     ./scripts/build.ps1 -Preset release -Test

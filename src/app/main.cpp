@@ -1,5 +1,5 @@
-// MovixStudio — editor de video libre y de código abierto.
-// Copyright (C) 2026 Colaboradores de MovixStudio
+// Nova MovixStudio — editor de video libre y de código abierto.
+// Copyright (C) 2026 Colaboradores de Nova MovixStudio
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "ColorWheelProvider.h"
@@ -21,6 +21,8 @@ extern "C" {
 int main(int argc, char* argv[])
 {
     QGuiApplication app(argc, argv);
+    // Con estos nombres se guardan los ajustes y los datos (autoguardado, plantillas, scripts...):
+    // se conservan los anteriores al cambio de nombre para no perderlos al actualizar.
     QGuiApplication::setOrganizationName(QStringLiteral("MovixStudio"));
     QGuiApplication::setApplicationName(QStringLiteral("MovixStudio"));
     QGuiApplication::setApplicationVersion(QStringLiteral(MOVIX_VERSION));

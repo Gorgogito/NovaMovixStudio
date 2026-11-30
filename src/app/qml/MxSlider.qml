@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import MovixStudio
 
-// Deslizador con la identidad visual de MovixStudio (pista fina y control circular).
+// Deslizador con la identidad visual de Nova MovixStudio (pista fina y control circular).
 Slider {
     id: control
 

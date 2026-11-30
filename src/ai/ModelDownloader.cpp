@@ -68,7 +68,7 @@ void ModelDownloader::startNext()
 
     QNetworkRequest request{QUrl(f.url)};
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("MovixStudio"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("NovaMovixStudio"));
     m_reply = m_network->get(request);
     connect(m_reply, &QNetworkReply::readyRead, this, &ModelDownloader::onReadyRead);
     connect(m_reply, &QNetworkReply::finished, this, &ModelDownloader::onFinished);

@@ -643,7 +643,7 @@ QByteArray serializeProject(const Project& p, const QString& projectFilePath)
     const QJsonObject root{
         {"format", kFormatName},
         {"version", kProjectFormatVersion},
-        {"application", QStringLiteral("MovixStudio %1").arg(QCoreApplication::applicationVersion())},
+        {"application", QStringLiteral("Nova MovixStudio %1").arg(QCoreApplication::applicationVersion())},
         {"settings",
          QJsonObject{
              {"width", p.settings.width},
@@ -679,11 +679,11 @@ LoadResult deserializeProject(const QByteArray& json, const QString& projectFile
     }
     const QJsonObject root = doc.object();
     if (root["format"].toString() != kFormatName) {
-        result.error = QCoreApplication::translate("ProjectFile", "El archivo no es un proyecto de MovixStudio.");
+        result.error = QCoreApplication::translate("ProjectFile", "El archivo no es un proyecto de Nova MovixStudio.");
         return result;
     }
     if (root["version"].toInt() > kProjectFormatVersion) {
-        result.error = QCoreApplication::translate("ProjectFile", "El proyecto se creó con una versión más reciente de MovixStudio.");
+        result.error = QCoreApplication::translate("ProjectFile", "El proyecto se creó con una versión más reciente de Nova MovixStudio.");
         return result;
     }
 

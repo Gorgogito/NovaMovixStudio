@@ -78,7 +78,7 @@ QUrl ExportController::suggestedFile(const QString& projectName, const QString& 
     QString dir = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
     if (dir.isEmpty())
         dir = QDir::homePath();
-    QString base = projectName.isEmpty() ? QStringLiteral("MovixStudio") : projectName;
+    QString base = projectName.isEmpty() ? QStringLiteral("Nova MovixStudio") : projectName;
     QString path = QDir(dir).filePath(base + QLatin1Char('.') + extension);
     for (int n = 2; QFileInfo::exists(path); ++n)
         path = QDir(dir).filePath(QStringLiteral("%1 (%2).%3").arg(base).arg(n).arg(extension));

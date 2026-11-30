@@ -1,4 +1,4 @@
-# Hoja de ruta de MovixStudio
+# Hoja de ruta de Nova MovixStudio
 
 Decisiones de base: GPLv3 · Windows primero (Linux/macOS en F6) · interfaz en español por defecto e
 inglés · C++20 + Qt 6 (QML, RHI) + FFmpeg + miniaudio · IA local en un proceso separado (ONNX Runtime,
@@ -445,9 +445,9 @@ Orden acordado: instalador y actualizaciones → OpenTimelineIO → multicámara
       por cada voz inglesa, Whisper entiende las 79 palabras (con eSpeak, 78)
 - [x] OpenTimelineIO con DaVinci Resolve 21.1 y Kdenlive 26.08 (30-10-2026), con medios reales:
       un montaje con corte, disolvencia, hueco, título, audio y marcador, abierto en los dos y vuelto
-      a exportar por ellos. Resolve conserva todo menos el título (propio de MovixStudio: queda como
+      a exportar por ellos. Resolve conserva todo menos el título (propio de Nova MovixStudio: queda como
       clip sin medio); Kdenlive pierde además la disolvencia (su OTIO no tiene transiciones). Lo
-      que exportan se importa entero en MovixStudio. Corregido en el camino: Kdenlive no encontraba
+      que exportan se importa entero en Nova MovixStudio. Corregido en el camino: Kdenlive no encontraba
       los medios porque exportábamos URL `file:///` (ahora rutas absolutas, como escriben los dos) y
       mostraba los marcadores sin nombre (lee el comentario: ahora va en los dos campos); los
       efectos desactivados que Resolve pone en cada clip ya no dan aviso. Sus archivos quedan como
@@ -455,7 +455,7 @@ Orden acordado: instalador y actualizaciones → OpenTimelineIO → multicámara
 - [x] Títulos en OTIO para otros editores: cada título distinto se exporta como un PNG con
       transparencia del tamaño del proyecto, en la carpeta `<nombre>_titulos` junto al `.otio`, y su
       clip lo referencia como a cualquier imagen (ruta absoluta). Los metadatos del clip conservan el
-      título: al importar en MovixStudio vuelve a ser editable, salvo que otro editor haya cambiado
+      título: al importar en Nova MovixStudio vuelve a ser editable, salvo que otro editor haya cambiado
       el archivo del clip. La imagen muestra el título quieto (sin sus animaciones). Pendiente de
       comprobar en Resolve y Kdenlive
 - [x] OpenFX en la GPU: el anfitrión ofrece la *suite* de render por OpenGL de OFX 1.4. Los plugins
@@ -468,6 +468,12 @@ Orden acordado: instalador y actualizaciones → OpenTimelineIO → multicámara
       conversiones por fotograma) y el plugin lee y escribe las imágenes del motor sin copias. Con
       un efecto en un clip 1080p, el anfitrión pasa de ~14 ms a ~4 ms por fotograma, más los ~4 ms
       de convertir NV12 a RGBA
+- [x] Cambio de nombre a **Nova MovixStudio** (antes MovixStudio): interfaz, documentación,
+      ejecutable (`NovaMovixStudio.exe`), instalador y repositorio. Para que actualizar no pierda
+      nada se conservan los identificadores internos: las carpetas de ajustes y datos
+      (`%APPDATA%\MovixStudio`, `%LOCALAPPDATA%\MovixStudio` con los modelos y los medios
+      generados), el formato `.mxproj`, los metadatos de OTIO, el identificador del anfitrión OpenFX
+      y el código de actualización del MSI (el instalador nuevo sustituye al anterior)
 
 ### Limitaciones de OpenFX
 

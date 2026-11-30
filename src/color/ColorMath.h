@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-// Matemática del color de MovixStudio. La GPU aplica la corrección de cada clip como una LUT 3D
+// Matemática del color de Nova MovixStudio. La GPU aplica la corrección de cada clip como una LUT 3D
 // generada aquí (así visor y exportación coinciden por construcción); la clave de croma y los
 // modos de fusión se calculan en los shaders con las mismas fórmulas que las funciones de
 // referencia de este archivo, que usan las pruebas para comprobar la GPU.

@@ -18,13 +18,13 @@ BEGIN
     BEGIN
         BLOCK "0C0A04B0"
         BEGIN
-            VALUE "CompanyName", "Colaboradores de MovixStudio"
-            VALUE "FileDescription", "MovixStudio"
+            VALUE "CompanyName", "Colaboradores de Nova MovixStudio"
+            VALUE "FileDescription", "Nova MovixStudio"
             VALUE "FileVersion", "@PROJECT_VERSION@"
-            VALUE "InternalName", "MovixStudio"
-            VALUE "LegalCopyright", "© 2026 Colaboradores de MovixStudio. GPL-3.0-or-later"
-            VALUE "OriginalFilename", "MovixStudio.exe"
-            VALUE "ProductName", "MovixStudio"
+            VALUE "InternalName", "NovaMovixStudio"
+            VALUE "LegalCopyright", "© 2026 Colaboradores de Nova MovixStudio. GPL-3.0-or-later"
+            VALUE "OriginalFilename", "NovaMovixStudio.exe"
+            VALUE "ProductName", "Nova MovixStudio"
             VALUE "ProductVersion", "@PROJECT_VERSION@"
         END
     END

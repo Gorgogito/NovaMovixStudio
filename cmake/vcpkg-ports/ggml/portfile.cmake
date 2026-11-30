@@ -61,7 +61,7 @@ if("vulkan" IN_LIST FEATURES AND VCPKG_CROSSCOMPILING)
         "-DVULKAN_SHADERS_GEN_EXECUTABLE=${CURRENT_HOST_INSTALLED_DIR}/tools/${PORT}/vulkan-shaders-gen${VCPKG_HOST_EXECUTABLE_SUFFIX}"
     )
 elseif("vulkan" IN_LIST FEATURES)
-    # MovixStudio: sin Vulkan SDK; glslc viene del puerto shaderc y el cargador, de vulkan-loader.
+    # Nova MovixStudio: sin Vulkan SDK; glslc viene del puerto shaderc y el cargador, de vulkan-loader.
     list(APPEND FEATURE_OPTIONS
         "-DVulkan_GLSLC_EXECUTABLE=${CURRENT_HOST_INSTALLED_DIR}/tools/shaderc/glslc${VCPKG_HOST_EXECUTABLE_SUFFIX}"
     )
@@ -88,7 +88,7 @@ vcpkg_cmake_configure(
         -DGGML_FMA=OFF
         -DGGML_F16C=OFF
         -DGGML_SSE42=OFF
-        # MovixStudio: el backend de CPU se compila en variantes (SSE4.2, AVX, AVX2, AVX-512...)
+        # Nova MovixStudio: el backend de CPU se compila en variantes (SSE4.2, AVX, AVX2, AVX-512...)
         # y se elige en tiempo de ejecución la mejor que admite el procesador.
         -DGGML_BACKEND_DL=ON
         -DGGML_CPU_ALL_VARIANTS=ON

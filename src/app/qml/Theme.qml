@@ -1,7 +1,7 @@
 pragma Singleton
 import QtQuick
 
-// Paleta y medidas de la identidad visual de MovixStudio.
+// Paleta y medidas de la identidad visual de Nova MovixStudio.
 QtObject {
     readonly property color background: "#0F1115"
     readonly property color surface: "#161920"

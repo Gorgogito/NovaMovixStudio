@@ -15,7 +15,7 @@ namespace movix::core::otio {
 // Intercambio de la línea de tiempo con OpenTimelineIO (.otio, JSON). Se exporta la secuencia
 // principal con sus pistas, clips, huecos, transiciones, títulos, compuestos (como pilas anidadas),
 // multicámaras (pilas con todos los ángulos en las que solo están activos el que se ve y el audio
-// que suena), velocidad (LinearTimeWarp) y marcadores. Los efectos propios de MovixStudio (color, máscaras,
+// que suena), velocidad (LinearTimeWarp) y marcadores. Los efectos propios de Nova MovixStudio (color, máscaras,
 // transformaciones...) no tienen equivalente en OTIO y no viajan.
 // El audio de los clips de video se exporta en pistas de audio aparte, como lo esperan los demás
 // editores; al importar, los clips de audio que coinciden con uno de video se vuelven a unir a él.
@@ -23,7 +23,7 @@ inline constexpr const char* kOtioExtension = "otio";
 inline constexpr const char* kTitleGeneratorKind = "MovixStudioTitle";
 inline constexpr const char* kOfxGeneratorKind = "MovixStudioOpenFX"; // generador OpenFX (plugin y parámetros)
 
-// Los demás editores no entienden los títulos de MovixStudio. Con `write`, cada título distinto se
+// Los demás editores no entienden los títulos de Nova MovixStudio. Con `write`, cada título distinto se
 // guarda como imagen PNG en `folder` y su clip la referencia como a cualquier imagen; los metadatos
 // del clip conservan el título, que al importar vuelve a ser editable. Sin ella, el título va como
 // GeneratorReference. La imagen muestra el título completo y quieto (sin sus animaciones).

@@ -1,8 +1,8 @@
-MovixStudio — avisos de terceros
+Nova MovixStudio — avisos de terceros
 ================================
 
-MovixStudio es software libre bajo la Licencia Pública General de GNU, versión 3 o posterior
-(archivo LICENSE). Su código fuente completo está en https://github.com/Gorgogito/movixstudio.
+Nova MovixStudio es software libre bajo la Licencia Pública General de GNU, versión 3 o posterior
+(archivo LICENSE). Su código fuente completo está en https://github.com/Gorgogito/NovaMovixStudio.
 
 Esta distribución incluye los componentes de terceros siguientes. El texto de cada licencia está
 en la carpeta «licenses» junto a este archivo.
@@ -47,7 +47,7 @@ Código fuente de los componentes con licencia copyleft
 - eSpeak NG: https://github.com/espeak-ng/espeak-ng
 
 Si no puede obtener el código fuente correspondiente por esos medios, escriba a los
-colaboradores de MovixStudio mediante las incidencias del repositorio y se lo facilitaremos
+colaboradores de Nova MovixStudio mediante las incidencias del repositorio y se lo facilitaremos
 durante al menos tres años a partir de la publicación de esta versión.
 
 Modelos de IA

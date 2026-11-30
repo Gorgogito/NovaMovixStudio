@@ -70,14 +70,14 @@ foreach(_port abseil bzip2 espeak-ng expat ggml imath liblzma miniaudio minizip-
 endforeach()
 
 # --- Paquetes ------------------------------------------------------------------------------------
-set(CPACK_PACKAGE_NAME "MovixStudio")
-set(CPACK_PACKAGE_VENDOR "Colaboradores de MovixStudio")
+set(CPACK_PACKAGE_NAME "Nova MovixStudio")
+set(CPACK_PACKAGE_VENDOR "Colaboradores de Nova MovixStudio")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "${PROJECT_DESCRIPTION}")
 set(CPACK_PACKAGE_HOMEPAGE_URL "${PROJECT_HOMEPAGE_URL}")
-set(CPACK_PACKAGE_INSTALL_DIRECTORY "MovixStudio")
-set(CPACK_PACKAGE_FILE_NAME "MovixStudio-${PROJECT_VERSION}-win64")
-set(CPACK_PACKAGE_EXECUTABLES "MovixStudio" "MovixStudio")
-set(CPACK_CREATE_DESKTOP_LINKS "MovixStudio")
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "Nova MovixStudio")
+set(CPACK_PACKAGE_FILE_NAME "NovaMovixStudio-${PROJECT_VERSION}-win64")
+set(CPACK_PACKAGE_EXECUTABLES "NovaMovixStudio" "Nova MovixStudio")
+set(CPACK_CREATE_DESKTOP_LINKS "NovaMovixStudio")
 # WiX solo acepta la licencia como .txt o .rtf.
 configure_file("${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_BINARY_DIR}/LICENSE.txt" COPYONLY)
 set(CPACK_RESOURCE_FILE_LICENSE "${PROJECT_BINARY_DIR}/LICENSE.txt")

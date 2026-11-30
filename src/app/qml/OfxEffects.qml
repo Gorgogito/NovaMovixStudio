@@ -62,7 +62,7 @@ ColumnLayout {
         wrapMode: Text.WordWrap
         color: Theme.textMuted
         font.pixelSize: Theme.fontSmall
-        text: qsTr("No hay plugins OpenFX instalados. Instálalos en la carpeta de plugins de MovixStudio o en la carpeta común de OpenFX del sistema y pulsa «Buscar de nuevo».")
+        text: qsTr("No hay plugins OpenFX instalados. Instálalos en la carpeta de plugins de Nova MovixStudio o en la carpeta común de OpenFX del sistema y pulsa «Buscar de nuevo».")
     }
     ComboBox {
         Layout.fillWidth: true

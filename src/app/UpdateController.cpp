@@ -212,7 +212,7 @@ void UpdateController::startCheck(bool manual)
     m_manual = manual;
     QNetworkRequest request(m_feedUrl);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("MovixStudio/%1").arg(m_currentVersion));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("NovaMovixStudio/%1").arg(m_currentVersion));
     request.setRawHeader("Accept", "application/vnd.github+json");
     request.setTransferTimeout(15000);
     m_reply = m_network->get(request);
@@ -244,7 +244,7 @@ void UpdateController::onCheckFinished()
         m_release.reset();
         m_installerPath.clear();
         if (manual)
-            emit notice(tr("MovixStudio está al día (versión %1).").arg(m_currentVersion));
+            emit notice(tr("Nova MovixStudio está al día (versión %1).").arg(m_currentVersion));
     }
     emit stateChanged();
 }
@@ -269,7 +269,7 @@ void UpdateController::install()
     QFile::remove(QDir(folder).filePath(m_release->installerName));
     movix::ai::ModelInfo info;
     info.id = QStringLiteral("update");
-    info.name = QStringLiteral("MovixStudio %1").arg(m_release->version);
+    info.name = QStringLiteral("Nova MovixStudio %1").arg(m_release->version);
     info.files.push_back({m_release->installerName, m_release->installerUrl.toString(), m_release->installerSha256,
                           m_release->installerSize});
     m_progress = 0;

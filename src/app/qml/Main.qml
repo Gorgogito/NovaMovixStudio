@@ -18,7 +18,7 @@ ApplicationWindow {
     minimumHeight: 680
     visible: true
     color: Theme.background
-    title: (project.modified ? "• " : "") + project.projectName + " — MovixStudio"
+    title: (project.modified ? "• " : "") + project.projectName + " — Nova MovixStudio"
 
     palette {
         window: Theme.background
@@ -399,7 +399,7 @@ ApplicationWindow {
                 onTriggered: updates.autoCheck = checked
             }
             MenuSeparator {}
-            MenuItem { text: qsTr("&Acerca de MovixStudio"); onTriggered: aboutDialog.open() }
+            MenuItem { text: qsTr("&Acerca de Nova MovixStudio"); onTriggered: aboutDialog.open() }
         }
     }
 
@@ -503,7 +503,7 @@ ApplicationWindow {
     FileDialog {
         id: openDialog
         title: qsTr("Abrir proyecto")
-        nameFilters: [qsTr("Proyectos de MovixStudio") + " (*.mxproj)"]
+        nameFilters: [qsTr("Proyectos de Nova MovixStudio") + " (*.mxproj)"]
         onAccepted: project.openProject(selectedFile)
     }
     FileDialog {
@@ -512,7 +512,7 @@ ApplicationWindow {
         title: qsTr("Guardar proyecto")
         fileMode: FileDialog.SaveFile
         defaultSuffix: "mxproj"
-        nameFilters: [qsTr("Proyectos de MovixStudio") + " (*.mxproj)"]
+        nameFilters: [qsTr("Proyectos de Nova MovixStudio") + " (*.mxproj)"]
         onAccepted: {
             const next = after
             after = null
@@ -573,8 +573,8 @@ ApplicationWindow {
             width: parent.width
             wrapMode: Text.WordWrap
             text: recoveryDialog.pendingName === ""
-                  ? qsTr("MovixStudio no se cerró correctamente. Hay una copia automática del %1.\n¿Quieres recuperarla?").arg(recoveryDialog.when)
-                  : qsTr("MovixStudio no se cerró correctamente. Hay una copia automática del %1.\n¿Quieres recuperarla en lugar de abrir «%2»?").arg(recoveryDialog.when).arg(recoveryDialog.pendingName)
+                  ? qsTr("Nova MovixStudio no se cerró correctamente. Hay una copia automática del %1.\n¿Quieres recuperarla?").arg(recoveryDialog.when)
+                  : qsTr("Nova MovixStudio no se cerró correctamente. Hay una copia automática del %1.\n¿Quieres recuperarla en lugar de abrir «%2»?").arg(recoveryDialog.when).arg(recoveryDialog.pendingName)
         }
         footer: DialogButtonBox {
             Button {
@@ -660,7 +660,7 @@ ApplicationWindow {
 
     Dialog {
         id: aboutDialog
-        title: qsTr("Acerca de MovixStudio")
+        title: qsTr("Acerca de Nova MovixStudio")
         modal: true
         anchors.centerIn: parent
         width: 480
@@ -674,7 +674,7 @@ ApplicationWindow {
                 Image { source: "qrc:/qt/qml/MovixStudio/icons/logo.svg"; sourceSize: Qt.size(48, 48) }
                 ColumnLayout {
                     spacing: 2
-                    Text { text: "MovixStudio"; color: Theme.text; font.pixelSize: 20; font.bold: true }
+                    Text { text: "Nova MovixStudio"; color: Theme.text; font.pixelSize: 20; font.bold: true }
                     Text { text: qsTr("Versión %1").arg(Qt.application.version); color: Theme.textMuted }
                 }
             }

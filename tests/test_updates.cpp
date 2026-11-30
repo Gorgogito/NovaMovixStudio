@@ -17,11 +17,11 @@ namespace {
 
 QByteArray releaseJson(const QString& tag, const QUrl& msiUrl, qint64 size, const QString& sha256, bool prerelease = false)
 {
-    return QStringLiteral(R"({"tag_name": "%1", "name": "MovixStudio %1", "draft": false, "prerelease": %2,
+    return QStringLiteral(R"({"tag_name": "%1", "name": "Nova MovixStudio %1", "draft": false, "prerelease": %2,
         "html_url": "https://example.org/releases/%1", "body": "- Novedad",
         "assets": [
-          {"name": "MovixStudio-%1-win64.zip", "size": 10, "browser_download_url": "https://example.org/a.zip"},
-          {"name": "MovixStudio-%1-win64.msi", "size": %3, "digest": "sha256:%4", "browser_download_url": "%5"}
+          {"name": "NovaMovixStudio-%1-win64.zip", "size": 10, "browser_download_url": "https://example.org/a.zip"},
+          {"name": "NovaMovixStudio-%1-win64.msi", "size": %3, "digest": "sha256:%4", "browser_download_url": "%5"}
         ]})")
         .arg(tag, prerelease ? QStringLiteral("true") : QStringLiteral("false"), QString::number(size), sha256, msiUrl.toString())
         .toUtf8();
@@ -56,7 +56,7 @@ TEST_CASE("Actualizaciones: lectura de la versión publicada", "[updates]")
     CHECK(r->version == "0.3.0");
     CHECK(r->notes == "- Novedad");
     CHECK(r->pageUrl == QUrl("https://example.org/releases/v0.3.0"));
-    CHECK(r->installerName == "MovixStudio-v0.3.0-win64.msi");
+    CHECK(r->installerName == "NovaMovixStudio-v0.3.0-win64.msi");
     CHECK(r->installerUrl == QUrl("https://example.org/m.msi"));
     CHECK(r->installerSize == 1234);
     CHECK(r->installerSha256 == "abcdef");
@@ -106,7 +106,7 @@ TEST_CASE("Actualizaciones: buscar, descargar con verificación y abrir el insta
         QFile downloaded(launched);
         REQUIRE(downloaded.open(QIODevice::ReadOnly));
         CHECK(downloaded.readAll() == msi);
-        CHECK(launched.endsWith("MovixStudio-v0.2.0-win64.msi"));
+        CHECK(launched.endsWith("NovaMovixStudio-v0.2.0-win64.msi"));
         downloaded.close();
 
         // La sesión siguiente (ya actualizada) borra el instalador al iniciar, aunque no consulte.

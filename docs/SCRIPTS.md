@@ -1,7 +1,7 @@
-# Scripts de MovixStudio
+# Scripts de Nova MovixStudio
 
 Los scripts automatizan tareas de edición con JavaScript. Están en el menú **Scripts**: los que
-trae MovixStudio y los tuyos, que se guardan en la carpeta que abre **Scripts → Abrir la carpeta de
+trae Nova MovixStudio y los tuyos, que se guardan en la carpeta que abre **Scripts → Abrir la carpeta de
 scripts** (`%APPDATA%\MovixStudio\MovixStudio\scripts`). Un archivo `.js` nuevo aparece en el menú la
 próxima vez que lo abras.
 
