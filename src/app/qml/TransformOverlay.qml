@@ -82,6 +82,14 @@ Item {
         width: 2 * hw
         height: 2 * hh
         rotation: overlay.geo.rotation ?? 0
+        // Espejo como el de la imagen: así las máscaras se dibujan donde se ven y los clics llegan
+        // en coordenadas de la capa.
+        transform: Scale {
+            origin.x: box.width / 2
+            origin.y: box.height / 2
+            xScale: overlay.geo.flipX ? -1 : 1
+            yScale: overlay.geo.flipY ? -1 : 1
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -280,8 +288,8 @@ Item {
             property real startY: 0
             onPressed: (m) => {
                 origin = mapToItem(overlay, m.x, m.y)
-                startX = (overlay.geo.cx ?? 0.5) - 0.5
-                startY = (overlay.geo.cy ?? 0.5) - 0.5
+                startX = overlay.geo.x ?? 0
+                startY = overlay.geo.y ?? 0
             }
             onPositionChanged: (m) => {
                 const p = mapToItem(overlay, m.x, m.y)

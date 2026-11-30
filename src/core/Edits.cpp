@@ -28,8 +28,8 @@ void insertSorted(Track& t, Clip clip)
 void forEachAnimated(Clip& c, const auto& fn)
 {
     Transform& t = c.transform;
-    for (Animated* a : {&t.x, &t.y, &t.scale, &t.rotation, &t.opacity, &t.cropLeft, &t.cropTop, &t.cropRight, &t.cropBottom, &c.volume,
-                        &c.speedRamp})
+    for (Animated* a : {&t.x, &t.y, &t.scale, &t.rotation, &t.opacity, &t.cropLeft, &t.cropTop, &t.cropRight, &t.cropBottom, &t.anchorX,
+                        &t.anchorY, &c.volume, &c.speedRamp})
         fn(*a);
     for (Mask& m : c.masks)
         for (Animated* a : {&m.x, &m.y, &m.width, &m.height, &m.rotation, &m.feather})
@@ -178,6 +178,8 @@ void clampValue(Property prop, double& v)
     case Property::MaskWidth:
     case Property::MaskHeight: v = std::clamp(v, 0.0, 4.0); break;
     case Property::MaskFeather: v = std::clamp(v, 0.0, 1.0); break;
+    case Property::AnchorX:
+    case Property::AnchorY: v = std::clamp(v, -2.0, 3.0); break;
     }
 }
 
@@ -189,7 +191,9 @@ double defaultValue(Property prop)
     case Property::Volume:
     case Property::Speed: return 1.0;
     case Property::MaskX:
-    case Property::MaskY: return 0.5;
+    case Property::MaskY:
+    case Property::AnchorX:
+    case Property::AnchorY: return 0.5;
     case Property::MaskWidth:
     case Property::MaskHeight: return 0.6;
     case Property::MaskFeather: return 0.02;
@@ -526,7 +530,7 @@ std::optional<Clip> retimeForCompound(const Project& p, const Clip& comp, const 
     auto map = [&](std::int64_t rel) { return compFrame(double(s.frameToTime(piece.start + rel))) - lo; };
     Transform& tr = out.transform;
     for (Animated* a : {&tr.x, &tr.y, &tr.scale, &tr.rotation, &tr.opacity, &tr.cropLeft, &tr.cropTop, &tr.cropRight, &tr.cropBottom,
-                        &out.volume})
+                        &tr.anchorX, &tr.anchorY, &out.volume})
         remapKeys(a->keys, map, flip);
     for (Mask& m : out.masks) {
         for (Animated* a : {&m.x, &m.y, &m.width, &m.height, &m.rotation, &m.feather})
@@ -1017,7 +1021,7 @@ FramePos availableFrames(const Project& p, const MediaItem& media, TimeUs source
 
 FramePos maxClipFrames(const Project& p, const Clip& c)
 {
-    if (c.isSynthetic())
+    if (c.isSynthetic() || c.freeze)
         return p.settings.framesIn(kUnlimitedDuration);
     TimeUs total = 0; // medio (o secuencia) disponible
     if (c.isCompound()) {
@@ -1284,7 +1288,7 @@ std::optional<FramePos> trimClip(Project& p, Id clipId, Edge edge, FramePos posi
     const MediaItem* m = c.isGenerated() ? nullptr : p.findMedia(c.mediaId);
     if (!c.isGenerated() && !m)
         return std::nullopt;
-    const bool unlimited = c.isSynthetic() || (m && m->isStill);
+    const bool unlimited = c.isSynthetic() || c.freeze || (m && m->isStill);
     const auto& clips = loc.track->clips;
 
     if (edge == Edge::Start) {
@@ -1388,6 +1392,57 @@ bool deleteClips(Project& p, const std::vector<Id>& clipIds, bool ripple)
     return true;
 }
 
+Id freezeFrame(Project& p, Id clipId, FramePos at, FramePos duration)
+{
+    auto loc = p.locateClip(clipId);
+    if (!loc.track || loc.track->locked || loc.track->kind != TrackKind::Video || duration <= 0)
+        return kNoId;
+    const Clip source = *loc.clip();
+    const MediaItem* m = source.isGenerated() ? nullptr : p.findMedia(source.mediaId);
+    // Solo tiene sentido en un video: los títulos y las imágenes ya están quietos.
+    if (!m || m->isStill || source.freeze || at < source.start || at >= source.end())
+        return kNoId;
+
+    // El clip congelado conserva el aspecto que tenía en ese fotograma, sin animación ni audio.
+    Clip frozen = source;
+    const FramePos rel = at - source.start;
+    forEachAnimated(frozen, [&](Animated& a) { a = Animated(a.at(rel)); });
+    if (frozen.color.isAnimated())
+        frozen.color = AnimatedGrade{frozen.color.valueAt(rel), {}};
+    for (Mask& mask : frozen.masks) {
+        if (!mask.pathKeys.empty()) {
+            mask.points = mask.pathAt(rel);
+            mask.pathKeys.clear();
+        }
+    }
+    frozen.id = p.newId();
+    frozen.start = at;
+    frozen.duration = duration;
+    frozen.sourceIn = std::max<TimeUs>(0, sourceTimeAt(p.settings, source, at));
+    frozen.speed = 1.0;
+    frozen.speedRamp = Animated(1.0);
+    frozen.reverse = false;
+    frozen.freeze = true;
+    frozen.audioDetached = true; // una imagen quieta no suena
+    frozen.fadeIn = frozen.fadeOut = frozen.audioFadeIn = frozen.audioFadeOut = 0;
+    frozen.transitionIn = {};
+    const Id id = frozen.id;
+    openGap(p, *loc.track, at, duration); // divide el clip si el punto cae dentro
+    insertSorted(*loc.track, std::move(frozen));
+    normalize(p);
+    return id;
+}
+
+bool setClipFlip(Project& p, Id clipId, bool flipX, bool flipY)
+{
+    Clip* c = nullptr;
+    if (!isEditableVideoClip(p, clipId, c) || (c->transform.flipX == flipX && c->transform.flipY == flipY))
+        return false;
+    c->transform.flipX = flipX;
+    c->transform.flipY = flipY;
+    return true;
+}
+
 bool setClipEnabled(Project& p, Id clipId, bool enabled)
 {
     Clip* c = p.findClip(clipId);
@@ -1420,6 +1475,8 @@ Animated* property(Clip& c, Property prop, int maskIndex)
     case Property::MaskHeight: return m ? &m->height : nullptr;
     case Property::MaskRotation: return m ? &m->rotation : nullptr;
     case Property::MaskFeather: return m ? &m->feather : nullptr;
+    case Property::AnchorX: return &c.transform.anchorX;
+    case Property::AnchorY: return &c.transform.anchorY;
     }
     return nullptr;
 }
@@ -1435,7 +1492,7 @@ namespace {
 bool canRamp(const Project& p, const Clip& c)
 {
     const MediaItem* m = c.isGenerated() ? nullptr : p.findMedia(c.mediaId);
-    return m && !m->isStill;
+    return m && !m->isStill && !c.freeze;
 }
 
 // Con velocidad variable el clip no puede pedir más medio del que hay: se acorta si hace falta.
@@ -1536,7 +1593,7 @@ bool setClipSpeed(Project& p, Id clipId, double speed)
         return false;
     Clip& c = *loc.clip();
     speed = std::clamp(speed, 0.1, 16.0);
-    if (c.title || std::abs(speed - c.speed) < 1e-9)
+    if (c.title || c.freeze || std::abs(speed - c.speed) < 1e-9)
         return false;
     const MediaItem* m = c.isCompound() ? nullptr : p.findMedia(c.mediaId);
     if (!c.isCompound() && (!m || m->isStill))

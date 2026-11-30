@@ -62,7 +62,7 @@ Dialog {
             wrapMode: Text.WordWrap
             color: Theme.textMuted
             font.pixelSize: Theme.fontSmall
-            text: qsTr("La voz se genera en este equipo con Kokoro y se añade en el cabezal, en una pista de audio libre.")
+            text: qsTr("La voz se genera en esta computadora con Kokoro y se añade en el cabezal, en una pista de audio libre.")
                   + (dlg.downloadMB > 0 ? " " + qsTr("Se descargará el modelo de voz (%1 MB).").arg(Math.round(dlg.downloadMB)) : "")
         }
     }

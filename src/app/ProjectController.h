@@ -155,6 +155,14 @@ public:
     Q_INVOKABLE void setFades(qint64 clipId, double inSeconds, double outSeconds, bool audio);
     Q_INVOKABLE void setDenoise(qint64 clipId, double amount);
 
+    // --- Fotogramas ---
+    // Congela durante `seconds` el fotograma del cabezal del clip seleccionado (o del que se ve).
+    Q_INVOKABLE bool freezeFrame(double seconds = 2.0);
+    Q_INVOKABLE void setClipFlip(qint64 clipId, bool flipX, bool flipY);
+    // Guarda el fotograma del cabezal como imagen (PNG o JPEG según la extensión).
+    Q_INVOKABLE void saveFrame(const QUrl& url);
+    Q_INVOKABLE QUrl suggestedFrameFile() const;
+
     // --- Marcadores ---
     // [{frame, label, color}] de la secuencia activa.
     Q_PROPERTY(QVariantList markers READ markers NOTIFY timelineChanged)

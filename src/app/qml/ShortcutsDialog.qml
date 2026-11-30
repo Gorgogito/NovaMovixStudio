@@ -58,7 +58,7 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             color: Theme.textMuted
-            text: dlg.capturing !== "" ? qsTr("Pulsa la combinación nueva (Esc para cancelar).")
+            text: dlg.capturing !== "" ? qsTr("Presiona la combinación nueva (Esc para cancelar).")
                                        : qsTr("Haz clic en un atajo para cambiarlo.")
         }
         Label {
@@ -101,7 +101,7 @@ Dialog {
                     Layout.preferredWidth: 150
                     focusPolicy: Qt.NoFocus
                     highlighted: dlg.capturing === rowItem.modelData.id
-                    text: dlg.capturing === rowItem.modelData.id ? qsTr("Pulsa una tecla…")
+                    text: dlg.capturing === rowItem.modelData.id ? qsTr("Presiona una tecla…")
                           : (rowItem.modelData.shortcut !== "" ? rowItem.modelData.shortcut : qsTr("(ninguno)"))
                     font.bold: !rowItem.modelData.isDefault
                     onClicked: { dlg.message = ""; dlg.capturing = rowItem.modelData.id; catcher.forceActiveFocus() }

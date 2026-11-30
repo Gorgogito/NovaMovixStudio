@@ -169,7 +169,7 @@ bool Project::validate(std::string* why) const
         return false;
     };
     if (settings.width <= 0 || settings.height <= 0 || settings.frameRate.num <= 0 || settings.frameRate.den <= 0)
-        return fail("Ajustes de proyecto inválidos");
+        return fail("La configuración del proyecto no es válida");
 
     std::set<Id> ids;
     auto useId = [&](Id id) { return id != kNoId && id < nextId && ids.insert(id).second; };
@@ -268,6 +268,8 @@ bool Project::validate(std::string* why) const
 
 TimeUs sourceAdvance(const ProjectSettings& s, const Clip& c, TimeUs offset)
 {
+    if (c.freeze)
+        return 0; // el medio no avanza
     if (!c.hasRamp())
         return c.speed == 1.0 ? offset : static_cast<TimeUs>(std::llround(double(offset) * c.speed));
     if (offset <= 0)
@@ -295,6 +297,8 @@ TimeUs clipSourceSpan(const ProjectSettings& s, const Clip& c)
 
 FramePos framesForSource(const ProjectSettings& s, const Clip& c, TimeUs available)
 {
+    if (c.freeze)
+        return s.framesIn(kUnlimitedDuration);
     if (available <= 0)
         return 0;
     if (!c.hasRamp())

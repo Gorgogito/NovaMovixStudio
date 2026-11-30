@@ -75,6 +75,14 @@ ApplicationWindow {
             project.importFiles([initialFile])
     }
 
+    function saveFrameAs() {
+        if (project.durationFrames <= 0)
+            return
+        viewer.showTimeline()
+        frameDialog.selectedFile = project.suggestedFrameFile()
+        frameDialog.open()
+    }
+
     // --- Cambios sin guardar ---
     function guard(action) {
         if (!project.modified) {
@@ -138,6 +146,8 @@ ApplicationWindow {
     Shortcut { sequences: keys.keys.title; onActivated: { viewer.showTimeline(); project.addTitle(0) } }
     Shortcut { sequences: keys.keys.deselect; onActivated: project.clearSelection() }
     Shortcut { sequences: keys.keys.marker; onActivated: project.addMarker() }
+    Shortcut { sequences: keys.keys.freeze; onActivated: { viewer.showTimeline(); project.freezeFrame() } }
+    Shortcut { sequences: keys.keys.saveFrame; onActivated: window.saveFrameAs() }
     Shortcut { sequences: keys.keys.nextMarker; onActivated: project.jumpToMarker(true) }
     Shortcut { sequences: keys.keys.prevMarker; onActivated: project.jumpToMarker(false) }
     Shortcut { sequences: keys.keys.playPause; onActivated: window.activePlayer.togglePlayPause() }
@@ -207,10 +217,15 @@ ApplicationWindow {
             MenuSeparator {}
             MenuItem { text: qsTr("&Importar medios…") + "\t" + keys.text("import"); onTriggered: importDialog.open() }
             MenuItem { text: qsTr("&Exportar video…") + "\t" + keys.text("export"); onTriggered: exportDialog.open() }
+            MenuItem {
+                text: qsTr("Guardar &fotograma como imagen…") + "\t" + keys.text("saveFrame")
+                enabled: project.durationFrames > 0
+                onTriggered: window.saveFrameAs()
+            }
             MenuItem { text: qsTr("Importar línea de tiempo (&OTIO)…"); onTriggered: window.guard(() => otioImportDialog.open()) }
             MenuItem { text: qsTr("Exportar línea de tiempo (O&TIO)…"); onTriggered: otioExportDialog.open() }
             MenuSeparator {}
-            MenuItem { text: qsTr("Ajustes del &proyecto…"); onTriggered: settingsDialog.open() }
+            MenuItem { text: qsTr("Configuración del &proyecto…"); onTriggered: settingsDialog.open() }
             MenuSeparator {}
             MenuItem { text: qsTr("&Salir"); onTriggered: window.close() }
         }
@@ -238,6 +253,11 @@ ApplicationWindow {
             MenuItem { text: qsTr("Modo &inserción"); checkable: true; checked: project.insertMode; onTriggered: project.insertMode = checked }
             MenuSeparator {}
             MenuItem { text: qsTr("Añadir tít&ulo") + "\t" + keys.text("title"); onTriggered: project.addTitle(0) }
+            MenuItem {
+                text: qsTr("Con&gelar fotograma") + "\t" + keys.text("freeze")
+                enabled: project.durationFrames > 0
+                onTriggered: { viewer.showTimeline(); project.freezeFrame() }
+            }
             MenuSeparator {}
             MenuItem {
                 text: qsTr("Crear clip c&ompuesto") + "\t" + keys.text("compound")
@@ -308,13 +328,6 @@ ApplicationWindow {
                         : hdrMonitor.hdrActive ? qsTr("HDR activo: pico de %1 nits, blanco SDR de %2 nits").arg(Math.round(hdrMonitor.peakNits)).arg(Math.round(hdrMonitor.sdrWhiteNits))
                         : qsTr("Pantalla sin HDR: se muestra convertido a SDR")
                 }
-            }
-            MenuSeparator {}
-            Menu {
-                title: qsTr("&Idioma")
-                // Los nombres de idioma se muestran siempre en su propio idioma.
-                MenuItem { text: "Español"; checkable: true; checked: Language.current === "es"; onTriggered: Language.current = "es" }
-                MenuItem { text: "English"; checkable: true; checked: Language.current === "en"; onTriggered: Language.current = "en" }
             }
         }
         Menu {
@@ -624,9 +637,17 @@ ApplicationWindow {
     NameDialog {
         id: projectTemplateDialog
         title: qsTr("Guardar como plantilla de proyecto")
-        label: qsTr("Nombre de la plantilla. Guarda los ajustes, las pistas, los títulos, los marcadores y los medios del proyecto (con el mismo nombre se sustituye).")
+        label: qsTr("Nombre de la plantilla. Guarda la configuración, las pistas, los títulos, los marcadores y los medios del proyecto (con el mismo nombre se sustituye).")
         initialName: project.projectName
         onNamed: (name) => project.saveProjectTemplate(name)
+    }
+    FileDialog {
+        id: frameDialog
+        title: qsTr("Guardar fotograma como imagen")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "png"
+        nameFilters: [qsTr("Imagen PNG") + " (*.png)", qsTr("Imagen JPEG") + " (*.jpg *.jpeg)"]
+        onAccepted: project.saveFrame(selectedFile)
     }
     FileDialog {
         id: otioImportDialog
@@ -682,7 +703,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: Theme.text
-                text: qsTr("Editor de video libre y de código abierto, sin suscripciones ni marcas de agua. Versión de desarrollo: edición multipista con keyframes, títulos, transiciones, corrección de color, composición e IA local de audio, texto y video (fase F5).")
+                text: qsTr("Editor de video libre y de código abierto, sin suscripciones ni marcas de agua: edición multipista con keyframes, títulos, transiciones, corrección de color, composición, efectos OpenFX e IA local de audio, texto y video.")
             }
             Text {
                 Layout.fillWidth: true

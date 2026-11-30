@@ -10,6 +10,11 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 > [Releases](https://github.com/Gorgogito/NovaMovixStudio/releases); consulta la
 > [hoja de ruta](docs/ROADMAP.md).
 
+**En desarrollo (F7, aún sin publicar)**
+- Interfaz solo en español de Perú.
+- Voltear clips, punto de anclaje animable, **congelar fotograma** y **guardar un fotograma** como
+  imagen.
+
 **Novedades de la 0.4.0**
 - **OpenFX**: los plugins que renderizan con OpenGL lo hacen en la GPU; menos trabajo del
   programa en cada efecto (de ~14 a ~4 ms por fotograma 1080p); keyframes en los parámetros de las
@@ -134,7 +139,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
   configurables, con progreso, tiempo restante, etapa más lenta y cancelación.
 - La exportación usa el mismo compositor que la vista previa: lo que se ve es lo que se exporta.
 
-**Interfaz**: español (predeterminado) e inglés, cambio en caliente.
+**Interfaz**: español de Perú.
 
 ### Atajos de teclado
 
@@ -147,6 +152,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 | Acercar / alejar / ajustar | `+` / `-` / `Mayús+Z` | Imán | `N` |
 | Nuevo / abrir / guardar | `Ctrl+N` / `Ctrl+O` / `Ctrl+S` | Importar / exportar | `Ctrl+I` / `Ctrl+E` |
 | Crear / deshacer clip compuesto | `Ctrl+G` / `Ctrl+Mayús+G` | Abrir clip compuesto | doble clic |
+| Congelar fotograma | `Mayús+F` | Guardar fotograma como imagen | `Ctrl+Mayús+E` |
 
 ## Arquitectura
 
@@ -165,7 +171,6 @@ src/
   aiworker/  movix-ai-worker proceso que ejecuta los trabajos de IA (JSON por stdin/stdout)
   app/       NovaMovixStudio interfaz Qt Quick, modelos, miniaturas, formas de onda, controladores
 tests/       Catch2 + medios sintéticos generados con FFmpeg
-i18n/        traducciones (el español es el idioma fuente)
 ```
 
 El núcleo no depende de la interfaz: cada edición es una función pura sobre el proyecto, el
@@ -206,7 +211,7 @@ Diagnóstico de la reproducción: `$env:QT_LOGGING_RULES = "movix.player.stats.d
 
 `ctest --preset debug` genera los medios sintéticos, descarga una vez los modelos de prueba
 (Whisper Base, Silero VAD, RNNoise, Kokoro, Opus-MT, HTDemucs, MODNet, BiRefNet, SAM 2, Real-ESRGAN y
-RIFE, ~1,3 GB verificados con SHA-256, en `build/test-models`) y ejecuta 102 casos
+RIFE, ~1,3 GB verificados con SHA-256, en `build/test-models`) y ejecuta 199 casos
 (Debug y Release). Además de los de F0–F2, los de F3 comparan la GPU con una referencia en la CPU
 (corrección de color, croma, cada modo de fusión, máscaras, conversiones HDR) y comprueban LUT
 `.cube`, curvas, scopes, OCIO, clips compuestos y la exportación HDR10; los de F4 transcriben voz

@@ -144,6 +144,7 @@ QVariant ClipListModel::data(const QModelIndex& index, int role) const
     case IsCompoundRole: return i.clip.isCompound();
     case IsGeneratorRole: return i.clip.generator.has_value();
     case IsStillRole: return i.isStill;
+    case IsFrozenRole: return i.clip.freeze;
     case SpeedRole: return i.clip.speed;
     case TransitionRole: return i.clip.transitionIn.active() ? qint64(i.clip.transitionIn.duration) : qint64(0);
     case FadeInRole: return qint64(i.clip.fadeIn);
@@ -159,7 +160,7 @@ QHash<int, QByteArray> ClipListModel::roleNames() const
             {SourceInRole, "sourceIn"}, {MediaDurationRole, "mediaDuration"}, {KindRole, "kind"},
             {HasAudioRole, "hasAudio"}, {HasVideoRole, "hasVideo"}, {EnabledRole, "clipEnabled"}, {GainRole, "gain"},
             {SelectedRole, "selected"}, {IsTitleRole, "isTitle"}, {IsCompoundRole, "isCompound"}, {IsGeneratorRole, "isGenerator"}, {IsStillRole, "isStill"}, {SpeedRole, "speed"},
-            {TransitionRole, "transitionFrames"}, {FadeInRole, "fadeIn"}, {FadeOutRole, "fadeOut"}};
+            {TransitionRole, "transitionFrames"}, {FadeInRole, "fadeIn"}, {FadeOutRole, "fadeOut"}, {IsFrozenRole, "isFrozen"}};
 }
 
 void ClipListModel::sync(const Project& project, const QSet<Id>& selection)

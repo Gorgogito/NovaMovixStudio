@@ -1,6 +1,5 @@
 qt_add_executable(MovixStudio WIN32
     main.cpp
-    LanguageManager.h LanguageManager.cpp
     PlayerForeign.h
     VideoView.h VideoView.cpp
     HdrMonitor.h HdrMonitor.cpp
@@ -101,13 +100,12 @@ target_link_libraries(MovixStudio PRIVATE
     movix_core movix_engine movix_render movix_export movix_playback movix_ai
     Qt6::Gui Qt6::GuiPrivate Qt6::Quick Qt6::QuickControls2)
 
-# Español = idioma fuente (cadenas del código); inglés = traducción.
-qt_add_translations(MovixStudio
-    TS_FILES ${PROJECT_SOURCE_DIR}/i18n/movixstudio_en.ts
-    SOURCE_TARGETS MovixStudio movix_playback movix_core movix_color movix_export movix_render movix_ai
-    RESOURCE_PREFIX /i18n
-    LUPDATE_OPTIONS -no-obsolete -locations none
-)
+# La interfaz está solo en español de Perú (las cadenas del código). Los textos propios de Qt
+# (Aceptar, Cancelar, Cerrar...) vienen de su traducción, que va dentro del ejecutable.
+get_target_property(MOVIX_QMAKE Qt6::qmake IMPORTED_LOCATION)
+get_filename_component(MOVIX_QT_TRANSLATIONS "${MOVIX_QMAKE}/../../translations" ABSOLUTE)
+set_source_files_properties("${MOVIX_QT_TRANSLATIONS}/qtbase_es.qm" PROPERTIES QT_RESOURCE_ALIAS qtbase_es.qm)
+qt_add_resources(MovixStudio movix_qt_es PREFIX /i18n FILES "${MOVIX_QT_TRANSLATIONS}/qtbase_es.qm")
 
 # Para ejecutar desde el directorio de compilación: DLL de FFmpeg junto al ejecutable.
 add_custom_command(TARGET MovixStudio POST_BUILD

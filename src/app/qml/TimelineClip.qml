@@ -26,6 +26,7 @@ Item {
     required property bool isCompound
     required property bool isGenerator
     required property bool isStill
+    required property bool isFrozen // fotograma congelado: siempre la imagen de sourceIn
     required property real speed
     required property var transitionFrames
     required property var fadeIn
@@ -41,11 +42,12 @@ Item {
     readonly property real visualStart: trimming ? trimStart : start + (movingWithDrag ? owner.dragDelta : 0)
     readonly property real visualEnd: trimming ? trimEnd : start + duration + (movingWithDrag ? owner.dragDelta : 0)
     readonly property int visualRow: trackRow + (movingWithDrag ? owner.dragRowOffset : 0)
-    // Límites del medio disponibles para recortar (imágenes, títulos y generadores no tienen límite).
-    readonly property bool unlimited: isTitle || isGenerator || isStill
+    // Límites del medio disponibles para recortar (imágenes, títulos, generadores y fotogramas
+    // congelados no tienen límite).
+    readonly property bool unlimited: isTitle || isGenerator || isStill || isFrozen
     readonly property real minStart: unlimited ? 0 : Math.max(0, start - Math.floor(sourceIn * fps / speed + 1e-6))
     readonly property real maxEnd: unlimited ? 1e9 : start + Math.floor((mediaDuration - sourceIn) * fps / speed + 0.001)
-    readonly property real visibleSourceIn: sourceIn + (trimming ? (trimStart - start) / fps * speed : 0)
+    readonly property real visibleSourceIn: sourceIn + (trimming && !isFrozen ? (trimStart - start) / fps * speed : 0)
     // Keyframes del clip (solo se muestran si está seleccionado).
     property var keyframes: []
     function refreshKeyframes() {
@@ -92,7 +94,7 @@ Item {
                 Image {
                     required property int index
                     // Instante de la miniatura, redondeado a 1/4 s para reutilizar la caché.
-                    readonly property real t: clipItem.isStill ? 0 : Math.round((clipItem.visibleSourceIn + index * filmstrip.tileWidth / clipItem.px / clipItem.fps * clipItem.speed) * 4) / 4
+                    readonly property real t: clipItem.isStill ? 0 : clipItem.isFrozen ? clipItem.sourceIn : Math.round((clipItem.visibleSourceIn + index * filmstrip.tileWidth / clipItem.px / clipItem.fps * clipItem.speed) * 4) / 4
                     x: index * filmstrip.tileWidth
                     width: filmstrip.tileWidth
                     height: filmstrip.height
@@ -172,7 +174,8 @@ Item {
                 x: 4
                 width: parent.width - 8
                 text: (clipItem.isTitle ? "T  " : clipItem.isGenerator ? "✦  " : clipItem.isCompound ? "▣  " : "") + clipItem.name
-                      + (clipItem.speed !== 1 ? "  ·  " + clipItem.speed.toLocaleString(Qt.locale(), "f", 2).replace(/,?0+$/, "") + "×" : "")
+                      + (clipItem.isFrozen ? "  ·  " + qsTr("congelado") : "")
+                      + (clipItem.speed !== 1 ? "  ·  " + clipItem.speed.toLocaleString(Qt.locale(), "f", 2).replace(/\.?0+$/, "") + "×" : "")
                       + (clipItem.gain >= 0 && clipItem.gain !== 1 ? "  ·  " + Math.round(clipItem.gain * 100) + " %" : "")
                 color: "white"
                 font.pixelSize: 10
@@ -321,7 +324,7 @@ Item {
                 model: [0.25, 0.5, 1, 1.5, 2, 4]
                 MenuItem {
                     required property real modelData
-                    text: String(modelData).replace(".", ",") + "×"
+                    text: modelData + "×"
                     checkable: true
                     checked: Math.abs(clipItem.speed - modelData) < 1e-6
                     onTriggered: clipItem.owner.project.setClipSpeed(clipItem.clipId, modelData)
@@ -348,6 +351,11 @@ Item {
             text: qsTr("Separar audio")
             enabled: clipItem.kind === "video" && clipItem.hasAudio
             onTriggered: clipItem.owner.project.detachAudio(clipItem.clipId)
+        }
+        MenuItem {
+            text: qsTr("Congelar fotograma en el cabezal")
+            enabled: clipItem.kind === "video" && !clipItem.unlimited && !clipItem.isCompound
+            onTriggered: clipItem.owner.project.freezeFrame()
         }
         MenuSeparator {}
         MenuItem {

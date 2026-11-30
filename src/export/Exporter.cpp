@@ -8,6 +8,7 @@
 #include "render/TitleRenderer.h"
 
 #include <QCoreApplication>
+#include <QImage>
 
 #include <algorithm>
 #include <atomic>
@@ -224,6 +225,36 @@ bool Exporter::run(const core::Project& input, const ExportSettings& s, const st
     p.audioMs = audioTotal / double(total);
     if (progress)
         progress(p);
+    return true;
+}
+
+bool saveFrameImage(const core::Project& project, core::FramePos frame, const QString& path, QString* error)
+{
+    auto fail = [&](const QString& msg) {
+        if (error)
+            *error = msg;
+        return false;
+    };
+    const core::FramePos duration = project.duration();
+    if (duration <= 0)
+        return fail(QCoreApplication::translate("Exporter", "No hay nada que guardar: la línea de tiempo está vacía."));
+    const int width = project.settings.width, height = project.settings.height;
+
+    render::OffscreenRenderer renderer;
+    QString renderError;
+    if (!renderer.init(width, height, &renderError))
+        return fail(renderError);
+    renderer.setSdrDisplay(true);
+    engine::VideoSources sources(false);
+    sources.setTitleRenderer(std::make_shared<render::QtTitleRenderer>());
+    sources.setMaskRenderer(std::make_shared<render::QtMaskRenderer>());
+    sources.setBundleRenderer(std::make_shared<render::QtBundleRenderer>());
+    std::vector<uint8_t> rgba;
+    if (!renderer.render(sources.build(project, std::clamp<core::FramePos>(frame, 0, duration - 1)), rgba))
+        return fail(QCoreApplication::translate("Exporter", "Error al componer el fotograma %1.").arg(frame));
+    const QImage image(rgba.data(), width, height, qsizetype(width) * 4, QImage::Format_RGBA8888);
+    if (!image.convertToFormat(QImage::Format_RGB888).save(path, nullptr, 95))
+        return fail(QCoreApplication::translate("Exporter", "No se pudo guardar la imagen en «%1».").arg(path));
     return true;
 }
 

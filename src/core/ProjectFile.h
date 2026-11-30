@@ -24,7 +24,8 @@ namespace movix::core {
 // máscaras de forma libre y composición en luz lineal.
 // Versión 9 (F6): parámetros de los efectos OpenFX con keyframes.
 // Versión 10 (F6): generadores y transiciones OpenFX.
-inline constexpr int kProjectFormatVersion = 10;
+// Versión 11 (F7): punto de anclaje, espejo y fotogramas congelados.
+inline constexpr int kProjectFormatVersion = 11;
 inline constexpr const char* kProjectExtension = "mxproj";
 
 struct LoadResult {

@@ -110,7 +110,7 @@ Dialog {
             text: (dlg.downloadMB > 0
                    ? qsTr("Se descargarán %1 MB de modelos (una sola vez). ").arg(Math.round(dlg.downloadMB))
                    : "")
-                  + qsTr("Todo se procesa en este equipo: el audio no sale de él. La transcripción se guarda en el proyecto.")
+                  + qsTr("Todo se procesa en esta computadora: el audio no sale de él. La transcripción se guarda en el proyecto.")
                   + " " + (dlg.createTrack ? qsTr("Los subtítulos se crean en una pista nueva y se editan como títulos.")
                                            : qsTr("Después podrás editar el video desde la pestaña Texto."))
         }

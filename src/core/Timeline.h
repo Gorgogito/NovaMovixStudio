@@ -16,7 +16,22 @@ struct LayerTransform {
     double y = 0.0;
     double scale = 1.0;
     double rotation = 0.0;
+    // Punto de la capa (0..1) alrededor del cual se escala y se gira (ver core::Transform).
+    double anchorX = 0.5;
+    double anchorY = 0.5;
+    bool flipX = false; // espejo horizontal y vertical
+    bool flipY = false;
 };
+
+// Colocación de una capa en un lienzo, en píxeles con la y hacia abajo.
+struct LayerPlacement {
+    double centerX = 0.0;
+    double centerY = 0.0;
+    double halfWidth = 0.0;
+    double halfHeight = 0.0;
+};
+// `fitWidth` × `fitHeight`: tamaño de la capa ajustada al lienzo, sin escala.
+LayerPlacement placeLayer(const LayerTransform& t, double canvasWidth, double canvasHeight, double fitWidth, double fitHeight);
 
 // Parte visible de la capa en coordenadas de la propia capa (0..1); la usan los barridos.
 struct CropRect {

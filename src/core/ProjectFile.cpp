@@ -371,7 +371,9 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
                                       {"opacity", animatedToJson(c.transform.opacity)},
                                       {"crop", QJsonArray{animatedToJson(c.transform.cropLeft), animatedToJson(c.transform.cropTop),
                                                           animatedToJson(c.transform.cropRight),
-                                                          animatedToJson(c.transform.cropBottom)}}}},
+                                                          animatedToJson(c.transform.cropBottom)}},
+                                      {"anchor", QJsonArray{animatedToJson(c.transform.anchorX), animatedToJson(c.transform.anchorY)}},
+                                      {"flip", QJsonArray{c.transform.flipX, c.transform.flipY}}}},
             {"fades", QJsonArray{qint64(c.fadeIn), qint64(c.fadeOut)}},
             {"audioFades", QJsonArray{qint64(c.audioFadeIn), qint64(c.audioFadeOut)}},
             {"audioDetached", c.audioDetached},
@@ -382,6 +384,8 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
             o["speedRamp"] = animatedToJson(c.speedRamp);
         if (c.reverse)
             o["reverse"] = true;
+        if (c.freeze)
+            o["freeze"] = true;
         if (c.isMulticam())
             o["multicam"] = QJsonObject{{"angle", c.angle}, {"audioAngle", c.audioAngle}};
         if (c.title)
@@ -460,6 +464,7 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
         clip.speed = c["speed"].toDouble(1.0);
         clip.speedRamp = c.contains("speedRamp") ? animatedFromJson(c["speedRamp"], clip.speed) : Animated(clip.speed);
         clip.reverse = c["reverse"].toBool();
+        clip.freeze = c["freeze"].toBool();
         clip.enabled = c["enabled"].toBool(true);
         // Versión 1: el volumen era un número llamado "gain".
         clip.volume = c.contains("volume") ? animatedFromJson(c["volume"], 1.0) : Animated(c["gain"].toDouble(1.0));
@@ -474,6 +479,11 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
         clip.transform.cropTop = animatedFromJson(crop.at(1), 0.0);
         clip.transform.cropRight = animatedFromJson(crop.at(2), 0.0);
         clip.transform.cropBottom = animatedFromJson(crop.at(3), 0.0);
+        const QJsonArray anchor = tr["anchor"].toArray();
+        clip.transform.anchorX = animatedFromJson(anchor.at(0), 0.5);
+        clip.transform.anchorY = animatedFromJson(anchor.at(1), 0.5);
+        clip.transform.flipX = tr["flip"].toArray().at(0).toBool();
+        clip.transform.flipY = tr["flip"].toArray().at(1).toBool();
         clip.fadeIn = c["fades"].toArray().at(0).toInteger();
         clip.fadeOut = c["fades"].toArray().at(1).toInteger();
         clip.audioFadeIn = c["audioFades"].toArray().at(0).toInteger();

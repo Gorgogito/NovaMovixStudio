@@ -47,7 +47,7 @@ Las posiciones y duraciones son **fotogramas** del proyecto. Para convertir:
 | `movix.addTrack("video"/"audio")` | Pista nueva; devuelve su id |
 | `movix.addMarker(frame, etiqueta)` / `movix.removeMarker(frame)` | Marcadores |
 | `movix.removeRanges([[desde, hasta], …])` | Quita tramos de todas las pistas desbloqueadas cerrando huecos |
-| `movix.set(clipId, propiedad, valor)` | `volume`, `opacity`, `scale`, `x`, `y`, `rotation`, `speed`, `enabled` o `text` (títulos) |
+| `movix.set(clipId, propiedad, valor)` | `volume`, `opacity`, `scale`, `x`, `y`, `rotation`, `anchorX`, `anchorY`, `speed`, `enabled` o `text` (títulos) |
 | `movix.log(texto)` | Se muestra al terminar |
 
 ## Ejemplo

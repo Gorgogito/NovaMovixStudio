@@ -283,6 +283,10 @@ private:
             effects.append(QJsonObject{{"OTIO_SCHEMA", "LinearTimeWarp.1"}, {"name", QString()}, {"metadata", QJsonObject{}},
                                        {"effect_name", "LinearTimeWarp"}, {"time_scalar", c.reverse ? -speed : speed}});
         }
+        if (c.freeze) {
+            effects.append(QJsonObject{{"OTIO_SCHEMA", "FreezeFrame.1"}, {"name", QString()}, {"metadata", QJsonObject{}},
+                                       {"effect_name", "FreezeFrame"}, {"time_scalar", 0.0}});
+        }
         const QJsonObject sourceRange = timeRange(toValue(c.sourceIn), double(c.duration), m_rate);
 
         if (c.isCompound()) {
@@ -827,6 +831,7 @@ private:
         c.speed = 1.0;
         c.speedRamp = Animated(1.0);
         c.reverse = false;
+        c.freeze = false;
         c.audioFadeIn = c.audioFadeOut = 0;
     }
 
@@ -835,17 +840,14 @@ private:
         for (const QJsonValue& v : o["effects"].toArray()) {
             const QJsonObject e = v.toObject();
             const QString schema = schemaName(e);
-            if (schema == QLatin1String("LinearTimeWarp")) {
+            if (schema == QLatin1String("FreezeFrame")
+                || (schema == QLatin1String("LinearTimeWarp") && e["time_scalar"].toDouble(1.0) == 0)) {
+                c.freeze = true;
+            } else if (schema == QLatin1String("LinearTimeWarp")) {
                 const double scalar = e["time_scalar"].toDouble(1.0);
-                if (scalar == 0) {
-                    warn(QCoreApplication::translate("Otio", "Los clips congelados se importan a velocidad normal."));
-                    continue;
-                }
                 c.speed *= std::abs(scalar);
                 if (scalar < 0)
                     c.reverse = !c.reverse;
-            } else if (schema == QLatin1String("FreezeFrame")) {
-                warn(QCoreApplication::translate("Otio", "Los clips congelados se importan a velocidad normal."));
             } else {
                 // Resolve pone en cada clip sus efectos (zoom dinámico...), casi siempre desactivados.
                 const QJsonObject resolve = e["metadata"].toObject()["Resolve_OTIO"].toObject();

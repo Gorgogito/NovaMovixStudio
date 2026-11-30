@@ -187,6 +187,33 @@ TEST_CASE("OTIO: exportar e importar conserva la línea de tiempo", "[core][otio
     }
 }
 
+TEST_CASE("OTIO: un fotograma congelado viaja como FreezeFrame", "[core][otio]")
+{
+    FakeProbe probe;
+    const MediaItem video = fakeMedia("C:/medios/entrevista.mp4", 60, true, true);
+    probe.add(video);
+    Project p = Project::createDefault();
+    p.settings.frameRate = {25, 1};
+    const Id mv = edit::addMedia(p, video);
+    const Id clip = edit::placeClip(p, p.videoTracks[0].id, mv, 0, 2 * kUsPerSecond, 100);
+    const Id frozen = edit::freezeFrame(p, clip, 40, 20);
+    REQUIRE(frozen != kNoId);
+
+    const QByteArray json = otio::exportTimeline(p, QStringLiteral("t"));
+    CHECK(json.contains("FreezeFrame.1"));
+    const auto result = otio::importTimeline(json, QStringLiteral("C:/p/montaje.otio"), probe.probe());
+    REQUIRE(result.project);
+    CHECK(result.warnings.isEmpty());
+    const auto& clips = result.project->videoTracks[0].clips;
+    REQUIRE(clips.size() == 3);
+    CHECK_FALSE(clips[0].freeze);
+    CHECK(clips[1].freeze);
+    CHECK(clips[1].audioDetached);
+    CHECK(clips[1].duration == 20);
+    CHECK(clips[1].sourceIn == p.findClip(frozen)->sourceIn);
+    CHECK_FALSE(clips[2].audioDetached); // el resto conserva su audio
+}
+
 TEST_CASE("OTIO: los títulos salen como imágenes y vuelven como títulos", "[core][otio]")
 {
     Project p = Project::createDefault();

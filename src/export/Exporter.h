@@ -60,4 +60,9 @@ private:
     bool m_cancelled = false;
 };
 
+// Guarda el fotograma `frame` de la secuencia que se está editando como imagen (PNG o JPEG según
+// la extensión), a la resolución del proyecto; los proyectos HDR se guardan convertidos a SDR.
+// Pasado el final, el último fotograma. Es bloqueante.
+bool saveFrameImage(const core::Project& project, core::FramePos frame, const QString& path, QString* error);
+
 } // namespace movix::exporting

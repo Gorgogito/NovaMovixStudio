@@ -26,6 +26,8 @@ ShortcutController::ShortcutController(QObject* parent) : QObject(parent)
         {"title", tr("Añadir título"), edit, {"T"}},
         {"compound", tr("Crear clip compuesto"), edit, {"Ctrl+G"}},
         {"breakCompound", tr("Romper clip compuesto"), edit, {"Ctrl+Shift+G"}},
+        {"freeze", tr("Congelar fotograma"), edit, {"Shift+F"}},
+        {"saveFrame", tr("Guardar fotograma como imagen"), file, {"Ctrl+Shift+E"}},
         {"marker", tr("Añadir marcador"), edit, {"Ctrl+M"}},
         {"nextMarker", tr("Marcador siguiente"), edit, {"Alt+Right"}},
         {"prevMarker", tr("Marcador anterior"), edit, {"Alt+Left"}},

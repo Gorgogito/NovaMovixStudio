@@ -49,6 +49,8 @@ public:
     QString backendName() const;
     // Salida como la de una pantalla HDR (scRGB, ver Compositor::setHdrDisplay); requiere `deep`.
     void setHdrDisplay(bool hdr, float sdrWhiteNits, float peakNits);
+    // Salida SDR como la del visor: los proyectos HDR se convierten (ver Compositor::setSdrDisplay).
+    void setSdrDisplay(bool sdr);
     // Fondo transparente: render() entrega el alfa de la composición, con el color premultiplicado.
     void setTransparent(bool transparent);
     int lastPassCount() const; // pasadas de GPU del último fotograma (para pruebas)

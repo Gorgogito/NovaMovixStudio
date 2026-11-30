@@ -107,6 +107,13 @@ struct Transform {
     Animated cropTop{0.0};
     Animated cropRight{0.0};
     Animated cropBottom{0.0};
+    // Punto de anclaje en fracciones de la capa (0,5 = centro): la escala y el giro se hacen
+    // alrededor de él. Moverlo sin escala ni giro no desplaza la imagen.
+    Animated anchorX{0.5};
+    Animated anchorY{0.5};
+    // Espejo horizontal y vertical de toda la capa (con su recorte y sus máscaras).
+    bool flipX = false;
+    bool flipY = false;
     bool operator==(const Transform&) const = default;
 };
 
@@ -161,6 +168,7 @@ struct Clip {
     // Velocidad variable: con keyframes manda sobre `speed` (su valor sin keyframes es `speed`).
     Animated speedRamp{1.0};
     bool reverse = false;  // el tramo del medio se recorre de atrás hacia delante
+    bool freeze = false;   // fotograma congelado: todo el clip muestra el instante `sourceIn`
     bool enabled = true;
 
     Transform transform;

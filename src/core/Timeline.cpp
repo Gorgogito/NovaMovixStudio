@@ -88,7 +88,9 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
         l.sourceTime = l.media && l.media->isStill ? 0 : std::max<TimeUs>(0, sourceTimeAt(p.settings, c, f));
     }
     const FramePos rel = f - c.start;
-    l.transform = {c.transform.x.at(rel), c.transform.y.at(rel), c.transform.scale.at(rel), c.transform.rotation.at(rel)};
+    const Transform& t = c.transform;
+    l.transform = {t.x.at(rel), t.y.at(rel), t.scale.at(rel), t.rotation.at(rel),
+                   t.anchorX.at(rel), t.anchorY.at(rel), t.flipX, t.flipY};
     l.opacity = std::clamp(c.transform.opacity.at(rel), 0.0, 1.0);
     const Transform& tr = c.transform;
     l.crop = {std::clamp(tr.cropLeft.at(rel), 0.0, 1.0), std::clamp(tr.cropTop.at(rel), 0.0, 1.0),
@@ -230,6 +232,19 @@ int MulticamGrid::angleAt(double x, double y, int angles) const
             return a;
     }
     return -1;
+}
+
+LayerPlacement placeLayer(const LayerTransform& t, double canvasWidth, double canvasHeight, double fitWidth, double fitHeight)
+{
+    // El punto de anclaje queda donde estaría sin escala ni giro; el centro se mueve alrededor de él.
+    const double ax = (t.anchorX - 0.5) * fitWidth, ay = (t.anchorY - 0.5) * fitHeight;
+    const double r = t.rotation * std::numbers::pi / 180.0, c = std::cos(r), s = std::sin(r);
+    LayerPlacement p;
+    p.centerX = canvasWidth * (0.5 + t.x) + ax - t.scale * (c * ax - s * ay);
+    p.centerY = canvasHeight * (0.5 + t.y) + ay - t.scale * (s * ax + c * ay);
+    p.halfWidth = fitWidth / 2 * t.scale;
+    p.halfHeight = fitHeight / 2 * t.scale;
+    return p;
 }
 
 TransitionSpan transitionSpan(const TransitionIn& t)

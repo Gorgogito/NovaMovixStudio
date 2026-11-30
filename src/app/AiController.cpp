@@ -441,11 +441,18 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
             // Punto (cx, cy) del medio en píxeles del lienzo (desde su centro) en el fotograma `rel` de
             // la capa seguida, con su posición, escala y giro.
             auto onCanvas = [&](const Clip& c, FramePos rel, double cx, double cy) {
-                const double sc = c.transform.scale.at(rel), r = c.transform.rotation.at(rel) * std::numbers::pi / 180.0;
-                const double lx = (cx - 0.5) * fitW * W * sc, ly = (cy - 0.5) * fitH * H * sc;
-                return std::pair{c.transform.x.at(rel) * W + lx * std::cos(r) - ly * std::sin(r),
-                                 c.transform.y.at(rel) * H + lx * std::sin(r) + ly * std::cos(r)};
+                const Transform& t = c.transform;
+                const LayerTransform lt{t.x.at(rel), t.y.at(rel), t.scale.at(rel), t.rotation.at(rel),
+                                        t.anchorX.at(rel), t.anchorY.at(rel), t.flipX, t.flipY};
+                const LayerPlacement at = placeLayer(lt, W, H, fitW * W, fitH * H);
+                const double r = lt.rotation * std::numbers::pi / 180.0;
+                const double lx = (t.flipX ? 0.5 - cx : cx - 0.5) * 2 * at.halfWidth;
+                const double ly = (t.flipY ? 0.5 - cy : cy - 0.5) * 2 * at.halfHeight;
+                return std::pair{at.centerX - W / 2 + lx * std::cos(r) - ly * std::sin(r),
+                                 at.centerY - H / 2 + lx * std::sin(r) + ly * std::cos(r)};
             };
+            // Visto en un solo espejo, el objeto gira en sentido contrario.
+            const bool mirrored = tracked->transform.flipX != tracked->transform.flipY;
             const QJsonArray first = points.at(0).toArray();
             const auto [ox, oy] = onCanvas(*tracked, m_trackStartRel, first.at(1).toDouble(), first.at(2).toDouble());
             const Mask& mask = tracked->masks.front();
@@ -481,7 +488,8 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
                 for (auto [prop, value] : values)
                     edit::property(*c, prop, 0)->setKey(rel, value, Interpolation::Linear);
                 const auto [px, py] = onCanvas(*c, rel, cx, cy);
-                const double rad = angle * std::numbers::pi / 180.0;
+                const double canvasAngle = mirrored ? -angle : angle;
+                const double rad = canvasAngle * std::numbers::pi / 180.0;
                 for (const auto& [id, base] : attached) {
                     Clip* clip = p.findClip(id);
                     const FramePos crel = rel + m_clip.start - clip->start;
@@ -493,7 +501,7 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
                     clip->transform.y.setKey(crel, (py + dy) / H, Interpolation::Linear);
                     if (m_trackScaleRotation) {
                         clip->transform.scale.setKey(crel, base.scale * scale, Interpolation::Linear);
-                        clip->transform.rotation.setKey(crel, base.rotation + angle, Interpolation::Linear);
+                        clip->transform.rotation.setKey(crel, base.rotation + canvasAngle, Interpolation::Linear);
                     }
                 }
                 ++keys;
@@ -536,12 +544,15 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
             t.scale = Animated(keys.front().scale);
             t.x = Animated(0.0);
             t.y = Animated(0.0);
+            t.anchorX = Animated(0.5); // el encuadre se calcula desde el centro
+            t.anchorY = Animated(0.5);
             for (const ai::FramingKey& k : keys) {
                 const FramePos rel = toTimeline(k.time) - c->start;
                 if (rel < 0 || rel >= c->duration)
                     continue;
-                t.x.setKey(rel, k.x, Interpolation::Smooth);
-                t.y.setKey(rel, k.y, Interpolation::Smooth);
+                // En espejo, el sujeto está al otro lado.
+                t.x.setKey(rel, t.flipX ? -k.x : k.x, Interpolation::Smooth);
+                t.y.setKey(rel, t.flipY ? -k.y : k.y, Interpolation::Smooth);
                 if (m_reframeZoom)
                     t.scale.setKey(rel, k.scale, Interpolation::Smooth);
             }
@@ -761,7 +772,8 @@ std::optional<AiController::ClipContext> AiController::selectedClip(
             selected.push_back(c);
     std::sort(selected.begin(), selected.end(), [](const Clip* a, const Clip* b) { return a->start < b->start; });
     for (const Clip* c : selected) {
-        const MediaItem* m = c->title || c->isCompound() ? nullptr : p.findMedia(c->mediaId);
+        // Los fotogramas congelados no tienen tramo que analizar ni procesar.
+        const MediaItem* m = c->title || c->isCompound() || c->freeze ? nullptr : p.findMedia(c->mediaId);
         if (m && accept(*c, *m)) {
             ClipContext ctx{c->id, c->start, c->duration, c->sourceIn, c->speed, {}};
             for (const Clip* other : selected)

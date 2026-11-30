@@ -306,6 +306,7 @@ bool ScriptApi::set(double clipId, const QString& property, const QVariant& valu
     static const std::pair<const char*, edit::Property> kProps[] = {
         {"volume", edit::Property::Volume}, {"opacity", edit::Property::Opacity},   {"scale", edit::Property::Scale},
         {"x", edit::Property::PositionX},   {"y", edit::Property::PositionY},       {"rotation", edit::Property::Rotation},
+        {"anchorX", edit::Property::AnchorX}, {"anchorY", edit::Property::AnchorY},
     };
     for (const auto& [name, prop] : kProps)
         if (property == QLatin1String(name))

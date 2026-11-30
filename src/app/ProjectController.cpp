@@ -13,6 +13,7 @@
 #include "core/ProjectFile.h"
 #include "engine/MediaImport.h"
 #include "engine/Proxy.h"
+#include "export/Exporter.h"
 #include "media/MediaInfo.h"
 
 #include <QColor>
@@ -251,10 +252,96 @@ void ProjectController::setLinearLight(bool on)
 
 void ProjectController::setProjectSettings(int width, int height, int fpsNum, int fpsDen)
 {
-    apply(tr("Ajustes del proyecto"), [&](Project& p) {
+    apply(tr("Configuración del proyecto"), [&](Project& p) {
         const bool a = edit::setResolution(p, width, height);
         const bool b = edit::setFrameRate(p, {fpsNum, std::max(1, fpsDen)});
         return a || b;
+    });
+}
+
+// --- Fotogramas ---
+
+bool ProjectController::freezeFrame(double seconds)
+{
+    const Project& p = project();
+    const FramePos at = m_player->positionFrame();
+    const FramePos frames = std::max<FramePos>(1, p.settings.framesIn(fromSeconds(seconds)));
+    // El clip seleccionado bajo el cabezal o, si no hay, el video de más arriba que se ve ahí.
+    auto usable = [&](const Clip& c) {
+        const MediaItem* m = c.isGenerated() ? nullptr : p.findMedia(c.mediaId);
+        return m && !m->isStill && !c.freeze && at >= c.start && at < c.end();
+    };
+    Id target = kNoId;
+    for (const Track& t : p.videoTracks) {
+        if (t.locked)
+            continue;
+        for (const Clip& c : t.clips) {
+            if (!usable(c))
+                continue;
+            if (m_selection.contains(c.id)) {
+                target = c.id;
+                break;
+            }
+            if (!t.hidden && c.enabled)
+                target = c.id; // las pistas van de abajo arriba
+        }
+        if (target != kNoId && m_selection.contains(target))
+            break;
+    }
+    if (target == kNoId) {
+        emit errorOccurred(tr("Para congelar un fotograma, coloca el cabezal sobre un clip de video."));
+        return false;
+    }
+    Id frozen = kNoId;
+    const bool ok = apply(tr("Congelar fotograma"), [&](Project& project) {
+        frozen = edit::freezeFrame(project, target, at, frames);
+        return frozen != kNoId;
+    });
+    if (ok) {
+        m_selection = {frozen};
+        m_clips.sync(project(), m_selection);
+        emit selectionChanged();
+    }
+    return ok;
+}
+
+void ProjectController::setClipFlip(qint64 clipId, bool flipX, bool flipY)
+{
+    apply(tr("Voltear"), [&](Project& p) { return edit::setClipFlip(p, Id(clipId), flipX, flipY); });
+}
+
+QUrl ProjectController::suggestedFrameFile() const
+{
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    QString time = timecode(m_player->positionFrame());
+    time.replace(QLatin1Char(':'), QLatin1Char('-')).replace(QLatin1Char(';'), QLatin1Char('-'));
+    return QUrl::fromLocalFile(QDir(folder).filePath(QStringLiteral("%1 %2.png").arg(projectName(), time)));
+}
+
+void ProjectController::saveFrame(const QUrl& url)
+{
+    QString path = url.toLocalFile();
+    if (path.isEmpty())
+        return;
+    if (QFileInfo(path).suffix().isEmpty())
+        path += QStringLiteral(".png");
+    // Una copia de la línea de tiempo: se compone en segundo plano sin detener la edición.
+    auto snapshot = std::make_shared<const Project>(project());
+    const FramePos frame = m_player->positionFrame();
+    QPointer<ProjectController> self(this);
+    QThreadPool::globalInstance()->start([self, snapshot, frame, path] {
+        QString error;
+        const bool ok = exporting::saveFrameImage(*snapshot, frame, path, &error);
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(self.data(), [self, ok, error, path] {
+            if (!self)
+                return;
+            if (ok)
+                emit self->notice(tr("Fotograma guardado en «%1».").arg(QDir::toNativeSeparators(path)));
+            else
+                emit self->errorOccurred(error);
+        }, Qt::QueuedConnection);
     });
 }
 
@@ -742,7 +829,7 @@ void ProjectController::createMulticam(const QVariantList& mediaIds, bool syncBy
             m_player->seekFrame(project().findClip(clip)->start);
             setMulticamView(true);
             const int angles = edit::multicamAngles(project(), *project().findClip(clip));
-            QString text = tr("Multicámara con %n ángulos. Reproduce y pulsa 1–%1 (o haz clic en un ángulo) para cortar a él.", nullptr, angles)
+            QString text = tr("Multicámara con %n ángulos. Reproduce y presiona 1–%1 (o haz clic en un ángulo) para cortar a él.", nullptr, angles)
                                .arg(std::min(angles, 9));
             if (!unsynced.isEmpty())
                 emit errorOccurred(text + QLatin1Char('\n') + tr("No se pudo sincronizar por el audio: %1 (se alineó al inicio).").arg(unsynced.join(QStringLiteral(", "))));
@@ -1029,6 +1116,7 @@ std::optional<NamedProperty> propertyFromName(const QString& name)
         {"rotation", edit::Property::Rotation}, {"opacity", edit::Property::Opacity}, {"volume", edit::Property::Volume},
         {"cropLeft", edit::Property::CropLeft}, {"cropTop", edit::Property::CropTop}, {"cropRight", edit::Property::CropRight},
         {"cropBottom", edit::Property::CropBottom}, {"speed", edit::Property::Speed},
+        {"anchorX", edit::Property::AnchorX}, {"anchorY", edit::Property::AnchorY},
     };
     static const QHash<QString, edit::Property> kMask{
         {"x", edit::Property::MaskX}, {"y", edit::Property::MaskY}, {"width", edit::Property::MaskWidth},
@@ -1176,9 +1264,13 @@ QVariantList ProjectController::keyframeFrames(qint64 clipId) const
     const Clip* c = project().findClip(Id(clipId));
     QSet<qint64> frames;
     if (c) {
-        for (int prop = 0; prop < int(edit::Property::MaskX); ++prop)
+        // Las propiedades del clip (las de máscara van aparte, una vez por máscara).
+        for (int prop = 0; prop <= int(edit::Property::AnchorY); ++prop) {
+            if (prop >= int(edit::Property::MaskX) && prop <= int(edit::Property::MaskFeather))
+                continue;
             for (const Keyframe& k : edit::property(*c, edit::Property(prop))->keys)
                 frames.insert(c->start + k.frame);
+        }
         for (int mask = 0; mask < int(c->masks.size()); ++mask)
             for (int prop = int(edit::Property::MaskX); prop <= int(edit::Property::MaskFeather); ++prop)
                 for (const Keyframe& k : edit::property(*c, edit::Property(prop), mask)->keys)
@@ -1240,7 +1332,10 @@ QVariantMap ProjectController::clipGeometry(qint64 clipId) const
     const double fitW = aspect > canvasAspect ? 1.0 : aspect / canvasAspect; // fracción del ancho del lienzo
     const double fitH = aspect > canvasAspect ? canvasAspect / aspect : 1.0;
     const FramePos rel = std::clamp<FramePos>(playheadRel(*c), 0, c->duration - 1);
-    const double scale = c->transform.scale.at(rel);
+    const Transform& tr = c->transform;
+    const LayerTransform layer{tr.x.at(rel), tr.y.at(rel), tr.scale.at(rel), tr.rotation.at(rel),
+                               tr.anchorX.at(rel), tr.anchorY.at(rel), tr.flipX, tr.flipY};
+    const LayerPlacement place = placeLayer(layer, s.width, s.height, fitW * s.width, fitH * s.height);
     QVariantList masks;
     for (const Mask& m : c->masks) {
         QVariantList points;
@@ -1254,11 +1349,16 @@ QVariantMap ProjectController::clipGeometry(qint64 clipId) const
                                  {"rotation", m.rotation.at(rel)},
                                  {"points", points}});
     }
-    return {{"cx", 0.5 + c->transform.x.at(rel)},
-            {"cy", 0.5 + c->transform.y.at(rel)},
-            {"hw", fitW / 2 * scale},
-            {"hh", fitH / 2 * scale},
-            {"rotation", c->transform.rotation.at(rel)},
+    return {{"cx", place.centerX / s.width},
+            {"cy", place.centerY / s.height},
+            {"hw", place.halfWidth / s.width},
+            {"hh", place.halfHeight / s.height},
+            {"rotation", layer.rotation},
+            // Posición (sin el desplazamiento del punto de anclaje) y espejo, para arrastrar la capa.
+            {"x", layer.x},
+            {"y", layer.y},
+            {"flipX", layer.flipX},
+            {"flipY", layer.flipY},
             {"visible", playheadRel(*c) >= 0 && playheadRel(*c) < c->duration},
             // Máscaras en coordenadas de la capa (0..1), para dibujarlas y moverlas sobre el visor.
             {"masks", masks}};
@@ -1614,7 +1714,10 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
         {"speed", c->speed},
         {"reverse", c->reverse},
         {"speedRamp", c->hasRamp()},
-        {"canRamp", m && !m->isStill && !c->isGenerated()},
+        {"canRamp", m && !m->isStill && !c->isGenerated() && !c->freeze},
+        {"freeze", c->freeze},
+        {"flipX", c->transform.flipX},
+        {"flipY", c->transform.flipY},
         {"enabled", c->enabled},
         {"hasAudio", m && m->hasAudio && !(t->kind == TrackKind::Video && c->audioDetached)},
         {"canDetachAudio", m && m->hasAudio && t->kind == TrackKind::Video && !c->audioDetached},

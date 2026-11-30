@@ -130,9 +130,11 @@ QRectF Compositor::fitRect(QSizeF target, double aspect)
 Compositor::LayerGeometry Compositor::layerGeometry(const QRectF& canvas, double frameAspect, const core::LayerTransform& t)
 {
     const QRectF fit = fitRect(canvas.size(), frameAspect);
+    const core::LayerPlacement p = core::placeLayer(t, canvas.width(), canvas.height(), fit.width(), fit.height());
     LayerGeometry g;
-    g.center = canvas.center() + QPointF(t.x * canvas.width(), t.y * canvas.height());
-    g.halfSize = QSizeF(fit.width() / 2 * t.scale, fit.height() / 2 * t.scale);
+    g.center = canvas.topLeft() + QPointF(p.centerX, p.centerY);
+    // Un medio tamaño negativo dibuja el rectángulo reflejado (con su recorte y sus máscaras).
+    g.halfSize = QSizeF(t.flipX ? -p.halfWidth : p.halfWidth, t.flipY ? -p.halfHeight : p.halfHeight);
     g.rotation = t.rotation;
     return g;
 }

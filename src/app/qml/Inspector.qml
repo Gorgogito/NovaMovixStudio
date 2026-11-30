@@ -191,6 +191,7 @@ Rectangle {
                 InfoRow { label: qsTr("Pista"); value: inspector.info.track ?? "" }
                 InfoRow { label: qsTr("Inicio"); value: inspector.project.timecode(inspector.info.start ?? 0) }
                 InfoRow { label: qsTr("Duración"); value: inspector.project.timecode(inspector.info.duration ?? 0) }
+                InfoRow { visible: inspector.info.freeze === true; label: qsTr("Imagen"); value: qsTr("Fotograma congelado") }
                 RowLayout {
                     Layout.fillWidth: true
                     SmallLabel { text: qsTr("Clip activo"); Layout.fillWidth: true }
@@ -387,6 +388,30 @@ Rectangle {
                     PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "scale"; label: qsTr("Escala"); from: 0.05; to: 4; displayScale: 100; suffix: "%" }
                     PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "rotation"; label: qsTr("Rotación"); from: -180; to: 180; suffix: "°" }
                     PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "opacity"; label: qsTr("Opacidad"); from: 0; to: 1; displayScale: 100; suffix: "%" }
+                    PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "anchorX"; label: qsTr("Anclaje X"); from: 0; to: 1; displayScale: 100; suffix: "%" }
+                    PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "anchorY"; label: qsTr("Anclaje Y"); from: 0; to: 1; displayScale: 100; suffix: "%" }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Button {
+                            text: qsTr("Voltear horizontal")
+                            checkable: true
+                            checked: inspector.info.flipX ?? false
+                            focusPolicy: Qt.NoFocus
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            onClicked: inspector.project.setClipFlip(inspector.info.clipId, checked, inspector.info.flipY)
+                        }
+                        Button {
+                            text: qsTr("Voltear vertical")
+                            checkable: true
+                            checked: inspector.info.flipY ?? false
+                            focusPolicy: Qt.NoFocus
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            onClicked: inspector.project.setClipFlip(inspector.info.clipId, inspector.info.flipX, checked)
+                        }
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         SmallLabel { text: qsTr("Fusión"); Layout.fillWidth: true }
@@ -428,16 +453,16 @@ Rectangle {
                 // ---- Velocidad ----
                 ColumnLayout {
                     Layout.fillWidth: true
-                    visible: !inspector.info.isTitle && !inspector.info.isGenerator && !inspector.info.isStill
+                    visible: !inspector.info.isTitle && !inspector.info.isGenerator && !inspector.info.isStill && !inspector.info.freeze
                     SectionTitle { text: qsTr("Velocidad") }
                     RowLayout {
                         SmallLabel { text: qsTr("Velocidad"); Layout.fillWidth: true }
                         ComboBox {
                             id: speedCombo
                             readonly property var speeds: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 8]
-                            model: speeds.map(s => (s + "×").replace(".", ","))
+                            model: speeds.map(s => s + "×")
                             currentIndex: Math.max(0, speeds.indexOf(inspector.info.speed ?? 1))
-                            displayText: (inspector.info.speed ?? 1).toLocaleString(Qt.locale(), "f", 2).replace(/,?0+$/, "") + "×"
+                            displayText: (inspector.info.speed ?? 1).toLocaleString(Qt.locale(), "f", 2).replace(/\.?0+$/, "") + "×"
                             onActivated: (i) => inspector.project.setClipSpeed(inspector.info.clipId, speeds[i])
                         }
                     }
@@ -630,7 +655,7 @@ Rectangle {
                     ComboBox {
                         readonly property var speeds: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 8]
                         focusPolicy: Qt.NoFocus
-                        model: speeds.map(s => (s + "×").replace(".", ","))
+                        model: speeds.map(s => s + "×")
                         currentIndex: Math.max(0, speeds.indexOf(multi.summary.speed ?? 1))
                         onActivated: (i) => inspector.project.editSelection("speed", speeds[i])
                     }
@@ -682,7 +707,7 @@ Rectangle {
                 InfoRow { label: qsTr("Duración"); value: inspector.project.timecode(inspector.project.durationFrames) }
                 Button {
                     Layout.topMargin: 8
-                    text: qsTr("Ajustes del proyecto…")
+                    text: qsTr("Configuración del proyecto…")
                     icon.source: "qrc:/qt/qml/MovixStudio/icons/settings.svg"
                     focusPolicy: Qt.NoFocus
                     onClicked: inspector.settingsRequested()

@@ -76,11 +76,18 @@ bool deleteClips(Project& p, const std::vector<Id>& clipIds, bool ripple = false
 
 bool setClipEnabled(Project& p, Id clipId, bool enabled);
 
+// Congela el fotograma `at` (de la línea de tiempo) de un clip de video: inserta ahí un clip de
+// `duration` fotogramas con esa imagen quieta y sin audio, y desplaza lo posterior de la pista.
+Id freezeFrame(Project& p, Id clipId, FramePos at, FramePos duration);
+// Espejo de la imagen de un clip de video.
+bool setClipFlip(Project& p, Id clipId, bool flipX, bool flipY);
+
 // --- Propiedades animables ---
 enum class Property {
     PositionX, PositionY, Scale, Rotation, Opacity, Volume, Speed,
     CropLeft, CropTop, CropRight, CropBottom,
     MaskX, MaskY, MaskWidth, MaskHeight, MaskRotation, MaskFeather,
+    AnchorX, AnchorY,
 };
 // Las propiedades de máscara se refieren a la máscara `maskIndex` del clip (nullptr si no existe).
 Animated* property(Clip& c, Property prop, int maskIndex = 0);

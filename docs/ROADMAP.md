@@ -1,7 +1,7 @@
 # Hoja de ruta de Nova MovixStudio
 
-Decisiones de base: GPLv3 · Windows primero (Linux/macOS en F6) · interfaz en español por defecto e
-inglés · C++20 + Qt 6 (QML, RHI) + FFmpeg + miniaudio · IA local en un proceso separado (ONNX Runtime,
+Decisiones de base: GPLv3 · Windows primero (Linux/macOS en F6) · interfaz en español de Perú ·
+C++20 + Qt 6 (QML, RHI) + FFmpeg + miniaudio · IA local en un proceso separado (ONNX Runtime,
 whisper.cpp) · cada módulo se entrega probado; nada simulado se presenta como terminado.
 
 ## F0 — Fundaciones ✅
@@ -280,7 +280,7 @@ Orden acordado: instalador y actualizaciones → OpenTimelineIO → multicámara
       activar, reordenar y quitar, con controles generados (números, casillas, listas, colores,
       vectores). `.mxproj` v8. Verificado con un plugin propio hecho con la biblioteca de apoyo
       oficial y con cuatro ejemplos del repositorio de OpenFX (API en C y biblioteca de apoyo)
-- [ ] Linux y macOS
+- Linux y macOS: descartados el 30-11-2026 (la aplicación es de uso personal en Windows)
 
 ### Mejoras pendientes de fases anteriores (orden pedido)
 
@@ -474,6 +474,33 @@ Orden acordado: instalador y actualizaciones → OpenTimelineIO → multicámara
       (`%APPDATA%\MovixStudio`, `%LOCALAPPDATA%\MovixStudio` con los modelos y los medios
       generados), el formato `.mxproj`, los metadatos de OTIO, el identificador del anfitrión OpenFX
       y el código de actualización del MSI (el instalador nuevo sustituye al anterior)
+
+## F7 — Básicos de edición, audio y exportación (en curso)
+
+Primera fase del plan para igualar a Filmora ([COMPARATIVA_FILMORA.md](COMPARATIVA_FILMORA.md)),
+iniciada el 30-11-2026.
+
+- [x] Interfaz solo en español de Perú: se retira la traducción al inglés, los números usan punto
+      decimal y los botones propios de Qt (Aceptar, Cancelar, Cerrar) salen en español
+- [x] Voltear (espejo horizontal y vertical) con su recorte y sus máscaras; punto de anclaje
+      animable alrededor del cual se escala y se gira. El visor, el seguimiento y el reencuadre los
+      tienen en cuenta
+- [x] Congelar fotograma (`Mayús+F`): inserta en la pista una imagen quieta de 2 s, sin audio, que
+      conserva transformación, color, máscaras y efectos de ese instante y se alarga sin límite. En
+      OTIO viaja como `FreezeFrame`
+- [x] Guardar el fotograma del cabezal como PNG o JPEG a la resolución del proyecto (`Ctrl+Mayús+E`)
+- [x] `.mxproj` v11 (abre las versiones anteriores; una instalación antigua no abre los nuevos)
+- [ ] Exportar solo audio, GIF y secuencia de imágenes
+- [ ] Ajustes predefinidos de exportación y cola
+- [ ] Medidores de nivel y mezclador de pistas con paneo
+- [ ] Ecualizador, compresor y normalización LUFS
+- [ ] Atenuar la música bajo la voz
+- [ ] Grabar voz en off
+- [ ] Estabilización
+- [ ] Reducir ruido y parpadeo de video, corregir lente
+
+Pendiente de comprobar: el aspecto de los controles nuevos en la aplicación real (solo se verificó
+que la interfaz carga sin errores).
 
 ### Limitaciones de OpenFX
 

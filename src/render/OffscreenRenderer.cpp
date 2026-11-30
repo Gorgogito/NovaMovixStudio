@@ -226,6 +226,12 @@ void OffscreenRenderer::setTransparent(bool transparent)
         m_compositor->setTransparent(transparent);
 }
 
+void OffscreenRenderer::setSdrDisplay(bool sdr)
+{
+    if (m_compositor)
+        m_compositor->setSdrDisplay(sdr);
+}
+
 void OffscreenRenderer::setHdrDisplay(bool hdr, float sdrWhiteNits, float peakNits)
 {
     if (m_compositor)
