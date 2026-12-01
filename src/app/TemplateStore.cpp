@@ -16,6 +16,10 @@ using namespace movix::core;
 
 namespace {
 
+// Claves de las animaciones de una plantilla, en el orden de los huecos del clip.
+constexpr const char* kSlotNames[] = {"in", "out", "combo"};
+static_assert(std::size(kSlotNames) == kAnimationSlots);
+
 // Nombre de archivo a partir del nombre visible (sin caracteres que Windows no admite).
 QString fileNameFor(const QString& name)
 {
@@ -59,6 +63,11 @@ void TemplateStore::loadTitles()
         t.seconds = std::clamp(o["seconds"].toDouble(5.0), 0.1, 3600.0);
         t.fadeIn = std::max(0.0, o["fadeIn"].toDouble());
         t.fadeOut = std::max(0.0, o["fadeOut"].toDouble());
+        const QJsonObject animations = o["animations"].toObject();
+        for (size_t i = 0; i < t.animations.size(); ++i) {
+            const QJsonObject a = animations[QLatin1String(kSlotNames[i])].toObject();
+            t.animations[i] = {a["type"].toString().toStdString(), std::clamp(a["seconds"].toDouble(), 0.0, 3600.0)};
+        }
         m_titles.push_back(std::move(t));
     }
 }
@@ -66,10 +75,16 @@ void TemplateStore::loadTitles()
 bool TemplateStore::saveTitles(QString* error)
 {
     QJsonArray list;
-    for (const Title& t : m_titles)
+    for (const Title& t : m_titles) {
+        QJsonObject animations;
+        for (size_t i = 0; i < t.animations.size(); ++i)
+            if (!t.animations[i].type.empty())
+                animations[QLatin1String(kSlotNames[i])] = QJsonObject{{"type", QString::fromStdString(t.animations[i].type)},
+                                                                       {"seconds", t.animations[i].seconds}};
         list.append(QJsonObject{{"name", t.name}, {"style", titleToJson(t.style)}, {"x", t.x}, {"y", t.y}, {"scale", t.scale},
                                 {"rotation", t.rotation}, {"opacity", t.opacity}, {"seconds", t.seconds},
-                                {"fadeIn", t.fadeIn}, {"fadeOut", t.fadeOut}});
+                                {"fadeIn", t.fadeIn}, {"fadeOut", t.fadeOut}, {"animations", animations}});
+    }
     QDir().mkpath(m_root);
     QSaveFile file(m_root + QStringLiteral("/titulos.json"));
     if (file.open(QIODevice::WriteOnly)) {

@@ -11,6 +11,10 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 > [Releases](https://github.com/Gorgogito/NovaMovixStudio/releases); consulta la
 > [hoja de ruta](docs/ROADMAP.md).
 
+**En desarrollo (aún sin publicar)**
+- Títulos con **degradado**, **brillo**, **texto en curva** y separación de letras, y **30
+  plantillas** nuevas por categorías, con búsqueda y favoritas.
+
 **Novedades de la 0.6.0**
 - **48 efectos propios** en la GPU (desenfoques, color, luz, estilo, distorsión y retro),
   apilables, con keyframes y buscador, en la pestaña «Efectos» de cada clip.

@@ -50,6 +50,7 @@ add_executable(movix_tests
     test_animations.cpp
     test_adjustment.cpp
     test_curves.cpp
+    test_titles.cpp
     ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.h ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.h ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.cpp
     ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.h ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.cpp
@@ -119,4 +120,10 @@ catch_discover_tests(movix_tests
     # Un solo valor: una lista aquí se desarma en pares propiedad/valor (Catch2 ya añade
     # SKIP_RETURN_CODE para las pruebas que se saltan).
     PROPERTIES FIXTURES_REQUIRED test_data)
+# Las plantillas de título con las fuentes del sistema, que la plataforma sin pantalla no tiene.
+if(WIN32)
+    add_test(NAME titulos_fuentes_del_sistema COMMAND movix_tests "[.fuentes]")
+    set_tests_properties(titulos_fuentes_del_sistema PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}")
+endif()
 

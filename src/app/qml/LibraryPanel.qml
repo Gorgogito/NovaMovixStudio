@@ -74,83 +74,24 @@ Rectangle {
                 onPreviewRequested: (id) => library.previewRequested(id)
             }
 
-            ScrollView {
-                id: titlesTab
-                contentWidth: availableWidth
-                clip: true
-
-                ColumnLayout {
-                    width: titlesTab.availableWidth
-                    spacing: 8
-                    Text {
-                        Layout.margins: 10
-                        Layout.bottomMargin: 0
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1 // que ajuste al panel en vez de ensancharlo
-                        wrapMode: Text.WordWrap
-                        text: qsTr("Arrastra un título a la línea de tiempo o haz doble clic para añadirlo en el cabezal. Guarda los tuyos como plantilla desde las propiedades de un título.")
-                        color: Theme.textMuted
-                        font.pixelSize: Theme.fontSmall + 1
-                    }
-                    GridLayout {
-                        Layout.margins: 10
-                        Layout.fillWidth: true
-                        columns: 2
-                        columnSpacing: 8
-                        rowSpacing: 8
-                        uniformCellWidths: true
-                        Repeater {
-                            model: library.project.titlePresets
-                            PreviewCard {
-                                required property var modelData
-                                required property int index
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                label: modelData.name
-                                preview: modelData.preview
-                                glyph: "T"
-                                mimeKey: "application/x-movix-title"
-                                mimeValue: String(index)
-                                removable: modelData.user
-                                onActivated: library.project.addTitle(index)
-                                onRemoveRequested: library.project.removeTitleTemplate(index)
-                            }
-                        }
-                    }
-                    // Generadores OpenFX instalados (como los títulos: se arrastran o con doble clic).
-                    Text {
-                        Layout.leftMargin: 10
-                        Layout.rightMargin: 10
-                        Layout.fillWidth: true
-                        visible: library.project.ofxGenerators.length > 0
-                        text: qsTr("Generadores OpenFX")
-                        color: Theme.textMuted
-                        font.pixelSize: Theme.fontSmall
-                        font.bold: true
-                    }
-                    GridLayout {
-                        Layout.leftMargin: 10
-                        Layout.rightMargin: 10
-                        Layout.fillWidth: true
-                        visible: library.project.ofxGenerators.length > 0
-                        columns: 2
-                        columnSpacing: 8
-                        rowSpacing: 8
-                        uniformCellWidths: true
-                        Repeater {
-                            model: library.project.ofxGenerators
-                            PreviewCard {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                label: modelData.label
-                                mimeKey: "application/x-movix-generator"
-                                mimeValue: modelData.id
-                                onActivated: library.project.addGenerator(modelData.id)
-                            }
-                        }
-                    }
+            // Plantillas de título y, si hay instalados, generadores OpenFX (se usan igual).
+            CatalogBrowser {
+                project: library.project
+                hint: qsTr("Arrastra un título a la línea de tiempo o haz doble clic para añadirlo en el cabezal. Guarda los tuyos como plantilla desde las propiedades de un título.")
+                mimeKey: "application/x-movix-title"
+                items: library.project.titlePresets.map((t, i) => ({ key: "ti/" + t.id, value: String(i), name: t.name,
+                                                                     category: t.category, preview: t.preview, glyph: "T",
+                                                                     removable: t.user }))
+                       .concat(library.project.ofxGenerators.map(g => ({ key: "ti/ofx:" + g.id, value: "ofx:" + g.id, name: g.label,
+                                                                         category: qsTr("Generadores OpenFX"), preview: "", glyph: "✦",
+                                                                         mimeKey: "application/x-movix-generator", mimeValue: g.id })))
+                onActivated: (value) => {
+                    if (value.startsWith("ofx:"))
+                        library.project.addGenerator(value.substring(4))
+                    else
+                        library.project.addTitle(Number(value))
                 }
+                onRemoveRequested: (value) => library.project.removeTitleTemplate(Number(value))
             }
 
             ColumnLayout {

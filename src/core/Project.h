@@ -141,6 +141,12 @@ struct TitleStyle {
     TextAnimation animIn = TextAnimation::None;
     TextAnimation animOut = TextAnimation::None;
     double animSeconds = 0.6;        // duración de cada animación (como mucho, medio clip)
+    std::uint32_t color2 = 0;        // segundo color del degradado (0 = texto de un solo color)
+    double gradientAngle = 90.0;     // hacia dónde va el degradado: 0 a la derecha, 90 hacia abajo
+    double glow = 0.0;               // alcance del brillo en fracción de `size` (0 = sin brillo)
+    std::uint32_t glowColor = 0xFF7C6CFF;
+    double curve = 0.0;              // arco que sigue el texto en grados (−360..360; + hacia arriba)
+    double spacing = 0.0;            // separación añadida entre letras en fracción de `size`
     bool operator==(const TitleStyle&) const = default;
 };
 

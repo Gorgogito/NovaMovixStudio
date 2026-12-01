@@ -50,7 +50,19 @@ std::vector<Id> toIds(const QVariantList& list)
     return ids;
 }
 
-constexpr int kBuiltinTitles = 4; // títulos predefinidos (luego van las plantillas del usuario)
+// Títulos incluidos (luego, en la numeración de las plantillas, van las del usuario).
+int builtinTitles() { return int(movix::core::titleTemplates().size()); }
+
+// Pone en el clip las animaciones de una plantilla.
+void applyTemplateAnimations(movix::core::Project& p, movix::core::Id clip, const TemplateStore::Title& t)
+{
+    for (size_t i = 0; i < t.animations.size(); ++i) {
+        const auto& a = t.animations[i];
+        if (!a.type.empty())
+            movix::core::edit::setAnimation(p, clip, movix::core::AnimationSlot(i), a.type,
+                                            a.seconds > 0 ? p.settings.framesIn(movix::TimeUs(a.seconds * movix::kUsPerSecond)) : 0);
+    }
+}
 
 const Track* firstUnlocked(const std::vector<Track>& tracks)
 {
@@ -444,6 +456,11 @@ bool ProjectController::saveTitleTemplate(qint64 clipId, const QString& name)
     t.seconds = toSeconds(s.frameToTime(c->duration));
     t.fadeIn = toSeconds(s.frameToTime(c->fadeIn));
     t.fadeOut = toSeconds(s.frameToTime(c->fadeOut));
+    for (size_t i = 0; i < t.animations.size(); ++i) {
+        const ClipAnimation& a = c->animations[i];
+        if (a.active())
+            t.animations[i] = {a.type, toSeconds(s.frameToTime(a.frames))};
+    }
     QString error;
     if (!m_templates.addTitle(t, &error)) {
         emit errorOccurred(tr("No se pudo guardar la plantilla: %1").arg(error));
@@ -456,7 +473,7 @@ bool ProjectController::saveTitleTemplate(qint64 clipId, const QString& name)
 
 void ProjectController::removeTitleTemplate(int presetIndex)
 {
-    if (m_templates.removeTitle(presetIndex - kBuiltinTitles))
+    if (m_templates.removeTitle(presetIndex - builtinTitles()))
         emit templatesChanged();
 }
 
@@ -1594,53 +1611,31 @@ bool ProjectController::dropTransition(const QString& type, qint64 trackId, qint
 
 std::optional<TemplateStore::Title> ProjectController::titlePreset(int preset) const
 {
-    if (preset >= kBuiltinTitles) { // plantilla del usuario
+    if (preset >= builtinTitles()) { // plantilla del usuario
         const auto& titles = m_templates.titles();
-        if (preset - kBuiltinTitles >= int(titles.size()))
+        if (preset - builtinTitles() >= int(titles.size()))
             return std::nullopt;
-        return titles[size_t(preset - kBuiltinTitles)];
+        return titles[size_t(preset - builtinTitles())];
     }
     if (preset < 0)
         return std::nullopt;
+    const TitleTemplate& source = titleTemplates()[size_t(preset)];
     TemplateStore::Title t;
-    t.seconds = 5.0;
-    switch (preset) {
-    case 1: // rótulo inferior a la izquierda
-        t.name = tr("Rótulo inferior");
-        t.style.text = tr("Nombre Apellido").toStdString();
-        t.style.size = 0.06;
-        t.style.align = 0;
-        t.style.background = 0xB0101420;
-        t.x = -0.22;
-        t.y = 0.32;
-        break;
-    case 2:
-        t.name = tr("Título con fondo");
-        t.style.text = tr("Capítulo 1").toStdString();
-        t.style.size = 0.1;
-        t.style.background = 0xC07C6CFF;
-        break;
-    case 3: // subtítulo
-        t.name = tr("Subtítulo");
-        t.style.text = tr("Texto del subtítulo").toStdString();
-        t.style.size = 0.055;
-        t.style.bold = false;
-        t.style.outline = 0.08;
-        t.y = 0.38;
-        break;
-    default:
-        t.name = tr("Título");
-        t.style.text = tr("Título").toStdString();
-        break;
-    }
+    t.name = QString::fromStdString(source.name);
+    t.style = source.style;
+    t.x = source.x;
+    t.y = source.y;
+    t.scale = source.scale;
+    t.rotation = source.rotation;
+    t.seconds = source.seconds;
+    t.animations = source.animations;
     return t;
 }
 
 QVariantList ProjectController::titlePresets() const
 {
-    static_assert(kBuiltinTitles == 4);
     QVariantList list;
-    const int count = kBuiltinTitles + int(m_templates.titles().size());
+    const int count = builtinTitles() + int(m_templates.titles().size());
     for (int i = 0; i < count; ++i) {
         const TemplateStore::Title t = *titlePreset(i);
         // Miniatura: el título sobre un lienzo pequeño, dos segundos con sus animaciones.
@@ -1656,10 +1651,16 @@ QVariantList ProjectController::titlePresets() const
             c->transform.scale = t.scale;
             c->transform.rotation = t.rotation;
             c->transform.opacity = t.opacity;
+            applyTemplateAnimations(preview, clip, t);
         }
+        const bool user = i >= builtinTitles();
         list.append(QVariantMap{{"name", t.name},
                                 {"text", QString::fromStdString(t.style.text)},
-                                {"user", i >= kBuiltinTitles},
+                                {"user", user},
+                                // Para las favoritas: estable aunque cambie su posición.
+                                {"id", user ? QStringLiteral("propia:") + t.name
+                                            : QString::fromStdString(titleTemplates()[size_t(i)].id)},
+                                {"category", user ? tr("Propias") : QString::fromStdString(titleTemplates()[size_t(i)].category)},
                                 {"preview", QStringLiteral("title/") + app::titlePreviewData(preview)}});
     }
     return list;
@@ -1671,9 +1672,17 @@ bool ProjectController::addTitle(int preset, qint64 trackId, qint64 frame)
     if (!found)
         return false;
     const auto& s = project().settings;
-    const TitleStyle style = found->style;
+    TitleStyle style = found->style;
+    double x = found->x;
+    // Las incluidas están pensadas para 16:9: en un lienzo más estrecho (vertical, cuadrado), el
+    // texto se reduce para que quepa y se acerca al centro.
+    const double narrow = std::clamp((double(s.width) / double(s.height)) / (16.0 / 9.0), 0.3, 1.0);
+    if (preset < builtinTitles() && narrow < 1.0) {
+        style.size *= std::pow(narrow, 0.7);
+        x *= narrow;
+    }
     Transform transform;
-    transform.x = found->x;
+    transform.x = x;
     transform.y = found->y;
     transform.scale = found->scale;
     transform.rotation = found->rotation;
@@ -1699,6 +1708,7 @@ bool ProjectController::addTitle(int preset, qint64 trackId, qint64 frame)
         p.findClip(clip)->transform = transform;
         if (fadeIn > 0 || fadeOut > 0)
             edit::setFades(p, clip, fadeIn, fadeOut);
+        applyTemplateAnimations(p, clip, *found);
         return true;
     });
     if (ok) {
@@ -1760,6 +1770,12 @@ void ProjectController::setTitleStyle(qint64 clipId, const QVariantMap& v)
     if (v.contains("animIn")) s.animIn = TextAnimation(std::clamp(v["animIn"].toInt(), 0, int(TextAnimation::Typewriter)));
     if (v.contains("animOut")) s.animOut = TextAnimation(std::clamp(v["animOut"].toInt(), 0, int(TextAnimation::Typewriter)));
     if (v.contains("animSeconds")) s.animSeconds = std::clamp(v["animSeconds"].toDouble(), 0.05, 10.0);
+    if (v.contains("color2")) s.color2 = v["color2"].toString().isEmpty() ? 0 : colorValue(v["color2"], s.color2);
+    if (v.contains("gradientAngle")) s.gradientAngle = std::clamp(v["gradientAngle"].toDouble(), 0.0, 360.0);
+    if (v.contains("glow")) s.glow = std::clamp(v["glow"].toDouble(), 0.0, 1.0);
+    if (v.contains("glowColor")) s.glowColor = colorValue(v["glowColor"], s.glowColor);
+    if (v.contains("curve")) s.curve = std::clamp(v["curve"].toDouble(), -360.0, 360.0);
+    if (v.contains("spacing")) s.spacing = std::clamp(v["spacing"].toDouble(), -0.1, 1.0);
     apply(tr("Editar título"), [&](Project& p) { return edit::setTitleStyle(p, Id(clipId), s); }, QStringLiteral("title:%1").arg(clipId));
 }
 
@@ -2175,6 +2191,8 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
             {"outline", ts.outline}, {"outlineColor", colorName(ts.outlineColor)}, {"shadow", ts.shadow},
             {"background", ts.background ? colorName(ts.background) : QString()},
             {"animIn", int(ts.animIn)}, {"animOut", int(ts.animOut)}, {"animSeconds", ts.animSeconds},
+            {"color2", ts.color2 ? colorName(ts.color2) : QString()}, {"gradientAngle", ts.gradientAngle},
+            {"glow", ts.glow}, {"glowColor", colorName(ts.glowColor)}, {"curve", ts.curve}, {"spacing", ts.spacing},
         };
     }
     if (c->isMulticam())

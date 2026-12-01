@@ -607,11 +607,17 @@ ya no envía el fin de flujo: empuja silencio hasta recuperar toda la salida ret
       movimiento del clip (keyframes de posición, escala, giro y anclaje, animaciones y animaciones
       de texto), no el de dentro del video, ni el de las transiciones o la estabilización.
       `.mxproj` v18; en OTIO viaja solo entre copias de Nova MovixStudio
-- [ ] Títulos con degradado, brillo y curva; 30 plantillas
+- [x] Títulos con degradado de dos colores (con su dirección), brillo (alcance y color), texto en
+      curva (de −360° a 360°, hasta cerrar un círculo; las líneas quedan concéntricas) y separación
+      de letras. 30 plantillas nuevas además de las 4 anteriores, en 8 categorías y con sus
+      animaciones, con fuentes que trae Windows; en lienzos verticales o cuadrados se reducen y se
+      acercan al centro. La biblioteca de títulos tiene búsqueda y favoritas, y las plantillas
+      propias guardan también las animaciones del clip. En curva, cada letra se coloca por separado:
+      las escrituras que unen letras (como la árabe) no se ven bien. `.mxproj` v19
 - [ ] Formas, trazados, pantalla dividida y stickers animados
 - [ ] Probar efectos OpenFX libres (p. ej. openfx-misc)
 
 Pendiente de comprobar en la aplicación real: los efectos, transiciones, animaciones, capas de
-ajuste, mates, curvas y desenfoque de movimiento en el visor y al exportar con material propio, el
+ajuste, mates, curvas, desenfoque de movimiento y títulos en el visor y al exportar con material propio, el
 arrastre de los tiradores de la curva, y en la biblioteca la animación al pasar el ratón y el
 arrastre (las pruebas componen en la GPU sin ventana y la interfaz se revisó con capturas).

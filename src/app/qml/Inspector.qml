@@ -354,6 +354,68 @@ Rectangle {
                             MouseArea { anchors.fill: parent; onClicked: { colorDialog.key = "outlineColor"; colorDialog.selectedColor = parent.color; colorDialog.open() } }
                         }
                     }
+                    // ---- Degradado, brillo, curva y separación ----
+                    RowLayout {
+                        Layout.fillWidth: true
+                        CheckBox {
+                            text: qsTr("Degradado")
+                            checked: (inspector.title.color2 ?? "") !== ""
+                            focusPolicy: Qt.NoFocus
+                            onToggled: {
+                                inspector.setTitle("color2", checked ? "#ff7c6cff" : "")
+                                inspector.project.endInteraction()
+                            }
+                        }
+                        Item { Layout.fillWidth: true }
+                        SmallLabel { visible: (inspector.title.color2 ?? "") !== ""; text: qsTr("Segundo color") }
+                        Rectangle {
+                            visible: (inspector.title.color2 ?? "") !== ""
+                            width: 44; height: 22; radius: 4
+                            color: inspector.title.color2 || "transparent"
+                            border.color: Theme.border
+                            MouseArea { anchors.fill: parent; onClicked: { colorDialog.key = "color2"; colorDialog.selectedColor = parent.color; colorDialog.open() } }
+                        }
+                    }
+                    SliderRow {
+                        visible: (inspector.title.color2 ?? "") !== ""
+                        label: qsTr("Dirección del degradado")
+                        from: 0; to: 360; defaultValue: 90; displayScale: 1; suffix: "°"
+                        value: inspector.title.gradientAngle ?? 90
+                        onMoved: (v) => inspector.setTitle("gradientAngle", Math.round(v))
+                        onReleased: inspector.project.endInteraction()
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        SliderRow {
+                            label: qsTr("Brillo")
+                            from: 0; to: 1; defaultValue: 0; suffix: "%"
+                            value: inspector.title.glow ?? 0
+                            onMoved: (v) => inspector.setTitle("glow", v)
+                            onReleased: inspector.project.endInteraction()
+                        }
+                        Rectangle {
+                            Layout.alignment: Qt.AlignBottom
+                            width: 22; height: 22; radius: 4
+                            color: inspector.title.glowColor || "transparent"
+                            border.color: Theme.border
+                            MouseArea { anchors.fill: parent; onClicked: { colorDialog.key = "glowColor"; colorDialog.selectedColor = parent.color; colorDialog.open() } }
+                        }
+                    }
+                    SliderRow {
+                        label: qsTr("Texto en curva")
+                        from: -360; to: 360; defaultValue: 0; displayScale: 1; suffix: "°"
+                        value: inspector.title.curve ?? 0
+                        onMoved: (v) => inspector.setTitle("curve", Math.round(v))
+                        onReleased: inspector.project.endInteraction()
+                    }
+                    SliderRow {
+                        label: qsTr("Separación de letras")
+                        from: -0.05; to: 0.6; defaultValue: 0; suffix: "%"
+                        value: inspector.title.spacing ?? 0
+                        onMoved: (v) => inspector.setTitle("spacing", v)
+                        onReleased: inspector.project.endInteraction()
+                    }
                     // Animaciones de entrada y salida.
                     GridLayout {
                         Layout.fillWidth: true

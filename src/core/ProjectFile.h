@@ -33,7 +33,8 @@ namespace movix::core {
 // Versión 16 (F8): animaciones de entrada, salida y combinadas de los clips.
 // Versión 17 (F8): capas de ajuste y mates de pista.
 // Versión 18 (F8): curvas Bézier en los keyframes y desenfoque de movimiento.
-inline constexpr int kProjectFormatVersion = 18;
+// Versión 19 (F8): degradado, brillo, curva y separación de letras en los títulos.
+inline constexpr int kProjectFormatVersion = 19;
 inline constexpr const char* kProjectExtension = "mxproj";
 
 struct LoadResult {

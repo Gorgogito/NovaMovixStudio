@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/ProjectFile.h"
+#include "core/TitleTemplates.h"
 
 #include <QString>
 
@@ -17,6 +18,7 @@ public:
         double x = 0.0, y = 0.0, scale = 1.0, rotation = 0.0, opacity = 1.0; // transformación fija
         double seconds = 5.0;
         double fadeIn = 0.0, fadeOut = 0.0; // segundos
+        std::array<movix::core::TemplateAnimation, movix::core::kAnimationSlots> animations; // del clip
     };
     struct ProjectEntry {
         QString name;

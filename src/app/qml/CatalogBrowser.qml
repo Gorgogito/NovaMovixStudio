@@ -3,13 +3,14 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MovixStudio
 
-// Catálogo de la biblioteca (efectos o transiciones): búsqueda, categorías, favoritas y una
+// Catálogo de la biblioteca (títulos, efectos o transiciones): búsqueda, categorías, favoritas y una
 // cuadrícula de miniaturas.
 ColumnLayout {
     id: browser
 
     required property ProjectController project
-    // [{key, value, name, category, preview, glyph}]; `key` identifica el favorito.
+    // [{key, value, name, category, preview, glyph}]; `key` identifica el favorito. Opcionales:
+    // mimeKey y mimeValue (si no son los generales) y removable (plantilla propia).
     property var items: []
     property string mimeKey
     property string hint
@@ -17,6 +18,7 @@ ColumnLayout {
     property bool singleClick: false // las tarjetas se activan con un clic
     property int sideMargin: 10
     signal activated(string value)
+    signal removeRequested(string value)
 
     readonly property var favorites: project.favorites
     readonly property var categories: [qsTr("Todas"), qsTr("Favoritas")]
@@ -98,8 +100,10 @@ ColumnLayout {
                 label: modelData.name
                 preview: modelData.preview
                 glyph: modelData.glyph
-                mimeKey: browser.mimeKey
-                mimeValue: modelData.value
+                mimeKey: modelData.mimeKey ?? browser.mimeKey
+                mimeValue: modelData.mimeValue ?? modelData.value
+                removable: modelData.removable ?? false
+                onRemoveRequested: browser.removeRequested(modelData.value)
                 selected: browser.selectedValue !== "" && browser.selectedValue === modelData.value
                 singleClick: browser.singleClick
                 favoritable: true

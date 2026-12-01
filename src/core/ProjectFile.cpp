@@ -119,6 +119,12 @@ QJsonObject titleToJson(const TitleStyle& s)
         {"animIn", QLatin1String(kTextAnimationNames[int(s.animIn)])},
         {"animOut", QLatin1String(kTextAnimationNames[int(s.animOut)])},
         {"animSeconds", s.animSeconds},
+        {"color2", argb(s.color2)},
+        {"gradientAngle", s.gradientAngle},
+        {"glow", s.glow},
+        {"glowColor", argb(s.glowColor)},
+        {"curve", s.curve},
+        {"spacing", s.spacing},
     };
 }
 
@@ -139,6 +145,12 @@ TitleStyle titleFromJson(const QJsonObject& o)
     s.animIn = enumFromName(o["animIn"].toString(), kTextAnimationNames, TextAnimation::None);
     s.animOut = enumFromName(o["animOut"].toString(), kTextAnimationNames, TextAnimation::None);
     s.animSeconds = std::clamp(o["animSeconds"].toDouble(s.animSeconds), 0.05, 10.0);
+    s.color2 = argbFromJson(o["color2"], s.color2);
+    s.gradientAngle = std::clamp(o["gradientAngle"].toDouble(s.gradientAngle), 0.0, 360.0);
+    s.glow = std::clamp(o["glow"].toDouble(s.glow), 0.0, 1.0);
+    s.glowColor = argbFromJson(o["glowColor"], s.glowColor);
+    s.curve = std::clamp(o["curve"].toDouble(s.curve), -360.0, 360.0);
+    s.spacing = std::clamp(o["spacing"].toDouble(s.spacing), -0.1, 1.0);
     return s;
 }
 
