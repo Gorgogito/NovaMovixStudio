@@ -25,6 +25,8 @@ Item {
     required property bool isTitle
     required property bool isCompound
     required property bool isGenerator
+    required property bool isAdjustment
+    required property bool isMatted
     required property bool isStill
     required property bool isFrozen // fotograma congelado: siempre la imagen de sourceIn
     required property real speed
@@ -44,7 +46,7 @@ Item {
     readonly property int visualRow: trackRow + (movingWithDrag ? owner.dragRowOffset : 0)
     // Límites del medio disponibles para recortar (imágenes, títulos, generadores y fotogramas
     // congelados no tienen límite).
-    readonly property bool unlimited: isTitle || isGenerator || isStill || isFrozen
+    readonly property bool unlimited: isTitle || isGenerator || isAdjustment || isStill || isFrozen
     readonly property real minStart: unlimited ? 0 : Math.max(0, start - Math.floor(sourceIn * fps / speed + 1e-6))
     readonly property real maxEnd: unlimited ? 1e9 : start + Math.floor((mediaDuration - sourceIn) * fps / speed + 0.001)
     readonly property real visibleSourceIn: sourceIn + (trimming && !isFrozen ? (trimStart - start) / fps * speed : 0)
@@ -71,7 +73,8 @@ Item {
         anchors.fill: parent
         radius: 4
         clip: true
-        color: clipItem.isCompound ? Theme.clipCompound : clipItem.isTitle || clipItem.isGenerator ? Theme.clipTitle
+        color: clipItem.isCompound ? Theme.clipCompound : clipItem.isAdjustment ? Theme.clipAdjustment
+                                   : clipItem.isTitle || clipItem.isGenerator ? Theme.clipTitle
                                    : clipItem.kind === "video" ? Theme.clipVideoDark : Theme.clipAudioDark
         opacity: clipItem.clipEnabled ? 1 : 0.45
         border.width: clipItem.selected ? 2 : 1
@@ -81,6 +84,7 @@ Item {
         Item {
             id: filmstrip
             visible: clipItem.kind === "video" && clipItem.hasVideo && !clipItem.isTitle && !clipItem.isGenerator && !clipItem.isCompound
+                     && !clipItem.isAdjustment
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
@@ -173,7 +177,9 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 x: 4
                 width: parent.width - 8
-                text: (clipItem.isTitle ? "T  " : clipItem.isGenerator ? "✦  " : clipItem.isCompound ? "▣  " : "") + clipItem.name
+                text: (clipItem.isMatted ? "◩  " : "")
+                      + (clipItem.isTitle ? "T  " : clipItem.isGenerator ? "✦  " : clipItem.isCompound ? "▣  " : clipItem.isAdjustment ? "◐  " : "")
+                      + clipItem.name
                       + (clipItem.isFrozen ? "  ·  " + qsTr("congelado") : "")
                       + (clipItem.speed !== 1 ? "  ·  " + clipItem.speed.toLocaleString(Qt.locale(), "f", 2).replace(/\.?0+$/, "") + "×" : "")
                       + (clipItem.gain >= 0 && clipItem.gain !== 1 ? "  ·  " + Math.round(clipItem.gain * 100) + " %" : "")

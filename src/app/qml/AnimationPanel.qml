@@ -10,6 +10,7 @@ ColumnLayout {
 
     required property ProjectController project
     required property var info
+    property bool multi: false    // varios clips seleccionados: se cambian todos
     property int slot: 0          // 0 entrada, 1 salida, 2 combinada
     property real listHeight: 360 // alto de la cuadrícula
     signal slotPicked(int slot)
@@ -30,7 +31,9 @@ ColumnLayout {
         }))
     }
 
-    function refresh() { slots = info.clipId !== undefined ? project.clipAnimations(info.clipId) : [] }
+    function refresh() {
+        slots = multi ? project.selectionAnimations() : info.clipId !== undefined ? project.clipAnimations(info.clipId) : []
+    }
     onInfoChanged: refresh()
     Component.onCompleted: refresh()
 
@@ -45,7 +48,7 @@ ColumnLayout {
             TabButton {
                 required property string modelData
                 required property int index
-                text: panel.slots[index]?.type ? modelData + " •" : modelData
+                text: panel.slots[index]?.type || panel.slots[index]?.any ? modelData + " •" : modelData
                 focusPolicy: Qt.NoFocus
             }
         }
@@ -57,13 +60,14 @@ ColumnLayout {
             elide: Text.ElideRight
             color: panel.current.type ? Theme.text : Theme.textMuted
             font.pixelSize: Theme.fontSmall + 1
-            text: !panel.current.type ? qsTr("Sin animación")
+            text: panel.current.mixed ? qsTr("Distintas en cada clip")
+                  : !panel.current.type ? qsTr("Sin animación")
                   : panel.current.known ? panel.current.name
                   : qsTr("%1 (de una versión más nueva)").arg(panel.current.name)
         }
         Button {
             text: qsTr("Quitar")
-            enabled: !!panel.current.type
+            enabled: !!panel.current.type || panel.current.any === true
             focusPolicy: Qt.NoFocus
             onClicked: panel.project.setSelectionAnimation(panel.slot, "")
         }
@@ -89,8 +93,9 @@ ColumnLayout {
         sideMargin: 0
         singleClick: true
         selectedValue: panel.current.type ?? ""
-        hint: panel.slot === 2 ? qsTr("Haz clic en una para aplicarla: dura todo el clip.")
-                               : qsTr("Haz clic en una para aplicarla. En un corte con transición manda la transición.")
+        hint: (panel.slot === 2 ? qsTr("Haz clic en una para aplicarla: dura todo el clip.")
+                                : qsTr("Haz clic en una para aplicarla. En un corte con transición manda la transición."))
+              + (panel.multi ? " " + qsTr("Se aplica a todos los clips de video seleccionados.") : "")
         items: panel.cards
         onActivated: (value) => panel.project.setSelectionAnimation(panel.slot, value)
     }

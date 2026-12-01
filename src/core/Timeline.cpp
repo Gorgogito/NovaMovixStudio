@@ -89,7 +89,9 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
     l.clipId = c.id;
     l.instance = instanceKey(outer, c.id);
     l.trackIndex = trackIndex;
-    if (c.title) {
+    if (c.adjustment) {
+        l.adjustment = true;
+    } else if (c.title) {
         l.title = &*c.title;
     } else if (c.generator) {
         l.generator = &*c.generator;
@@ -127,22 +129,26 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
     double aspect = double(p.settings.width) / double(p.settings.height);
     if (l.media && l.media->width > 0 && l.media->height > 0)
         aspect = double(l.media->width) / double(l.media->height);
-    l.transform = layerTransformAt(c, rel, l.sourceTime, aspect);
+    // Una capa de ajuste ocupa siempre todo el cuadro: ni transformación, ni recorte, ni croma.
+    if (!c.adjustment)
+        l.transform = layerTransformAt(c, rel, l.sourceTime, aspect);
     l.denoise = c.fix.denoise;
     l.lens = c.fix.lens;
     if (c.fix.deflicker > 0)
         l.gain = fixAt(c.fix, l.sourceTime, aspect).gain;
     l.opacity = std::clamp(c.transform.opacity.at(rel), 0.0, 1.0);
     const Transform& tr = c.transform;
-    l.crop = {std::clamp(tr.cropLeft.at(rel), 0.0, 1.0), std::clamp(tr.cropTop.at(rel), 0.0, 1.0),
-              1.0 - std::clamp(tr.cropRight.at(rel), 0.0, 1.0), 1.0 - std::clamp(tr.cropBottom.at(rel), 0.0, 1.0)};
+    if (!c.adjustment)
+        l.crop = {std::clamp(tr.cropLeft.at(rel), 0.0, 1.0), std::clamp(tr.cropTop.at(rel), 0.0, 1.0),
+                  1.0 - std::clamp(tr.cropRight.at(rel), 0.0, 1.0), 1.0 - std::clamp(tr.cropBottom.at(rel), 0.0, 1.0)};
     if (!c.color.isIdentity()) {
         const AnimatedGrade::Sample g = c.color.at(rel);
         l.grade = g.from;
         l.gradeTo = g.to;
         l.gradeMix = g.t;
     }
-    l.chromaKey = c.chromaKey;
+    if (!c.adjustment)
+        l.chromaKey = c.chromaKey;
     for (const Mask& m : c.masks) {
         if (!m.active())
             continue;
@@ -154,7 +160,7 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
     }
     if (c.matte.active() && !c.isGenerated())
         l.matte = &c.matte;
-    if (!c.ofx.empty())
+    if (!c.ofx.empty() && !c.adjustment)
         l.ofx = &c.ofx;
     l.clipFrame = rel;
     if (!c.effects.empty()) {
@@ -166,7 +172,8 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
         l.opacity *= fadeFactor(c.fadeIn, c.fadeOut, rel, c.duration);
     if (c.title && !extended)
         applyTextAnimation(p.settings, *c.title, rel, c.duration, l);
-    applyAnimations(p.settings, c, rel, enter, leave, l);
+    if (!c.adjustment)
+        applyAnimations(p.settings, c, rel, enter, leave, l);
     return l;
 }
 
@@ -354,18 +361,14 @@ FramePos transitionStart(const Clip& c)
 
 namespace {
 
-std::vector<VideoLayer> layersOf(const Project& p, std::span<const Track> tracks, FramePos frame, std::uint64_t outer, int depth)
+// Capas de una sola pista (dos dentro de una transición propia).
+std::vector<VideoLayer> trackLayers(const Project& p, const Track& t, int track, FramePos frame, std::uint64_t outer, int depth)
 {
     std::vector<VideoLayer> layers;
-    for (size_t ti = 0; ti < tracks.size(); ++ti) {
-        const Track& t = tracks[ti];
-        if (t.hidden)
-            continue;
-        const Clip* c = edit::clipAt(t, frame);
-        if (!c)
-            continue;
+    if (t.hidden)
+        return layers;
+    if (const Clip* c = edit::clipAt(t, frame)) {
         const size_t idx = size_t(c - t.clips.data());
-        const int track = int(ti);
 
         // ¿Estamos dentro de una transición? Entrante (segunda mitad) o saliente (primera mitad).
         const Clip* outgoing = nullptr;
@@ -412,7 +415,7 @@ std::vector<VideoLayer> layersOf(const Project& p, std::span<const Track> tracks
                 mix.transitionFrame = k;
                 mix.nested = {std::move(a), std::move(b)};
                 layers.push_back(std::move(mix));
-                continue;
+                return layers;
             }
             bool drawA = true, drawB = true;
             applyTransition(type, progress, a, b, drawA, drawB);
@@ -420,10 +423,48 @@ std::vector<VideoLayer> layersOf(const Project& p, std::span<const Track> tracks
                 layers.push_back(a);
             if (drawB)
                 layers.push_back(b);
-            continue;
+            return layers;
         }
         if (contributesVideo(p, *c))
             layers.push_back(layerOf(*c, false));
+    }
+    return layers;
+}
+
+// Lo que dibuja la pista `ti`. Si su clip usa un mate de pista, se combina con la de encima (que a
+// su vez puede usar el de la siguiente); `next` recibe la primera pista que queda por dibujar.
+std::vector<VideoLayer> trackStack(const Project& p, std::span<const Track> tracks, size_t ti, FramePos frame, std::uint64_t outer,
+                                   int depth, size_t& next)
+{
+    next = ti + 1;
+    const Track& t = tracks[ti];
+    std::vector<VideoLayer> own = trackLayers(p, t, int(ti), frame, outer, depth);
+    const Clip* c = edit::clipAt(t, frame);
+    if (!c || !c->enabled || c->adjustment || c->trackMatte == TrackMatte::None || ti + 1 >= tracks.size())
+        return own;
+    std::vector<VideoLayer> matte = trackStack(p, tracks, ti + 1, frame, outer, depth, next);
+    if (own.empty())
+        return own; // con la pista oculta, su mate tampoco se dibuja
+    VideoLayer mixed;
+    mixed.clipId = c->id;
+    mixed.instance = instanceKey(outer, c->id);
+    mixed.trackIndex = int(ti);
+    mixed.trackMatte = c->trackMatte;
+    if (own.size() == 1) // el modo de fusión actúa sobre lo de debajo, ya recortado
+        std::swap(mixed.blend, own.front().blend);
+    mixed.nested = std::move(own);
+    mixed.matteSource = std::move(matte);
+    return {std::move(mixed)};
+}
+
+std::vector<VideoLayer> layersOf(const Project& p, std::span<const Track> tracks, FramePos frame, std::uint64_t outer, int depth)
+{
+    std::vector<VideoLayer> layers;
+    for (size_t ti = 0; ti < tracks.size();) {
+        size_t next = ti + 1;
+        for (VideoLayer& l : trackStack(p, tracks, ti, frame, outer, depth, next))
+            layers.push_back(std::move(l));
+        ti = next;
     }
     return layers;
 }

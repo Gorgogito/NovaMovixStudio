@@ -27,6 +27,7 @@ qt_add_shaders(movix_render "movix_shaders"
         shaders/effect_color.frag
         shaders/effect_style.frag
         shaders/effect_distort.frag
+        shaders/track_matte.frag
 )
 
 # Transiciones de gl-transitions (transitions/*.glsl, ver scripts/importar-transiciones.ps1): cada

@@ -19,7 +19,9 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 - **Biblioteca nueva** con miniaturas animadas de efectos, transiciones y títulos, **favoritas** y
   arrastrar efectos sobre los clips.
 - **Animaciones** para cualquier clip de video (pestaña «Animación»): 33 de entrada y salida y 18
-  combinadas, con su duración.
+  combinadas, con su duración; también sobre varios clips a la vez.
+- **Capas de ajuste** (color, efectos y máscaras sobre todo lo de debajo) y **mate de pista** (un
+  clip recortado por la forma o la luminancia de la pista de encima).
 
 **Novedades de la 0.5.0**
 - **Voz en off** grabada sobre la línea de tiempo.

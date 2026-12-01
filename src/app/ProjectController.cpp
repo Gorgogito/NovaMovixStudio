@@ -1345,7 +1345,8 @@ QVariantMap ProjectController::clipGeometry(qint64 clipId) const
     const double fitW = aspect > canvasAspect ? 1.0 : aspect / canvasAspect; // fracción del ancho del lienzo
     const double fitH = aspect > canvasAspect ? canvasAspect / aspect : 1.0;
     const FramePos rel = std::clamp<FramePos>(playheadRel(*c), 0, c->duration - 1);
-    const LayerTransform layer = layerTransformAt(*c, rel, sourceTimeAt(s, *c, c->start + rel), aspect);
+    const LayerTransform layer = c->adjustment ? LayerTransform{} // siempre todo el cuadro
+                                               : layerTransformAt(*c, rel, sourceTimeAt(s, *c, c->start + rel), aspect);
     const LayerPlacement place = placeLayer(layer, s.width, s.height, fitW * s.width, fitH * s.height);
     QVariantList masks;
     for (const Mask& m : c->masks) {
@@ -1694,6 +1695,37 @@ bool ProjectController::addTitle(int preset, qint64 trackId, qint64 frame)
     return ok;
 }
 
+bool ProjectController::addAdjustmentLayer(qint64 trackId, qint64 frame)
+{
+    const auto& s = project().settings;
+    const FramePos duration = std::max<FramePos>(1, s.framesIn(5 * kUsPerSecond));
+    const FramePos at = frame >= 0 ? frame : m_player->positionFrame();
+    Id target = trackId > 0 ? Id(trackId) : kNoId;
+    Id clip = kNoId;
+    const bool ok = apply(tr("Añadir capa de ajuste"), [&](Project& p) {
+        // Solo afecta a lo de debajo: por defecto va encima de todo.
+        if (target == kNoId) {
+            const Track& top = p.videoTracks.back();
+            const bool free = std::none_of(top.clips.begin(), top.clips.end(),
+                                           [&](const Clip& c) { return c.start < at + duration && c.end() > at; });
+            target = free && !top.locked ? top.id : edit::addTrack(p, TrackKind::Video);
+        }
+        clip = edit::placeAdjustment(p, target, at, duration, m_insertMode ? edit::PlaceMode::Insert : edit::PlaceMode::Overwrite);
+        return clip != kNoId;
+    });
+    if (ok) {
+        m_selection = {clip};
+        m_clips.sync(project(), m_selection);
+        emit selectionChanged();
+    }
+    return ok;
+}
+
+void ProjectController::setTrackMatte(qint64 clipId, int matte)
+{
+    apply(tr("Mate de pista"), [&](Project& p) { return edit::setTrackMatte(p, Id(clipId), TrackMatte(matte)); });
+}
+
 void ProjectController::setTitleStyle(qint64 clipId, const QVariantMap& v)
 {
     const Clip* c = project().findClip(Id(clipId));
@@ -2031,11 +2063,21 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
         {"clipId", qint64(c->id)},
         {"mediaId", qint64(c->mediaId)},
         {"name", c->title          ? tr("Título")
+                 : c->adjustment   ? tr("Capa de ajuste")
                  : c->generator    ? pluginLabel(c->generator->pluginId, ofx::Role::Generator)
                  : c->isCompound() ? QString::fromStdString(project().sequenceName(c->sequenceId))
                  : m               ? QString::fromStdString(m->name)
                                    : QString()},
         {"isGenerator", c->generator.has_value()},
+        {"isAdjustment", c->adjustment},
+        {"trackMatte", int(c->trackMatte)},
+        {"matteTrack", [&] { // la pista de video de encima, la que hace de mate
+             const auto& video = project().videoTracks;
+             for (size_t i = 0; i + 1 < video.size(); ++i)
+                 if (video[i].id == t->id)
+                     return QString::fromStdString(video[i + 1].name);
+             return QString();
+         }()},
         {"isCompound", c->isCompound()},
         {"isMulticam", c->isMulticam()},
         {"track", t ? QString::fromStdString(t->name) : QString()},
@@ -2186,7 +2228,8 @@ QVariantMap ProjectController::selectionSummary() const
 {
     const auto& p = project();
     const auto& s = p.settings;
-    int video = 0, audio = 0;
+    int video = 0, audio = 0, animatable = 0;
+    FramePos longest = 0; // del clip más largo que admite animaciones
     const Clip* first = nullptr;
     for (Id id : m_selection) {
         const Clip* c = p.findClip(id);
@@ -2194,6 +2237,10 @@ QVariantMap ProjectController::selectionSummary() const
         if (!c || !t)
             continue;
         (t->kind == TrackKind::Video ? video : audio) += 1;
+        if (t->kind == TrackKind::Video && !t->locked && !c->adjustment) {
+            ++animatable;
+            longest = std::max(longest, c->duration);
+        }
         if (!first || c->start < first->start)
             first = c;
     }
@@ -2203,6 +2250,8 @@ QVariantMap ProjectController::selectionSummary() const
     return {{"count", video + audio},
             {"video", video},
             {"audio", audio},
+            {"animatable", animatable},
+            {"animationDuration", qint64(longest)},
             {"opacity", first->transform.opacity.at(rel)},
             {"volume", first->volume.at(rel)},
             {"scale", first->transform.scale.at(rel)},

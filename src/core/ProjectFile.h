@@ -31,7 +31,7 @@ namespace movix::core {
 // Versión 14 (F8): efectos propios apilables por clip.
 // Versión 15 (F8): transiciones de la GPU.
 // Versión 16 (F8): animaciones de entrada, salida y combinadas de los clips.
-inline constexpr int kProjectFormatVersion = 16;
+inline constexpr int kProjectFormatVersion = 17;
 inline constexpr const char* kProjectExtension = "mxproj";
 
 struct LoadResult {

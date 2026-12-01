@@ -255,6 +255,7 @@ ApplicationWindow {
             MenuItem { text: qsTr("Modo &inserción"); checkable: true; checked: project.insertMode; onTriggered: project.insertMode = checked }
             MenuSeparator {}
             MenuItem { text: qsTr("Añadir tít&ulo") + "\t" + keys.text("title"); onTriggered: project.addTitle(0) }
+            MenuItem { text: qsTr("Añadir capa de a&juste"); onTriggered: { viewer.showTimeline(); project.addAdjustmentLayer() } }
             MenuItem {
                 text: qsTr("Con&gelar fotograma") + "\t" + keys.text("freeze")
                 enabled: project.durationFrames > 0

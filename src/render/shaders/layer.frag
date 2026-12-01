@@ -20,7 +20,8 @@ layout(std140, binding = 0) uniform buf {
     vec4 canvas;    // x 1/ancho, y 1/alto del lienzo (para leer el fondo); z ¿componer en luz lineal?
     vec4 signal;    // x señal de la fuente (0 SDR, 1 PQ, 2 HLG), y ¿Rec.2020?, z señal del proyecto, w ¿convertir?
     vec4 repair;    // x reducción de ruido (0..1), y curvatura de lente, z ganancia contra el parpadeo
-    vec4 texel;     // x, y tamaño de un píxel de la fuente en coordenadas de textura
+    vec4 texel;     // x, y tamaño de un píxel de la fuente en coordenadas de textura; z ¿fuente en luz
+                    // lineal? y w ¿leerla boca abajo? (la copia del lienzo, en las capas de ajuste)
 } ubuf;
 
 layout(binding = 1) uniform sampler2D tex0;     // Y o RGBA
@@ -199,6 +200,8 @@ vec2 lensUv(vec2 uv)
 // Muestra de la fuente tal cual: (Y, Cb, Cr, 1) o (R, G, B, A).
 vec4 sourceAt(vec2 uv)
 {
+    if (ubuf.texel.w > 0.5)
+        uv.y = 1.0 - uv.y;
     if (ubuf.params.w > 0.5)
         return texture(tex0, uv);
     return vec4(texture(tex0, uv).r, texture(tex1, uv).rg, 1.0);
@@ -246,6 +249,8 @@ void main()
         rgb = clamp((ubuf.yuvToRgb * source).rgb, 0.0, 1.0);
         alpha = 1.0;
     }
+    if (ubuf.texel.z > 0.5)
+        rgb = linearToSignal(rgb, int(ubuf.signal.z + 0.5));
     if (ubuf.repair.z != 1.0)
         rgb = clamp(rgb * ubuf.repair.z, 0.0, 1.0);
 

@@ -288,6 +288,10 @@ void normalize(Project& p)
                     c.transitionIn = {}; // ya no hay corte con el clip anterior
                     continue;
                 }
+                if (c.adjustment || prev->adjustment) {
+                    c.transitionIn = {}; // las capas de ajuste no tienen transiciones
+                    continue;
+                }
                 c.transitionIn.duration = std::min({c.transitionIn.duration, prev->duration, c.duration});
             }
         }
@@ -1107,6 +1111,19 @@ Id placeTitle(Project& p, Id trackId, FramePos start, FramePos duration, const T
     return placePrepared(p, *t, std::move(c), mode);
 }
 
+Id placeAdjustment(Project& p, Id trackId, FramePos start, FramePos duration, PlaceMode mode)
+{
+    Track* t = p.findTrack(trackId);
+    if (!t || t->locked || t->kind != TrackKind::Video || start < 0 || duration <= 0)
+        return kNoId;
+    Clip c;
+    c.id = p.newId();
+    c.start = start;
+    c.duration = duration;
+    c.adjustment = true;
+    return placePrepared(p, *t, std::move(c), mode);
+}
+
 Id placeGenerator(Project& p, Id trackId, FramePos start, FramePos duration, const std::string& pluginId, PlaceMode mode)
 {
     Track* t = p.findTrack(trackId);
@@ -1819,8 +1836,8 @@ bool setTransition(Project& p, Id clipId, TransitionType type, FramePos duration
     TransitionIn next;
     if (type != TransitionType::None) {
         const Clip* prev = loc.index > 0 ? &loc.track->clips[loc.index - 1] : nullptr;
-        if (!prev || prev->end() != c.start)
-            return false; // solo en un corte entre dos clips contiguos
+        if (!prev || prev->end() != c.start || c.adjustment || prev->adjustment)
+            return false; // solo en un corte entre dos clips contiguos con imagen propia
         const FramePos longest = std::min(prev->duration, c.duration);
         if (longest < 2)
             return false; // hace falta al menos un fotograma a cada lado del corte
@@ -1923,7 +1940,7 @@ bool setAnimatedGrade(Project& p, Id clipId, const AnimatedGrade& grade)
 bool setChromaKey(Project& p, Id clipId, const ChromaKey& key)
 {
     Clip* c = nullptr;
-    if (!isEditableVideoClip(p, clipId, c))
+    if (!isEditableVideoClip(p, clipId, c) || c->adjustment)
         return false;
     ChromaKey k = key;
     k.color |= 0xFF000000u;
@@ -2091,6 +2108,16 @@ bool setBlendMode(Project& p, Id clipId, BlendMode mode)
     return true;
 }
 
+bool setTrackMatte(Project& p, Id clipId, TrackMatte matte)
+{
+    Clip* c = nullptr;
+    if (!isEditableVideoClip(p, clipId, c) || c->adjustment || int(matte) < 0 || int(matte) >= kTrackMatteCount
+        || c->trackMatte == matte)
+        return false;
+    c->trackMatte = matte;
+    return true;
+}
+
 namespace {
 Clip* ofxClip(Project& p, Id clipId)
 {
@@ -2117,8 +2144,8 @@ OfxEffect* ofxTarget(Project& p, Id clipId, int index)
 int addOfxEffect(Project& p, Id clipId, const std::string& pluginId)
 {
     Clip* c = ofxClip(p, clipId);
-    if (!c || pluginId.empty() || c->ofx.size() >= kMaxOfxEffects)
-        return -1;
+    if (!c || c->adjustment || pluginId.empty() || c->ofx.size() >= kMaxOfxEffects)
+        return -1; // los plugins necesitan la imagen en memoria: no valen en capas de ajuste
     c->ofx.push_back({pluginId, true, {}});
     return int(c->ofx.size()) - 1;
 }
@@ -2218,7 +2245,7 @@ const FxParam* paramOf(const ClipEffect* e, const std::string& key)
 bool setAnimation(Project& p, Id clipId, AnimationSlot slot, const std::string& type, FramePos frames)
 {
     Clip* c = ofxClip(p, clipId);
-    if (!c)
+    if (!c || (c->adjustment && !type.empty())) // una capa de ajuste ocupa siempre todo el cuadro
         return false;
     ClipAnimation next;
     if (!type.empty()) {
@@ -2407,7 +2434,7 @@ std::vector<Id> pasteClips(Project& p, const Clipboard& cb, FramePos at)
     std::vector<Id> created;
     for (const Clipboard::Item& item : cb.items) {
         if (item.clip.isCompound() ? !p.videoTracksOf(item.clip.sequenceId) || sequenceContains(p, item.clip.sequenceId, p.activeSequence)
-                                   : !item.clip.title && !p.findMedia(item.clip.mediaId))
+                                   : !item.clip.isSynthetic() && !p.findMedia(item.clip.mediaId))
             continue; // el medio ya no está, o el compuesto contendría la secuencia en la que se pega
         auto& list = p.tracksOf(item.kind);
         while (int(list.size()) <= item.trackIndex)

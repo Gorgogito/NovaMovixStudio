@@ -153,13 +153,29 @@ Rectangle {
                 }
             }
 
-            CatalogBrowser {
-                project: library.project
-                hint: qsTr("Arrastra un efecto sobre un clip, o haz doble clic para añadirlo a los clips seleccionados. Se ajusta en la pestaña «Efectos» de las propiedades.")
-                mimeKey: "application/x-movix-effect"
-                items: library.project.effectCatalog.map(e => ({ key: "fx/" + e.id, value: e.id, name: e.name, category: e.category,
-                                                                 preview: "fx/" + e.id, glyph: "✦" }))
-                onActivated: (value) => library.project.addEffectToSelection(value)
+            ColumnLayout {
+                spacing: 0
+                Button {
+                    Layout.fillWidth: true
+                    Layout.margins: 10
+                    Layout.bottomMargin: 0
+                    text: qsTr("Añadir capa de ajuste")
+                    focusPolicy: Qt.NoFocus
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 500
+                    ToolTip.text: qsTr("Un clip en el cabezal cuyos efectos y color se aplican a todo lo de debajo.")
+                    onClicked: library.project.addAdjustmentLayer()
+                }
+                CatalogBrowser {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    project: library.project
+                    hint: qsTr("Arrastra un efecto sobre un clip, o haz doble clic para añadirlo a los clips seleccionados. Se ajusta en la pestaña «Efectos» de las propiedades.")
+                    mimeKey: "application/x-movix-effect"
+                    items: library.project.effectCatalog.map(e => ({ key: "fx/" + e.id, value: e.id, name: e.name, category: e.category,
+                                                                     preview: "fx/" + e.id, glyph: "✦" }))
+                    onActivated: (value) => library.project.addEffectToSelection(value)
+                }
             }
 
             CatalogBrowser {

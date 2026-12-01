@@ -189,6 +189,46 @@ QVariantList ProjectController::clipAnimations(qint64 clipId) const
     return out;
 }
 
+QVariantList ProjectController::selectionAnimations() const
+{
+    std::vector<const Clip*> clips;
+    for (const Id id : m_selection) {
+        const Track* t = project().trackOfClip(id);
+        const Clip* c = project().findClip(id);
+        if (t && c && t->kind == TrackKind::Video && !t->locked && !c->adjustment)
+            clips.push_back(c);
+    }
+    std::sort(clips.begin(), clips.end(), [](const Clip* a, const Clip* b) { return a->start < b->start; });
+    QVariantList out;
+    for (size_t slot = 0; slot < kAnimationSlots; ++slot) {
+        const ClipAnimation* first = nullptr; // la del primer clip que tiene alguna
+        bool mixed = false, timed = false;
+        for (const Clip* c : clips) {
+            const ClipAnimation& a = c->animations[slot];
+            const std::string type = a.active() ? a.type : std::string();
+            const ClipAnimation& head = clips.front()->animations[slot];
+            mixed = mixed || type != (head.active() ? head.type : std::string());
+            if (!a.active())
+                continue;
+            if (!first)
+                first = &a;
+            const AnimationDef* def = findAnimation(a.type);
+            timed = timed || (def && def->timed());
+        }
+        const AnimationDef* def = first ? findAnimation(first->type) : nullptr;
+        const bool common = first && !mixed;
+        out.append(QVariantMap{
+            {"type", common ? QString::fromStdString(first->type) : QString()},
+            {"name", common ? QString::fromStdString(def ? def->name : first->type) : QString()},
+            {"known", !common || def != nullptr},
+            {"timed", timed},
+            {"mixed", mixed},
+            {"any", first != nullptr},
+            {"seconds", first ? toSeconds(project().settings.frameToTime(first->frames)) : 0.0}});
+    }
+    return out;
+}
+
 bool ProjectController::setSelectionAnimation(int slot, const QString& type)
 {
     if (slot < 0 || slot >= int(kAnimationSlots))
@@ -196,7 +236,8 @@ bool ProjectController::setSelectionAnimation(int slot, const QString& type)
     std::vector<Id> clips;
     for (const Id id : m_selection) {
         const Track* t = project().trackOfClip(id);
-        if (t && t->kind == TrackKind::Video && !t->locked)
+        const Clip* c = project().findClip(id);
+        if (t && c && t->kind == TrackKind::Video && !t->locked && !c->adjustment)
             clips.push_back(id);
     }
     if (clips.empty()) {

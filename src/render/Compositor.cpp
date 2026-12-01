@@ -125,6 +125,7 @@ struct Compositor::Slot {
     std::shared_ptr<const color::Lut3D> lutUploaded;
     bool useLut = false;
     bool blends = false; // modo de fusión distinto de normal
+    bool adjustment = false; // capa de ajuste: su fuente es la copia del lienzo bajo ella
     std::unique_ptr<QRhiTexture> maskTex;
     std::shared_ptr<const engine::MaskImage> maskUploaded;
     bool useMaskTex = false;
@@ -303,8 +304,12 @@ bool Compositor::ensureCanvas(QSize size)
         });
         m_blitSrb->create();
     }
-    for (auto& slot : m_slots)
-        updateSlotBindings(*slot); // el fondo de los modos de fusión es una textura nueva
+    for (auto& slot : m_slots) {
+        // El fondo es una textura nueva que puede reutilizar la dirección de la anterior.
+        std::fill(std::begin(slot->bound), std::end(slot->bound), nullptr);
+        std::fill(std::begin(slot->base.bound), std::end(slot->base.bound), nullptr);
+        updateSlotBindings(*slot);
+    }
     return true;
 }
 
@@ -477,7 +482,7 @@ bool Compositor::ensureImage(Slot& slot, FxImage& image, QSize size, quint32 uni
     return image.target->create();
 }
 
-// Pasada que mezcla los dos lados de una transición en `mix`.
+// Pasada que mezcla los dos lados de una transición (o lo recortado y su mate) en `mix`.
 void Compositor::prepareTransition(Slot& slot, const std::string& name, double progress, QSize size,
                                    QRhiResourceUpdateBatch* updates)
 {
@@ -497,17 +502,19 @@ void Compositor::prepareTransition(Slot& slot, const std::string& name, double p
     }
     auto& pipeline = m_transitionPipelines[name];
     if (!pipeline) {
-        const std::string shader = "transitions/" + name + ".frag.qsb";
+        const std::string shader = name + ".frag.qsb";
         pipeline = makePipeline(m_rhi, shader.c_str(), slot.mix.srb.get(), m_fxPass.get(), 1, false, "effect.vert.qsb");
     }
     slot.mixPipeline = pipeline.get();
 }
 void Compositor::updateSlotBindings(Slot& slot)
 {
-    QRhiTexture* source0 = slot.mixing ? slot.mix.texture.get()
+    QRhiTexture* source0 = slot.adjustment ? m_backdrop.get()
+                           : slot.mixing ? slot.mix.texture.get()
                            : slot.nested ? slot.sides[0].texture.get()
                            : slot.gpu0 ? slot.gpu0 : slot.tex0.get();
-    QRhiTexture* source1 = slot.gpu1 && !slot.nested ? slot.gpu1 : slot.tex1 && !slot.nested ? slot.tex1.get() : m_dummy2D.get();
+    const bool ownImage = slot.nested || slot.adjustment; // imagen RGBA hecha aquí
+    QRhiTexture* source1 = slot.gpu1 && !ownImage ? slot.gpu1 : slot.tex1 && !ownImage ? slot.tex1.get() : m_dummy2D.get();
     QRhiTexture* lut = slot.useLut ? slot.lutTex.get() : m_dummy3D.get();
     // Con efectos, la composición lee su resultado (color ya corregido).
     QRhiTexture* want[5] = {
@@ -665,7 +672,7 @@ void Compositor::prepare(const engine::FrameBundle& bundle, QRhiResourceUpdateBa
     }
 
     for (const engine::LayerFrame& layer : bundle.layers) {
-        if ((!layer.frame && !layer.nested) || layer.opacity <= 0.0)
+        if ((!layer.frame && !layer.nested && !layer.adjustment) || layer.opacity <= 0.0)
             continue;
         if (m_slots.size() <= m_activeLayers) {
             auto slot = std::make_unique<Slot>();
@@ -676,24 +683,36 @@ void Compositor::prepare(const engine::FrameBundle& bundle, QRhiResourceUpdateBa
         Slot& slot = *m_slots[m_activeLayers++];
         slot.nested = layer.nested != nullptr;
         slot.mixing = slot.nested && layer.nestedTo != nullptr;
+        slot.adjustment = layer.adjustment;
+        const bool ownImage = slot.nested || slot.adjustment;
         static const media::VideoFrame kNestedFormat = [] {
             media::VideoFrame f;
             f.format = media::PixelFormat::RGBA;
             return f;
         }();
         media::VideoFrame nestedInfo = kNestedFormat; // tamaño y aspecto de la secuencia anidada
+        if (slot.adjustment) {
+            nestedInfo.width = bundle.canvasWidth;
+            nestedInfo.height = bundle.canvasHeight;
+        }
         if (slot.nested) {
             nestedInfo.width = layer.nested->canvasWidth;
             nestedInfo.height = layer.nested->canvasHeight;
             prepareNested(slot, 0, *layer.nested, canvasSize);
             if (slot.mixing) {
                 prepareNested(slot, 1, *layer.nestedTo, canvasSize);
-                prepareTransition(slot, layer.transition, layer.progress, canvasSize, updates);
-            }        }
-        const media::VideoFrame& f = slot.nested ? nestedInfo : *layer.frame;
-        if (!slot.nested)
+                if (layer.trackMatte != core::TrackMatte::None)
+                    prepareTransition(slot, "track_matte", double(int(layer.trackMatte)), canvasSize, updates);
+                else
+                    prepareTransition(slot, "transitions/" + layer.transition, layer.progress, canvasSize, updates);
+            }
+        }
+        const media::VideoFrame& f = ownImage ? nestedInfo : *layer.frame;
+        if (!ownImage)
             ensureSlotTextures(slot, f);
-        if (!slot.nested && !f.onGpu() && slot.uploaded != layer.frame) {
+        else
+            slot.gpu0 = slot.gpu1 = nullptr;
+        if (!ownImage && !f.onGpu() && slot.uploaded != layer.frame) {
             // fromRawData evita copiar; `uploaded` mantiene vivos los datos hasta que se suben.
             auto raw = [](const std::vector<uint8_t>& v) {
                 return QRhiTextureSubresourceUploadDescription(
@@ -739,8 +758,8 @@ void Compositor::prepare(const engine::FrameBundle& bundle, QRhiResourceUpdateBa
         const core::ChromaKey& key = layer.chromaKey;
         const auto keyChroma = color::chroma(color::argbToRgb(key.color));
         setVec(u.key, key.enabled ? 1.0f : 0.0f, float(key.tolerance), float(key.softness), float(key.spill));
-        // keyChroma.w: la textura trae el color premultiplicado (secuencia anidada).
-        setVec(u.keyChroma, keyChroma[0], keyChroma[1], float(f.displayAspect()), slot.nested ? 1.0f : 0.0f);
+        // keyChroma.w: la textura trae el color premultiplicado (secuencia anidada o el lienzo).
+        setVec(u.keyChroma, keyChroma[0], keyChroma[1], float(f.displayAspect()), ownImage ? 1.0f : 0.0f);
         if (slot.useMaskTex) {
             setVec(u.mask0, 5.0f);
             setVec(u.mask1, 0.0f);
@@ -758,15 +777,17 @@ void Compositor::prepare(const engine::FrameBundle& bundle, QRhiResourceUpdateBa
         // Señal de la fuente → la del proyecto. Las imágenes y títulos son SDR Rec.709; las secuencias
         // anidadas ya están en la del proyecto; con OCIO, la LUT ya hace la conversión. El video que
         // pasó por efectos OpenFX en coma flotante (RGBA16F) conserva su señal.
-        const bool video = !slot.nested && f.format != media::PixelFormat::RGBA;
+        const bool video = !ownImage && f.format != media::PixelFormat::RGBA;
         const auto source = video && f.transfer == media::Transfer::PQ  ? color::Signal::PQ
                             : video && f.transfer == media::Transfer::HLG ? color::Signal::HLG
                                                                           : color::Signal::SDR;
         const bool source2020 = video && f.colorSpace == media::ColorSpace::BT2020;
-        const bool convert = !slot.nested && !layer.rawSignal && color::needsConversion(source, source2020, bundle.colorMode);
+        const bool convert = !ownImage && !layer.rawSignal && color::needsConversion(source, source2020, bundle.colorMode);
         setVec(u.signal, float(int(source)), source2020 ? 1.0f : 0.0f, float(int(bundle.colorMode)), convert ? 1.0f : 0.0f);
         setVec(u.repair, float(layer.denoise), float(-layer.lens), float(layer.gain));
-        setVec(u.texel, 1.0f / float(std::max(1, f.width)), 1.0f / float(std::max(1, f.height)));
+        // La copia del lienzo puede estar en luz lineal y, según la API gráfica, boca abajo.
+        setVec(u.texel, 1.0f / float(std::max(1, f.width)), 1.0f / float(std::max(1, f.height)),
+               slot.adjustment && m_linear ? 1.0f : 0.0f, slot.adjustment && m_rhi->isYUpInFramebuffer() ? 1.0f : 0.0f);
         if (!plan.empty())
             prepareEffects(slot, plan, effectSize, layer.effectTime, &u, updates);
         Uniforms composed = u;
@@ -777,6 +798,7 @@ void Compositor::prepare(const engine::FrameBundle& bundle, QRhiResourceUpdateBa
             composed.key[0] = 0.0f;
             composed.keyChroma[3] = 1.0f; // color premultiplicado
             composed.signal[3] = 0.0f;
+            composed.texel[2] = composed.texel[3] = 0.0f; // ya en señal y derecha
             setVec(composed.repair, 0.0f, 0.0f, 1.0f);
         }
         updateSlotBindings(slot);
@@ -800,6 +822,21 @@ void Compositor::drawQuad(QRhiCommandBuffer* cb, QRhiGraphicsPipeline* pipeline,
     cb->draw(4);
 }
 
+void Compositor::renderEffects(QRhiCommandBuffer* cb, Slot& slot)
+{
+    const QColor clear(0, 0, 0, 0);
+    cb->beginPass(slot.base.target.get(), clear, {1.0f, 0});
+    drawQuad(cb, m_fxBasePipeline.get(), slot.base.srb.get(), slot.base.texture->pixelSize());
+    cb->endPass();
+    for (size_t i = 0; i < slot.activePasses; ++i) {
+        FxImage& image = *slot.passes[i];
+        cb->beginPass(image.target.get(), clear, {1.0f, 0});
+        drawQuad(cb, m_fxPipelines[image.program].get(), image.srb.get(), image.texture->pixelSize());
+        cb->endPass();
+    }
+    m_lastPassCount += int(slot.activePasses) + 1;
+}
+
 void Compositor::render(QRhiCommandBuffer* cb, QRhiRenderTarget* target, const QColor& clearColor, QRhiResourceUpdateBatch* updates,
                         QRhiResourceUpdateBatch* afterFinal)
 {
@@ -821,10 +858,11 @@ void Compositor::render(QRhiCommandBuffer* cb, QRhiRenderTarget* target, const Q
         m_lastPassCount = 1;
         return;
     }
-    // Imágenes de las transiciones y de los efectos, cada una antes de que la composición la lea.
+    // Imágenes de las transiciones y de los efectos, cada una antes de que la composición la lea (las
+    // de las capas de ajuste necesitan lo de debajo y van entre las pasadas del lienzo).
     for (size_t j = 0; j < m_activeLayers; ++j) {
         Slot& slot = *m_slots[j];
-        if (!slot.fxOutput && !slot.mixing)
+        if (slot.adjustment || (!slot.fxOutput && !slot.mixing))
             continue;
         if (updates) { // texturas y uniformes tienen que estar subidos antes de la primera pasada
             cb->resourceUpdate(updates);
@@ -837,23 +875,15 @@ void Compositor::render(QRhiCommandBuffer* cb, QRhiRenderTarget* target, const Q
             cb->endPass();
             ++m_lastPassCount;
         }
-        if (!slot.fxOutput)
-            continue;
-        cb->beginPass(slot.base.target.get(), clear, {1.0f, 0});
-        drawQuad(cb, m_fxBasePipeline.get(), slot.base.srb.get(), slot.base.texture->pixelSize());
-        cb->endPass();
-        for (size_t i = 0; i < slot.activePasses; ++i) {
-            FxImage& image = *slot.passes[i];
-            cb->beginPass(image.target.get(), clear, {1.0f, 0});
-            drawQuad(cb, m_fxPipelines[image.program].get(), image.srb.get(), image.texture->pixelSize());
-            cb->endPass();
-        }
-        m_lastPassCount += int(slot.activePasses) + 1;
+        if (slot.fxOutput)
+            renderEffects(cb, slot);
     }
     const QSize canvasSize = m_canvasRect.size();
-    const bool anyBlend = std::any_of(m_slots.begin(), m_slots.begin() + std::ptrdiff_t(m_activeLayers),
-                                      [](const auto& slot) { return slot->blends; });
-    if (!anyBlend && !m_retainCanvas && !m_displayConvert && !m_linear && !m_hdrDisplay) {
+    // Capas que leen el lienzo que tienen debajo.
+    auto readsCanvas = [](const Slot& slot) { return slot.blends || slot.adjustment; };
+    const bool anyReads = std::any_of(m_slots.begin(), m_slots.begin() + std::ptrdiff_t(m_activeLayers),
+                                      [&](const auto& slot) { return readsCanvas(*slot); });
+    if (!anyReads && !m_retainCanvas && !m_displayConvert && !m_linear && !m_hdrDisplay) {
         // Una sola pasada sobre el destino; el lienzo es una región de él (QRhi cuenta y desde abajo).
         const QRhiViewport vp(float(m_canvasRect.x()), float(m_targetSize.height() - m_canvasRect.y() - m_canvasRect.height()),
                               float(canvasSize.width()), float(canvasSize.height()));
@@ -874,6 +904,12 @@ void Compositor::render(QRhiCommandBuffer* cb, QRhiRenderTarget* target, const Q
         if (!first) {
             batch = m_rhi->nextResourceUpdateBatch();
             batch->copyTexture(m_backdrop.get(), m_canvas.get());
+            Slot& slot = *m_slots[i];
+            if (slot.adjustment && slot.fxOutput) { // sus efectos parten de la copia recién hecha
+                cb->resourceUpdate(batch);
+                batch = nullptr;
+                renderEffects(cb, slot);
+            }
         }
         cb->beginPass(m_canvasTarget.get(), Qt::black, {1.0f, 0}, batch);
         ++m_lastPassCount;
@@ -883,7 +919,7 @@ void Compositor::render(QRhiCommandBuffer* cb, QRhiRenderTarget* target, const Q
         const size_t passStart = i;
         for (size_t j = i; j < m_activeLayers; ++j) {
             const Slot& slot = *m_slots[j];
-            if (slot.blends && (j > passStart || first)) {
+            if (readsCanvas(slot) && (j > passStart || first)) {
                 i = j;
                 break;
             }

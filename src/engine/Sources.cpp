@@ -226,22 +226,47 @@ void VideoSources::buildLayers(const std::vector<core::VideoLayer>& layers, Fram
             buildTransition(layer, bundle);
             continue;
         }
-        if (layer.shaderTransition) {
-            // Cada lado se compone por separado, sobre fondo transparente.
-            auto side = [&](size_t i) {
+        if (layer.shaderTransition || layer.trackMatte != core::TrackMatte::None) {
+            // Cada lado (de la transición, o lo recortado y su mate) se compone por separado, sobre
+            // fondo transparente.
+            auto side = [&](const std::vector<core::VideoLayer>& sideLayers) {
                 auto out = std::make_shared<FrameBundle>(bundle);
                 out->layers.clear();
-                buildLayers({layer.nested[i]}, *out);
+                buildLayers(sideLayers, *out);
                 return out;
             };
             LayerFrame out;
             out.clipId = layer.clipId;
             out.trackIndex = layer.trackIndex;
-            out.nested = side(0);
-            out.nestedTo = side(1);
-            out.transition = *layer.shaderTransition;
-            out.progress = layer.transitionProgress;
+            if (layer.shaderTransition) {
+                out.nested = side({layer.nested[0]});
+                out.nestedTo = side({layer.nested[1]});
+                out.transition = *layer.shaderTransition;
+                out.progress = layer.transitionProgress;
+            } else {
+                out.nested = side(layer.nested);
+                out.nestedTo = side(layer.matteSource);
+                out.trackMatte = layer.trackMatte;
+                out.blend = layer.blend;
+            }
             out.rawSignal = true;
+            bundle.layers.push_back(std::move(out));
+            continue;
+        }
+        if (layer.adjustment) {
+            LayerFrame out;
+            out.clipId = layer.clipId;
+            out.trackIndex = layer.trackIndex;
+            out.adjustment = true;
+            out.opacity = layer.opacity;
+            applyGrade(layer, out);
+            out.rawSignal = true; // lo de debajo ya está en la señal del proyecto
+            out.masks = layer.masks;
+            if (masksNeedRaster(out.masks))
+                out.maskImage = maskImage(out.masks, bundle.canvasWidth, bundle.canvasHeight);
+            out.blend = layer.blend;
+            out.effects = layer.effects;
+            out.effectTime = layer.effectTime;
             bundle.layers.push_back(std::move(out));
             continue;
         }
@@ -284,13 +309,7 @@ void VideoSources::buildLayers(const std::vector<core::VideoLayer>& layers, Fram
         out.denoise = layer.denoise;
         out.lens = layer.lens;
         out.gain = layer.gain;
-        if (layer.grade) {
-            out.rawSignal = out.rawSignal || !layer.grade->inputSpace.empty() || (layer.gradeTo && !layer.gradeTo->inputSpace.empty());
-            out.lut = lut(*layer.grade);
-            if (layer.gradeTo && out.lut) // entre dos keyframes de color: mezcla de sus LUT
-                if (const auto to = lut(*layer.gradeTo))
-                    out.lut = color::mixLuts(*out.lut, *to, layer.gradeMix);
-        }
+        applyGrade(layer, out);
         out.chromaKey = layer.chromaKey;
         out.masks = layer.masks;
         if (layer.matte)
@@ -302,6 +321,17 @@ void VideoSources::buildLayers(const std::vector<core::VideoLayer>& layers, Fram
         out.effectTime = layer.effectTime;
         bundle.layers.push_back(std::move(out));
     }
+}
+
+void VideoSources::applyGrade(const core::VideoLayer& layer, LayerFrame& out)
+{
+    if (!layer.grade)
+        return;
+    out.rawSignal = out.rawSignal || !layer.grade->inputSpace.empty() || (layer.gradeTo && !layer.gradeTo->inputSpace.empty());
+    out.lut = lut(*layer.grade);
+    if (layer.gradeTo && out.lut) // entre dos keyframes de color: mezcla de sus LUT
+        if (const auto to = lut(*layer.gradeTo))
+            out.lut = color::mixLuts(*out.lut, *to, layer.gradeMix);
 }
 
 std::shared_ptr<const media::VideoFrame> VideoSources::flattenCompound(const FrameBundle& nested)

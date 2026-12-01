@@ -6,8 +6,9 @@ import MovixStudio
 import "Format.js" as Format
 
 // Propiedades del clip seleccionado o, sin selección, del proyecto. Los clips de video tienen cuatro
-// pestañas: Clip (transformación, recorte, fusión, fundidos, velocidad, transición, título, audio),
-// Color, Efectos (con croma y máscara) y Animación.
+// pestañas: Clip (transformación, recorte, fusión, mate, fundidos, velocidad, transición, título,
+// audio), Color, Efectos (con croma y máscara) y Animación (no en las capas de ajuste). Con varios
+// clips seleccionados hay dos: sus propiedades comunes y Animación.
 Rectangle {
     id: inspector
 
@@ -22,11 +23,14 @@ Rectangle {
     readonly property bool videoClip: hasClip && info.isVideoTrack === true
     property int tab: 0
     property int animationSlot: 0 // entrada, salida o combinada (pestaña Animación)
+    property int multiTab: 0      // con varios clips: propiedades comunes o animación
+    readonly property bool adjustment: info.isAdjustment === true
     property bool pickingKey: false
     property bool pickingObject: false // esperando el clic sobre el objeto que se recortará (SAM 2)
     property int maskIndex: 0
     // Qué edita el recuadro del visor según la pestaña.
     readonly property string overlayMode: !videoClip ? "transform"
+                                          : adjustment && !(tab === 2 && maskIndex < (info.masks ?? []).length) ? "none"
                                           : pickingKey ? "pick"
                                           : pickingObject ? "pickObject"
                                           : (tab === 2 && maskIndex < (info.masks ?? []).length) ? "mask" : "transform"
@@ -36,6 +40,8 @@ Rectangle {
             pickingObject = false
         }
         maskIndex = Math.max(0, Math.min(maskIndex, (info.masks ?? []).length - 1))
+        if (adjustment && tab === 3)
+            tab = 0
     }
     onTabChanged: {
         pickingKey = false
@@ -131,6 +137,8 @@ Rectangle {
                 TabButton {
                     text: inspector.info.animated ? qsTr("Animación") + " •" : qsTr("Animación")
                     focusPolicy: Qt.NoFocus
+                    visible: !inspector.adjustment
+                    width: visible ? undefined : 0
                 }
             }
 
@@ -170,11 +178,19 @@ Rectangle {
                 visible: inspector.hasClip && (!inspector.videoClip || inspector.tab === 0)
                 spacing: 6
 
-                SectionTitle { text: inspector.info.isTitle ? qsTr("Título") : qsTr("Clip") }
+                SectionTitle { text: inspector.info.isTitle ? qsTr("Título") : inspector.adjustment ? qsTr("Capa de ajuste") : qsTr("Clip") }
+                Text {
+                    Layout.fillWidth: true
+                    visible: inspector.adjustment
+                    wrapMode: Text.WordWrap
+                    color: Theme.textMuted
+                    font.pixelSize: Theme.fontSmall
+                    text: qsTr("Su color, sus efectos y sus máscaras se aplican a todo lo que hay en las pistas de debajo. La opacidad gradúa cuánto.")
+                }
                 InfoRow {
                     label: inspector.info.isGenerator ? qsTr("Generador") : inspector.info.isCompound ? qsTr("Secuencia") : qsTr("Medio")
                     value: inspector.info.name ?? ""
-                    visible: !inspector.info.isTitle
+                    visible: !inspector.info.isTitle && !inspector.adjustment
                 }
                 Button {
                     visible: inspector.info.isCompound === true
@@ -400,16 +416,17 @@ Rectangle {
                     Layout.fillWidth: true
                     visible: inspector.info.isVideoTrack === true
                     spacing: 8
-                    SectionTitle { text: qsTr("Transformación") }
-                    PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "x"; label: qsTr("Posición X"); from: -1; to: 1; displayScale: 100; suffix: "%" }
-                    PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "y"; label: qsTr("Posición Y"); from: -1; to: 1; displayScale: 100; suffix: "%" }
-                    PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "scale"; label: qsTr("Escala"); from: 0.05; to: 4; displayScale: 100; suffix: "%" }
-                    PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "rotation"; label: qsTr("Rotación"); from: -180; to: 180; suffix: "°" }
+                    SectionTitle { text: inspector.adjustment ? qsTr("Mezcla") : qsTr("Transformación") }
+                    PropertyRow { visible: !inspector.adjustment; project: inspector.project; clipId: inspector.info.clipId; prop: "x"; label: qsTr("Posición X"); from: -1; to: 1; displayScale: 100; suffix: "%" }
+                    PropertyRow { visible: !inspector.adjustment; project: inspector.project; clipId: inspector.info.clipId; prop: "y"; label: qsTr("Posición Y"); from: -1; to: 1; displayScale: 100; suffix: "%" }
+                    PropertyRow { visible: !inspector.adjustment; project: inspector.project; clipId: inspector.info.clipId; prop: "scale"; label: qsTr("Escala"); from: 0.05; to: 4; displayScale: 100; suffix: "%" }
+                    PropertyRow { visible: !inspector.adjustment; project: inspector.project; clipId: inspector.info.clipId; prop: "rotation"; label: qsTr("Rotación"); from: -180; to: 180; suffix: "°" }
                     PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "opacity"; label: qsTr("Opacidad"); from: 0; to: 1; displayScale: 100; suffix: "%" }
-                    PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "anchorX"; label: qsTr("Anclaje X"); from: 0; to: 1; displayScale: 100; suffix: "%" }
-                    PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "anchorY"; label: qsTr("Anclaje Y"); from: 0; to: 1; displayScale: 100; suffix: "%" }
+                    PropertyRow { visible: !inspector.adjustment; project: inspector.project; clipId: inspector.info.clipId; prop: "anchorX"; label: qsTr("Anclaje X"); from: 0; to: 1; displayScale: 100; suffix: "%" }
+                    PropertyRow { visible: !inspector.adjustment; project: inspector.project; clipId: inspector.info.clipId; prop: "anchorY"; label: qsTr("Anclaje Y"); from: 0; to: 1; displayScale: 100; suffix: "%" }
                     RowLayout {
                         Layout.fillWidth: true
+                        visible: !inspector.adjustment
                         spacing: 4
                         Button {
                             text: qsTr("Voltear horizontal")
@@ -442,6 +459,38 @@ Rectangle {
                                     qsTr("Luz suave"), qsTr("Diferencia"), qsTr("Exclusión"), qsTr("Sumar"), qsTr("Restar")]
                             currentIndex: Math.max(0, modes.indexOf(inspector.info.blend ?? "normal"))
                             onActivated: (i) => inspector.project.setBlendMode(inspector.info.clipId, modes[i])
+                        }
+                    }
+
+                    // ---- Mate de pista ----
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: !inspector.adjustment
+                        spacing: 4
+                        RowLayout {
+                            Layout.fillWidth: true
+                            SmallLabel { text: qsTr("Mate de pista"); Layout.fillWidth: true }
+                            ComboBox {
+                                Layout.preferredWidth: 150
+                                focusPolicy: Qt.NoFocus
+                                enabled: (inspector.info.matteTrack ?? "") !== "" || (inspector.info.trackMatte ?? 0) > 0
+                                model: [qsTr("Ninguno"), qsTr("Forma (alfa)"), qsTr("Forma invertida"), qsTr("Luminancia"),
+                                        qsTr("Luminancia invertida")]
+                                currentIndex: inspector.info.trackMatte ?? 0
+                                onActivated: (i) => inspector.project.setTrackMatte(inspector.info.clipId, i)
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: Theme.textDisabled
+                            font.pixelSize: Theme.fontSmall
+                            text: (inspector.info.matteTrack ?? "") === ""
+                                  ? qsTr("Pon en una pista de video encima de este clip lo que servirá de recorte (un título, una imagen o un video).")
+                                  : (inspector.info.trackMatte ?? 0) === 0
+                                    ? qsTr("Recorta este clip con lo que haya en la pista %1.").arg(inspector.info.matteTrack)
+                                    : qsTr("La pista %1 recorta este clip y no se dibuja mientras tanto. Donde esté vacía cuenta como transparente.")
+                                      .arg(inspector.info.matteTrack)
                         }
                     }
 
@@ -519,11 +568,11 @@ Rectangle {
                         }
                     }
 
-                    SectionTitle { text: qsTr("Recorte") }
-                    PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "cropLeft"; label: qsTr("Izquierda"); from: 0; to: 0.9; displayScale: 100; suffix: "%" }
-                    PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "cropRight"; label: qsTr("Derecha"); from: 0; to: 0.9; displayScale: 100; suffix: "%" }
-                    PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "cropTop"; label: qsTr("Arriba"); from: 0; to: 0.9; displayScale: 100; suffix: "%" }
-                    PropertyRow { project: inspector.project; clipId: inspector.info.clipId; prop: "cropBottom"; label: qsTr("Abajo"); from: 0; to: 0.9; displayScale: 100; suffix: "%" }
+                    SectionTitle { visible: !inspector.adjustment; text: qsTr("Recorte") }
+                    PropertyRow { visible: !inspector.adjustment; project: inspector.project; clipId: inspector.info.clipId; prop: "cropLeft"; label: qsTr("Izquierda"); from: 0; to: 0.9; displayScale: 100; suffix: "%" }
+                    PropertyRow { visible: !inspector.adjustment; project: inspector.project; clipId: inspector.info.clipId; prop: "cropRight"; label: qsTr("Derecha"); from: 0; to: 0.9; displayScale: 100; suffix: "%" }
+                    PropertyRow { visible: !inspector.adjustment; project: inspector.project; clipId: inspector.info.clipId; prop: "cropTop"; label: qsTr("Arriba"); from: 0; to: 0.9; displayScale: 100; suffix: "%" }
+                    PropertyRow { visible: !inspector.adjustment; project: inspector.project; clipId: inspector.info.clipId; prop: "cropBottom"; label: qsTr("Abajo"); from: 0; to: 0.9; displayScale: 100; suffix: "%" }
 
                     SectionTitle { text: qsTr("Fundidos") }
                     RowLayout {
@@ -545,7 +594,8 @@ Rectangle {
                 // ---- Velocidad ----
                 ColumnLayout {
                     Layout.fillWidth: true
-                    visible: !inspector.info.isTitle && !inspector.info.isGenerator && !inspector.info.isStill && !inspector.info.freeze
+                    visible: !inspector.info.isTitle && !inspector.info.isGenerator && !inspector.adjustment && !inspector.info.isStill
+                             && !inspector.info.freeze
                     SectionTitle { text: qsTr("Velocidad") }
                     RowLayout {
                         SmallLabel { text: qsTr("Velocidad"); Layout.fillWidth: true }
@@ -798,17 +848,38 @@ Rectangle {
             }
 
             // ======== Varios clips: lo que cambie aquí se aplica a todos ========
-            ColumnLayout {
-                id: multi
+            TabBar {
                 Layout.fillWidth: true
-                visible: inspector.selectedCount > 1
+                visible: inspector.selectedCount > 1 && (multiColumn.summary.animatable ?? 0) > 0
+                currentIndex: inspector.multiTab
+                onCurrentIndexChanged: inspector.multiTab = currentIndex
+                TabButton { text: qsTr("Clips"); focusPolicy: Qt.NoFocus }
+                TabButton { text: qsTr("Animación"); focusPolicy: Qt.NoFocus }
+            }
+            Loader { // las miniaturas solo se calculan al abrir la pestaña
+                Layout.fillWidth: true
+                active: inspector.selectedCount > 1 && inspector.multiTab === 1 && (multiColumn.summary.animatable ?? 0) > 0
+                visible: active
+                sourceComponent: AnimationPanel {
+                    project: inspector.project
+                    multi: true
+                    info: ({ duration: multiColumn.summary.animationDuration ?? 0 })
+                    slot: inspector.animationSlot
+                    onSlotPicked: (i) => inspector.animationSlot = i
+                    listHeight: Math.max(300, inspector.height - 200)
+                }
+            }
+            ColumnLayout {
+                id: multiColumn
+                Layout.fillWidth: true
+                visible: inspector.selectedCount > 1 && (inspector.multiTab === 0 || (summary.animatable ?? 0) === 0)
                 spacing: 6
                 property var summary: ({})
                 function refresh() { summary = inspector.selectedCount > 1 ? inspector.project.selectionSummary() : ({}) }
                 Connections {
                     target: inspector.project
-                    function onSelectionChanged() { multi.refresh() }
-                    function onHistoryChanged() { multi.refresh() }
+                    function onSelectionChanged() { multiColumn.refresh() }
+                    function onHistoryChanged() { multiColumn.refresh() }
                 }
                 Component.onCompleted: refresh()
 
@@ -824,30 +895,30 @@ Rectangle {
                     SmallLabel { text: qsTr("Clips activos"); Layout.fillWidth: true }
                     Switch {
                         focusPolicy: Qt.NoFocus
-                        checked: multi.summary.enabled ?? true
+                        checked: multiColumn.summary.enabled ?? true
                         onToggled: inspector.project.editSelection("enabled", checked)
                     }
                 }
                 SliderRow {
-                    visible: (multi.summary.video ?? 0) > 0
+                    visible: (multiColumn.summary.video ?? 0) > 0
                     label: qsTr("Opacidad")
                     from: 0; to: 1; defaultValue: 1; suffix: "%"
-                    value: multi.summary.opacity ?? 1
+                    value: multiColumn.summary.opacity ?? 1
                     onMoved: (v) => inspector.project.editSelection("opacity", v)
                     onReleased: inspector.project.endInteraction()
                 }
                 SliderRow {
-                    visible: (multi.summary.video ?? 0) > 0
+                    visible: (multiColumn.summary.video ?? 0) > 0
                     label: qsTr("Escala")
                     from: 0.05; to: 4; defaultValue: 1; suffix: "%"
-                    value: multi.summary.scale ?? 1
+                    value: multiColumn.summary.scale ?? 1
                     onMoved: (v) => inspector.project.editSelection("scale", v)
                     onReleased: inspector.project.endInteraction()
                 }
                 SliderRow {
                     label: qsTr("Volumen")
                     from: 0; to: 2; defaultValue: 1; suffix: "%"
-                    value: multi.summary.volume ?? 1
+                    value: multiColumn.summary.volume ?? 1
                     onMoved: (v) => inspector.project.editSelection("volume", v)
                     onReleased: inspector.project.endInteraction()
                 }
@@ -857,7 +928,7 @@ Rectangle {
                         readonly property var speeds: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 8]
                         focusPolicy: Qt.NoFocus
                         model: speeds.map(s => s + "×")
-                        currentIndex: Math.max(0, speeds.indexOf(multi.summary.speed ?? 1))
+                        currentIndex: Math.max(0, speeds.indexOf(multiColumn.summary.speed ?? 1))
                         onActivated: (i) => inspector.project.editSelection("speed", speeds[i])
                     }
                 }
@@ -865,33 +936,33 @@ Rectangle {
                     SmallLabel { text: qsTr("Al revés"); Layout.fillWidth: true }
                     Switch {
                         focusPolicy: Qt.NoFocus
-                        checked: multi.summary.reverse ?? false
+                        checked: multiColumn.summary.reverse ?? false
                         onToggled: inspector.project.editSelection("reverse", checked)
                     }
                 }
                 RowLayout {
-                    visible: (multi.summary.video ?? 0) > 0
+                    visible: (multiColumn.summary.video ?? 0) > 0
                     SmallLabel { text: qsTr("Fundido de entrada"); Layout.fillWidth: true }
-                    SecondsField { seconds: multi.summary.fadeIn ?? 0; onEdited: (v) => inspector.project.editSelection("fadeIn", v) }
+                    SecondsField { seconds: multiColumn.summary.fadeIn ?? 0; onEdited: (v) => inspector.project.editSelection("fadeIn", v) }
                 }
                 RowLayout {
-                    visible: (multi.summary.video ?? 0) > 0
+                    visible: (multiColumn.summary.video ?? 0) > 0
                     SmallLabel { text: qsTr("Fundido de salida"); Layout.fillWidth: true }
-                    SecondsField { seconds: multi.summary.fadeOut ?? 0; onEdited: (v) => inspector.project.editSelection("fadeOut", v) }
+                    SecondsField { seconds: multiColumn.summary.fadeOut ?? 0; onEdited: (v) => inspector.project.editSelection("fadeOut", v) }
                 }
                 RowLayout {
                     SmallLabel { text: qsTr("Audio: entrada"); Layout.fillWidth: true }
-                    SecondsField { seconds: multi.summary.audioFadeIn ?? 0; onEdited: (v) => inspector.project.editSelection("audioFadeIn", v) }
+                    SecondsField { seconds: multiColumn.summary.audioFadeIn ?? 0; onEdited: (v) => inspector.project.editSelection("audioFadeIn", v) }
                 }
                 RowLayout {
                     SmallLabel { text: qsTr("Audio: salida"); Layout.fillWidth: true }
-                    SecondsField { seconds: multi.summary.audioFadeOut ?? 0; onEdited: (v) => inspector.project.editSelection("audioFadeOut", v) }
+                    SecondsField { seconds: multiColumn.summary.audioFadeOut ?? 0; onEdited: (v) => inspector.project.editSelection("audioFadeOut", v) }
                 }
                 Button {
                     Layout.topMargin: 4
                     text: qsTr("Pegar el color copiado en todos")
                     focusPolicy: Qt.NoFocus
-                    visible: (multi.summary.video ?? 0) > 0
+                    visible: (multiColumn.summary.video ?? 0) > 0
                     onClicked: inspector.project.pasteColor()
                 }
             }

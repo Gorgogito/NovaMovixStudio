@@ -18,6 +18,8 @@ ColumnLayout {
     signal pickToggled(bool on)
 
     readonly property var clipId: info.clipId
+    // En una capa de ajuste solo hay efectos propios y máscaras.
+    readonly property bool adjustment: info.isAdjustment === true
     readonly property var key: info.chromaKey ?? ({})
     readonly property var masks: info.masks ?? []
     property int maskIndex: 0         // máscara seleccionada (la que se edita en el visor)
@@ -56,143 +58,149 @@ ColumnLayout {
         info: panel.info
     }
 
-    // ---- Recorte por IA ----
-    Text {
-        Layout.topMargin: 6
-        text: qsTr("Recorte por IA")
-        color: Theme.accentHover
-        font.pixelSize: Theme.fontSmall
-        font.bold: true
-        font.letterSpacing: 0.8
-        font.capitalization: Font.AllUppercase
-    }
-    Text {
-        Layout.fillWidth: true
-        visible: !panel.info.hasMatte
-        wrapMode: Text.WordWrap
-        color: Theme.textMuted
-        font.pixelSize: Theme.fontSmall
-        text: qsTr("Quita el fondo sin pantalla verde. Personas: rápido. Cualquier sujeto: más preciso, pero lento sin GPU compatible.")
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        visible: !panel.info.hasMatte
-        Button {
-            Layout.fillWidth: true
-            text: qsTr("Personas")
-            enabled: panel.ai !== null && !panel.ai.busy
-            focusPolicy: Qt.NoFocus
-            onClicked: panel.ai.removeBackground("portrait")
-        }
-        Button {
-            Layout.fillWidth: true
-            text: qsTr("Cualquier sujeto")
-            enabled: panel.ai !== null && !panel.ai.busy
-            focusPolicy: Qt.NoFocus
-            onClicked: panel.ai.removeBackground("general")
-        }
-    }
-    Button {
-        Layout.fillWidth: true
-        visible: !panel.info.hasMatte
-        checkable: true
-        checked: panel.pickingObject
-        enabled: panel.ai !== null && !panel.ai.busy
-        text: panel.pickingObject ? qsTr("Haz clic en el objeto del visor…") : qsTr("Señalar un objeto con un clic")
-        focusPolicy: Qt.NoFocus
-        onClicked: panel.pickObjectToggled(checked)
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        visible: panel.info.hasMatte === true
-        CheckBox {
-            text: qsTr("Conservar el fondo")
-            checked: panel.info.matteInvert === true
-            onToggled: panel.project.setMatteInvert(panel.clipId, checked)
-        }
-        Item { Layout.fillWidth: true }
-        Button {
-            text: qsTr("Quitar")
-            focusPolicy: Qt.NoFocus
-            onClicked: panel.project.removeMatte(panel.clipId)
-        }
-    }
-
-    Text {
-        Layout.topMargin: 6
-        text: qsTr("Clave de croma")
-        color: Theme.accentHover
-        font.pixelSize: Theme.fontSmall
-        font.bold: true
-        font.letterSpacing: 0.8
-        font.capitalization: Font.AllUppercase
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        Text { text: qsTr("Quitar un color de fondo"); color: Theme.textMuted; font.pixelSize: Theme.fontSmall + 1; Layout.fillWidth: true }
-        Switch {
-            focusPolicy: Qt.NoFocus
-            checked: panel.key.enabled ?? false
-            onToggled: {
-                panel.setKey("enabled", checked)
-                panel.project.endInteraction()
-            }
-        }
-    }
+    // ---- Recorte por IA y croma ----
     ColumnLayout {
         Layout.fillWidth: true
-        visible: panel.key.enabled === true
+        visible: !panel.adjustment
         spacing: 6
-        RowLayout {
-            Layout.fillWidth: true
-            Text { text: qsTr("Color clave"); color: Theme.textMuted; font.pixelSize: Theme.fontSmall + 1; Layout.fillWidth: true }
-            Rectangle {
-                width: 44; height: 22; radius: 4
-                color: panel.key.color ?? "#00ff00"
-                border.color: Theme.border
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        keyColorDialog.selectedColor = parent.color
-                        keyColorDialog.open()
-                    }
-                }
-            }
-            Button {
-                text: panel.picking ? qsTr("Haz clic en el visor") : qsTr("Cuentagotas")
-                checkable: true
-                checked: panel.picking
-                focusPolicy: Qt.NoFocus
-                onToggled: panel.pickToggled(checked)
-            }
-        }
-        SliderRow {
-            label: qsTr("Tolerancia")
-            from: 0; to: 1; defaultValue: 0.25; suffix: "%"
-            value: panel.key.tolerance ?? 0.25
-            onMoved: (v) => panel.setKey("tolerance", v)
-            onReleased: panel.project.endInteraction()
-        }
-        SliderRow {
-            label: qsTr("Suavidad del borde")
-            from: 0; to: 1; defaultValue: 0.1; suffix: "%"
-            value: panel.key.softness ?? 0.1
-            onMoved: (v) => panel.setKey("softness", v)
-            onReleased: panel.project.endInteraction()
-        }
-        SliderRow {
-            label: qsTr("Quitar derrame de color")
-            from: 0; to: 1; defaultValue: 0.5; suffix: "%"
-            value: panel.key.spill ?? 0.5
-            onMoved: (v) => panel.setKey("spill", v)
-            onReleased: panel.project.endInteraction()
+
+        Text {
+            Layout.topMargin: 6
+            text: qsTr("Recorte por IA")
+            color: Theme.accentHover
+            font.pixelSize: Theme.fontSmall
+            font.bold: true
+            font.letterSpacing: 0.8
+            font.capitalization: Font.AllUppercase
         }
         Text {
             Layout.fillWidth: true
+            visible: !panel.info.hasMatte
             wrapMode: Text.WordWrap
-            color: Theme.textDisabled
+            color: Theme.textMuted
             font.pixelSize: Theme.fontSmall
-            text: qsTr("Coloca el clip en una pista superior: lo que se quite deja ver las pistas de debajo.")
+            text: qsTr("Quita el fondo sin pantalla verde. Personas: rápido. Cualquier sujeto: más preciso, pero lento sin GPU compatible.")
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: !panel.info.hasMatte
+            Button {
+                Layout.fillWidth: true
+                text: qsTr("Personas")
+                enabled: panel.ai !== null && !panel.ai.busy
+                focusPolicy: Qt.NoFocus
+                onClicked: panel.ai.removeBackground("portrait")
+            }
+            Button {
+                Layout.fillWidth: true
+                text: qsTr("Cualquier sujeto")
+                enabled: panel.ai !== null && !panel.ai.busy
+                focusPolicy: Qt.NoFocus
+                onClicked: panel.ai.removeBackground("general")
+            }
+        }
+        Button {
+            Layout.fillWidth: true
+            visible: !panel.info.hasMatte
+            checkable: true
+            checked: panel.pickingObject
+            enabled: panel.ai !== null && !panel.ai.busy
+            text: panel.pickingObject ? qsTr("Haz clic en el objeto del visor…") : qsTr("Señalar un objeto con un clic")
+            focusPolicy: Qt.NoFocus
+            onClicked: panel.pickObjectToggled(checked)
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: panel.info.hasMatte === true
+            CheckBox {
+                text: qsTr("Conservar el fondo")
+                checked: panel.info.matteInvert === true
+                onToggled: panel.project.setMatteInvert(panel.clipId, checked)
+            }
+            Item { Layout.fillWidth: true }
+            Button {
+                text: qsTr("Quitar")
+                focusPolicy: Qt.NoFocus
+                onClicked: panel.project.removeMatte(panel.clipId)
+            }
+        }
+
+        Text {
+            Layout.topMargin: 6
+            text: qsTr("Clave de croma")
+            color: Theme.accentHover
+            font.pixelSize: Theme.fontSmall
+            font.bold: true
+            font.letterSpacing: 0.8
+            font.capitalization: Font.AllUppercase
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Text { text: qsTr("Quitar un color de fondo"); color: Theme.textMuted; font.pixelSize: Theme.fontSmall + 1; Layout.fillWidth: true }
+            Switch {
+                focusPolicy: Qt.NoFocus
+                checked: panel.key.enabled ?? false
+                onToggled: {
+                    panel.setKey("enabled", checked)
+                    panel.project.endInteraction()
+                }
+            }
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: panel.key.enabled === true
+            spacing: 6
+            RowLayout {
+                Layout.fillWidth: true
+                Text { text: qsTr("Color clave"); color: Theme.textMuted; font.pixelSize: Theme.fontSmall + 1; Layout.fillWidth: true }
+                Rectangle {
+                    width: 44; height: 22; radius: 4
+                    color: panel.key.color ?? "#00ff00"
+                    border.color: Theme.border
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            keyColorDialog.selectedColor = parent.color
+                            keyColorDialog.open()
+                        }
+                    }
+                }
+                Button {
+                    text: panel.picking ? qsTr("Haz clic en el visor") : qsTr("Cuentagotas")
+                    checkable: true
+                    checked: panel.picking
+                    focusPolicy: Qt.NoFocus
+                    onToggled: panel.pickToggled(checked)
+                }
+            }
+            SliderRow {
+                label: qsTr("Tolerancia")
+                from: 0; to: 1; defaultValue: 0.25; suffix: "%"
+                value: panel.key.tolerance ?? 0.25
+                onMoved: (v) => panel.setKey("tolerance", v)
+                onReleased: panel.project.endInteraction()
+            }
+            SliderRow {
+                label: qsTr("Suavidad del borde")
+                from: 0; to: 1; defaultValue: 0.1; suffix: "%"
+                value: panel.key.softness ?? 0.1
+                onMoved: (v) => panel.setKey("softness", v)
+                onReleased: panel.project.endInteraction()
+            }
+            SliderRow {
+                label: qsTr("Quitar derrame de color")
+                from: 0; to: 1; defaultValue: 0.5; suffix: "%"
+                value: panel.key.spill ?? 0.5
+                onMoved: (v) => panel.setKey("spill", v)
+                onReleased: panel.project.endInteraction()
+            }
+            Text {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: Theme.textDisabled
+                font.pixelSize: Theme.fontSmall
+                text: qsTr("Coloca el clip en una pista superior: lo que se quite deja ver las pistas de debajo.")
+            }
         }
     }
 
@@ -400,6 +408,7 @@ ColumnLayout {
 
     // ---- Efectos OpenFX (plugins de terceros) ----
     OfxEffects {
+        visible: !panel.adjustment
         project: panel.project
         info: panel.info
     }

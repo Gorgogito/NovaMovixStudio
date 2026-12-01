@@ -372,6 +372,9 @@ public:
     // Los tres huecos del clip (0 entrada, 1 salida, 2 combinada): {type, name, known, timed, seconds}.
     Q_INVOKABLE QVariantList clipAnimations(qint64 clipId) const;
     // Pone la animación (o la quita, con `type` vacío) en los clips de video seleccionados.
+    // Las animaciones comunes a los clips de video seleccionados, como clipAnimations(): `mixed`
+    // indica que no coinciden y `any`, que alguno tiene.
+    Q_INVOKABLE QVariantList selectionAnimations() const;
     Q_INVOKABLE bool setSelectionAnimation(int slot, const QString& type);
     // Duración de la animación de ese hueco en los seleccionados que la tienen.
     Q_INVOKABLE void setSelectionAnimationSeconds(int slot, double seconds);
@@ -387,6 +390,11 @@ public:
     // Clip generado por un plugin (5 s) en la pista y el fotograma dados, o en el cabezal encima de
     // todo (como addTitle). Queda seleccionado.
     Q_INVOKABLE bool addGenerator(const QString& pluginId, qint64 trackId = -1, qint64 frame = -1);
+    // Capa de ajuste de 5 s en el cabezal (o en `frame`): en la pista indicada, en la superior si
+    // está libre o en una nueva. Queda seleccionada.
+    Q_INVOKABLE bool addAdjustmentLayer(qint64 trackId = -1, qint64 frame = -1);
+    // Mate de pista del clip (core::TrackMatte).
+    Q_INVOKABLE void setTrackMatte(qint64 clipId, int matte);
     Q_INVOKABLE void rescanOfx();
     Q_INVOKABLE void openOfxFolder();
     QString ofxFolder() const;

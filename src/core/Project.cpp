@@ -213,8 +213,9 @@ bool Project::validate(std::string* why) const
                 prevEnd = c.end();
                 prev = &c;
                 if (c.isSynthetic()) {
-                    if (t.kind != TrackKind::Video || c.mediaId != kNoId || c.isCompound() || (c.title && c.generator))
-                        return fail("Título o generador fuera de una pista de video: " + cid);
+                    if (t.kind != TrackKind::Video || c.mediaId != kNoId || c.isCompound() || (c.title && c.generator)
+                        || (c.adjustment && (c.title || c.generator)))
+                        return fail("Título, generador o capa de ajuste fuera de una pista de video: " + cid);
                     if (c.generator && c.generator->pluginId.empty())
                         return fail("Generador sin plugin: " + cid);
                     continue;

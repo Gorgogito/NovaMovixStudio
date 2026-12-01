@@ -41,6 +41,10 @@ struct LayerFrame {
     std::shared_ptr<const struct FrameBundle> nestedTo;
     std::string transition;
     double progress = 0.0;
+    // Mate de pista: `nested` es lo que se recorta y `nestedTo` el mate.
+    core::TrackMatte trackMatte = core::TrackMatte::None;
+    // Capa de ajuste: sin `frame` ni `nested`; el compositor le da lo compuesto debajo.
+    bool adjustment = false;
     // La corrección incluye una transformación de entrada (OCIO) que ya lleva la señal a la del
     // proyecto: el compositor no debe convertirla.
     bool rawSignal = false;
@@ -133,6 +137,8 @@ private:
     // Opacidad del mate de IA de la capa (multiplicada por sus máscaras), o nullptr si no se puede leer.
     std::shared_ptr<const MaskImage> matteImage(const core::VideoLayer& layer, const std::vector<core::LayerMask>& masks);
     void buildLayers(const std::vector<core::VideoLayer>& layers, FrameBundle& bundle);
+    // Corrección de color de la capa convertida a LUT.
+    void applyGrade(const core::VideoLayer& layer, LayerFrame& out);
     // Compuesto con efectos OpenFX: su secuencia compuesta en memoria (nullptr si no se puede).
     std::shared_ptr<const media::VideoFrame> flattenCompound(const FrameBundle& nested);
     // Imagen de un generador OpenFX del tamaño del lienzo (nullptr si el plugin falta o falla).

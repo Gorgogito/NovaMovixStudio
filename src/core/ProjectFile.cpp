@@ -29,6 +29,8 @@ const char* const kTextAnimationNames[] = {"none", "fade", "slideUp", "slideDown
 const char* const kAnimationSlotNames[] = {"in", "out", "combo"};
 static_assert(std::size(kAnimationSlotNames) == kAnimationSlots);
 static_assert(std::size(kBlendNames) == kBlendModeCount);
+const char* const kTrackMatteNames[] = {"none", "alpha", "alphaInverted", "luma", "lumaInverted"};
+static_assert(std::size(kTrackMatteNames) == kTrackMatteCount);
 
 template <typename E, size_t N>
 E enumFromName(const QString& name, const char* const (&names)[N], E fallback)
@@ -438,6 +440,10 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
             o["title"] = titleToJson(*c.title);
         if (c.generator)
             o["generator"] = ofxEffectToJson(*c.generator);
+        if (c.adjustment)
+            o["adjustment"] = true;
+        if (c.trackMatte != TrackMatte::None)
+            o["trackMatte"] = QLatin1String(kTrackMatteNames[int(c.trackMatte)]);
         if (c.transitionIn.active()) {
             QJsonObject ti{{"type", QLatin1String(kTransitionNames[int(c.transitionIn.type)])}, {"duration", qint64(c.transitionIn.duration)}};
             if (c.transitionIn.type == TransitionType::Ofx)
@@ -593,6 +599,9 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
             clip.title = titleFromJson(c["title"].toObject());
         else if (c.contains("generator"))
             clip.generator = ofxEffectFromJson(c["generator"].toObject());
+        else
+            clip.adjustment = c["adjustment"].toBool();
+        clip.trackMatte = enumFromName(c["trackMatte"].toString(), kTrackMatteNames, TrackMatte::None);
         if (c.contains("transitionIn")) {
             const QJsonObject ti = c["transitionIn"].toObject();
             clip.transitionIn.type = enumFromName(ti["type"].toString(), kTransitionNames, TransitionType::None);

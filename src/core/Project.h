@@ -158,6 +158,11 @@ struct TransitionIn {
     bool operator==(const TransitionIn&) const = default;
 };
 
+// Mate de pista: el clip se recorta con lo que se ve en la pista de video de encima, que mientras
+// tanto no se dibuja. Con el alfa (la forma) o con la luminancia, tal cual o invertidos.
+enum class TrackMatte { None, Alpha, AlphaInverted, Luma, LumaInverted };
+inline constexpr int kTrackMatteCount = 5;
+
 // Huecos de animación de un clip: al entrar, al salir y durante todo el clip.
 enum class AnimationSlot { In, Out, Combo };
 inline constexpr size_t kAnimationSlots = 3;
@@ -203,6 +208,10 @@ struct Clip {
     std::optional<TitleStyle> title;
     // Generador OpenFX: la imagen la crea el plugin (sin medio); sus parámetros, en fotogramas del clip.
     std::optional<OfxEffect> generator;
+    // Capa de ajuste: sin imagen propia; su color, efectos, máscaras, opacidad y fusión se aplican a
+    // todo lo que hay en las pistas de debajo.
+    bool adjustment = false;
+    TrackMatte trackMatte = TrackMatte::None;
     TransitionIn transitionIn;
     AnimatedGrade color;
     ChromaKey chromaKey;
@@ -221,8 +230,8 @@ struct Clip {
     bool isMulticam() const { return isCompound() && angle >= 0; }
     bool hasRamp() const { return speedRamp.isAnimated(); }
     double speedAt(FramePos rel) const { return hasRamp() ? speedRamp.at(rel) : speed; }
-    // Título o generador: la imagen se crea, sin medio ni secuencia.
-    bool isSynthetic() const { return title.has_value() || generator.has_value(); }
+    // Título, generador o capa de ajuste: sin medio ni secuencia.
+    bool isSynthetic() const { return title.has_value() || generator.has_value() || adjustment; }
     bool isGenerated() const { return isSynthetic() || isCompound(); }
     bool operator==(const Clip&) const = default;
 };

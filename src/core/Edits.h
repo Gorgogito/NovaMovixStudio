@@ -54,6 +54,8 @@ Id placeClip(Project& p, Id trackId, Id mediaId, FramePos start, TimeUs sourceIn
 Id placeTitle(Project& p, Id trackId, FramePos start, FramePos duration, const TitleStyle& style,
               PlaceMode mode = PlaceMode::Overwrite);
 // Clip generado por un plugin OpenFX (generador) con sus parámetros por defecto.
+// Coloca una capa de ajuste (Clip::adjustment).
+Id placeAdjustment(Project& p, Id trackId, FramePos start, FramePos duration, PlaceMode mode);
 Id placeGenerator(Project& p, Id trackId, FramePos start, FramePos duration, const std::string& pluginId,
                   PlaceMode mode = PlaceMode::Overwrite);
 
@@ -156,6 +158,8 @@ bool setMaskPoints(Project& p, Id clipId, int index, std::vector<PathPoint> poin
 bool toggleMaskPathKey(Project& p, Id clipId, int index, FramePos rel);
 bool setMaskPathKeyInterpolation(Project& p, Id clipId, int index, FramePos rel, Interpolation interp);
 bool setBlendMode(Project& p, Id clipId, BlendMode mode);
+// Mate de pista de un clip de video (las capas de ajuste no lo admiten).
+bool setTrackMatte(Project& p, Id clipId, TrackMatte matte);
 // Sustituye el medio de un clip conservando su posición y duración (p. ej. por una versión
 // procesada que empieza en `sourceIn`). Falla si el medio nuevo no alcanza para la duración.
 bool replaceClipMedia(Project& p, Id clipId, Id mediaId, TimeUs sourceIn);

@@ -36,7 +36,8 @@ struct FxPass;
 // al rectángulo del lienzo dentro del destino. Cada capa parte ajustada al lienzo conservando su
 // aspecto y se le aplican recorte, clave de croma, corrección de color (LUT 3D), máscara,
 // transformación, opacidad y modo de fusión. Los modos distintos de "normal" leen una copia del
-// lienzo bajo la capa, así que cada uno abre una pasada más.
+// lienzo bajo la capa, así que cada uno abre una pasada más. Una capa de ajuste toma esa copia como
+// imagen propia (con su color y sus efectos) y se dibuja encima.
 // Lo usan tanto el visor (destino = ventana) como la exportación (destino = textura).
 class Compositor {
 public:
@@ -108,7 +109,9 @@ private:
     void ensureSlotMask(Slot& slot, const std::shared_ptr<const engine::MaskImage>& mask, QRhiResourceUpdateBatch* updates);
     struct FxImage; // textura intermedia de una pasada (efectos y transiciones)
     void prepareNested(Slot& slot, int side, const engine::FrameBundle& nested, QSize size);
-    void prepareTransition(Slot& slot, const std::string& name, double progress, QSize size, QRhiResourceUpdateBatch* updates);
+    // `shader`: recurso que mezcla los dos lados (sin ".frag.qsb"); `progress` es su parámetro.
+    void prepareTransition(Slot& slot, const std::string& shader, double progress, QSize size, QRhiResourceUpdateBatch* updates);
+    void renderEffects(QRhiCommandBuffer* cb, Slot& slot); // la imagen base de la capa y sus pasadas
     bool ensureImage(Slot& slot, FxImage& image, QSize size, quint32 uniformSize);
     QMatrix4x4 fullQuad(QSize target) const;    void updateSlotBindings(Slot& slot);
     void bindLayer(std::unique_ptr<QRhiShaderResourceBindings>& srb, QRhiTexture* (&bound)[5], QRhiBuffer* ubuf,

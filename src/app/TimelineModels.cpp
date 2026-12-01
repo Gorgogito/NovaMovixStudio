@@ -143,6 +143,8 @@ QVariant ClipListModel::data(const QModelIndex& index, int role) const
     case IsTitleRole: return i.clip.title.has_value();
     case IsCompoundRole: return i.clip.isCompound();
     case IsGeneratorRole: return i.clip.generator.has_value();
+    case IsAdjustmentRole: return i.clip.adjustment;
+    case IsMattedRole: return i.clip.trackMatte != TrackMatte::None;
     case IsStillRole: return i.isStill;
     case IsFrozenRole: return i.clip.freeze;
     case SpeedRole: return i.clip.speed;
@@ -159,7 +161,8 @@ QHash<int, QByteArray> ClipListModel::roleNames() const
             {DurationRole, "duration"}, {MediaIdRole, "mediaId"}, {NameRole, "name"}, {PathRole, "path"},
             {SourceInRole, "sourceIn"}, {MediaDurationRole, "mediaDuration"}, {KindRole, "kind"},
             {HasAudioRole, "hasAudio"}, {HasVideoRole, "hasVideo"}, {EnabledRole, "clipEnabled"}, {GainRole, "gain"},
-            {SelectedRole, "selected"}, {IsTitleRole, "isTitle"}, {IsCompoundRole, "isCompound"}, {IsGeneratorRole, "isGenerator"}, {IsStillRole, "isStill"}, {SpeedRole, "speed"},
+            {SelectedRole, "selected"}, {IsTitleRole, "isTitle"}, {IsCompoundRole, "isCompound"}, {IsGeneratorRole, "isGenerator"},
+            {IsAdjustmentRole, "isAdjustment"}, {IsMattedRole, "isMatted"}, {IsStillRole, "isStill"}, {SpeedRole, "speed"},
             {TransitionRole, "transitionFrames"}, {FadeInRole, "fadeIn"}, {FadeOutRole, "fadeOut"}, {IsFrozenRole, "isFrozen"}};
 }
 
@@ -181,6 +184,7 @@ void ClipListModel::sync(const Project& project, const QSet<Id>& selection)
                 // los compuestos, por su secuencia.
                 const auto generator = c.generator ? ofx::Registry::instance().find(c.generator->pluginId, ofx::Role::Generator) : nullptr;
                 const QString name = c.title          ? QString::fromStdString(c.title->text).section(QLatin1Char('\n'), 0, 0)
+                                     : c.adjustment   ? tr("Capa de ajuste")
                                      : c.generator    ? QString::fromStdString(generator ? generator->label : c.generator->pluginId)
                                      : c.isMulticam() ? multicamName(project, c)
                                      : c.isCompound() ? QString::fromStdString(project.sequenceName(c.sequenceId))

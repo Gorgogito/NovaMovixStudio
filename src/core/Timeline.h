@@ -105,6 +105,12 @@ struct VideoLayer {
     const std::string* shaderTransition = nullptr;
     double transitionProgress = 0.0;
     FramePos transitionFrame = 0;
+    // Capa de ajuste: no tiene imagen propia; recibe la composición de lo que hay debajo.
+    bool adjustment = false;
+    // Mate de pista: en `nested`, las capas del clip; en `matteSource`, las de la pista de encima,
+    // que las recortan (ver TrackMatte).
+    TrackMatte trackMatte = TrackMatte::None;
+    std::vector<VideoLayer> matteSource;
 };
 
 inline constexpr int kMaxNesting = 8; // profundidad máxima de clips compuestos que se evalúa

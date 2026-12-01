@@ -268,6 +268,8 @@ private:
                 meta["fadeOut"] = qint64(c.fadeOut);
             if (const QJsonObject animations = animationsToJson(c.animations); !animations.isEmpty())
                 meta["animations"] = animations;
+            if (c.trackMatte != TrackMatte::None)
+                meta["trackMatte"] = int(c.trackMatte);
         }
         if (c.audioFadeIn)
             meta["audioFadeIn"] = qint64(c.audioFadeIn);
@@ -324,6 +326,17 @@ private:
                 {"available_image_bounds", QJsonValue()},
                 {"generator_kind", QLatin1String(kTitleGeneratorKind)},
                 {"parameters", titleToJson(*c.title)},
+            };
+        } else if (c.adjustment) {
+            name = QCoreApplication::translate("Otio", "Capa de ajuste");
+            reference = QJsonObject{
+                {"OTIO_SCHEMA", "GeneratorReference.1"},
+                {"name", name},
+                {"metadata", QJsonObject{}},
+                {"available_range", QJsonValue()},
+                {"available_image_bounds", QJsonValue()},
+                {"generator_kind", QLatin1String(kAdjustmentGeneratorKind)},
+                {"parameters", QJsonObject{}},
             };
         } else if (c.generator) {
             name = QString::fromStdString(c.generator->pluginId);
@@ -740,8 +753,10 @@ private:
         c.audioFadeIn = std::max<qint64>(0, meta["audioFadeIn"].toInteger());
         c.audioFadeOut = std::max<qint64>(0, meta["audioFadeOut"].toInteger());
         c.denoise = std::clamp(meta["denoise"].toDouble(), 0.0, 1.0);
-        if (kind == TrackKind::Video)
+        if (kind == TrackKind::Video) {
             c.animations = animationsFromJson(meta["animations"].toObject());
+            c.trackMatte = TrackMatte(std::clamp<int>(meta["trackMatte"].toInt(), 0, kTrackMatteCount - 1));
+        }
         if (!readSpeed(o, c))
             return std::nullopt;
         const auto source = rangeOf(o["source_range"]);
@@ -801,6 +816,11 @@ private:
         if (refSchema == QLatin1String("GeneratorReference")) {
             const QString generatorKind = ref["generator_kind"].toString();
             const bool title = generatorKind == QLatin1String(kTitleGeneratorKind);
+            if (generatorKind == QLatin1String(kAdjustmentGeneratorKind) && kind == TrackKind::Video) {
+                c.adjustment = true;
+                makeGenerated(c);
+                return c;
+            }
             OfxEffect generator;
             if (generatorKind == QLatin1String(kOfxGeneratorKind))
                 generator = ofxEffectFromJson(ref["parameters"].toObject());
