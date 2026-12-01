@@ -11,6 +11,7 @@ add_library(movix_media STATIC
     Encoder.h Encoder.cpp
     FrameConvert.h FrameConvert.cpp
     Pixelate.h Pixelate.cpp
+    Orientation.h Orientation.cpp
     ImageDecoder.h ImageDecoder.cpp
     AudioFilter.h AudioFilter.cpp
     AudioEffectParams.h AudioEffects.h AudioEffects.cpp

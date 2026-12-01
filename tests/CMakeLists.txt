@@ -55,6 +55,7 @@ add_executable(movix_tests
     test_record.cpp
     test_editing_ai.cpp
     test_faces.cpp
+    test_orientation.cpp
     ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.h ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.h ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.cpp
     ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.h ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.cpp

@@ -137,6 +137,10 @@ bool VideoDecoder::open(const std::string& path, const VideoDecoderOptions& opti
         return fail("El archivo no contiene un stream de video.");
 
     AVStream* st = m_format->streams[m_streamIndex];
+    m_orientation = orientationOf(st);
+    // Girar se hace en memoria, y la textura del compositor no se puede bajar desde este hilo.
+    if (!m_orientation.identity())
+        m_options.d3d11Device = nullptr;
     const AVCodec* codec = avcodec_find_decoder(st->codecpar->codec_id);
     if (!codec)
         return fail(std::string("No hay decodificador para el códec ") + avcodec_get_name(st->codecpar->codec_id));
@@ -152,7 +156,7 @@ bool VideoDecoder::open(const std::string& path, const VideoDecoderOptions& opti
             if (!cfg)
                 break;
             if ((cfg->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) && cfg->device_type == AV_HWDEVICE_TYPE_D3D11VA) {
-                if (createHwDevice(&m_hwDevice, options.d3d11Device)) {
+                if (createHwDevice(&m_hwDevice, m_options.d3d11Device)) {
                     m_hwPixFmt = cfg->pix_fmt;
                     m_codec->hw_device_ctx = av_buffer_ref(m_hwDevice);
                     m_codec->opaque = reinterpret_cast<void*>(static_cast<intptr_t>(m_hwPixFmt));
@@ -367,6 +371,7 @@ std::shared_ptr<VideoFrame> VideoDecoder::convert(AVFrame* frame, TimeUs pts)
         int dstStride[4] = {yRow, uvRow, 0, 0};
         sws_scale(m_sws, src->data, src->linesize, 0, h, dst, dstStride);
     }
+    applyOrientation(*out, m_orientation);
     return out;
 }
 
@@ -387,12 +392,12 @@ std::string VideoDecoder::decoderDescription() const
 
 int VideoDecoder::width() const
 {
-    return m_codec ? m_codec->width : 0;
+    return !m_codec ? 0 : m_orientation.swapsAxes() ? m_codec->height : m_codec->width;
 }
 
 int VideoDecoder::height() const
 {
-    return m_codec ? m_codec->height : 0;
+    return !m_codec ? 0 : m_orientation.swapsAxes() ? m_codec->width : m_codec->height;
 }
 
 } // namespace movix::media

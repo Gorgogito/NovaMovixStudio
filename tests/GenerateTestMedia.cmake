@@ -22,6 +22,30 @@ function(make_media name)
     file(RENAME "${out}.tmp${ext}" "${out}")
 endfunction()
 
+# Videos como los de móvil: la imagen guardada y cómo hay que girarla o reflejarla para verla. De
+# cada uno, el primer fotograma tal como lo coloca FFmpeg (la referencia).
+set(ext .mp4)
+make_media(rot_base.mp4
+    -f lavfi -i "testsrc2=s=320x180:r=30:d=1,format=yuv420p" -c:v libx264 -preset veryfast -g 10)
+make_media(rot_base_hevc10.mp4
+    -f lavfi -i "testsrc2=s=320x180:r=30:d=0.5,format=yuv420p10le" -c:v libx265 -preset ultrafast -x265-params log-level=error)
+foreach(angle 90 180 270)
+    set(ext .mp4)
+    make_media(rot_${angle}.mp4 -display_rotation ${angle} -i "${OUT_DIR}/rot_base.mp4" -c copy)
+    set(ext .nv12)
+    make_media(rot_${angle}.nv12 -i "${OUT_DIR}/rot_${angle}.mp4" -frames:v 1 -pix_fmt nv12 -f rawvideo)
+endforeach()
+foreach(flip hflip vflip)
+    set(ext .mp4)
+    make_media(rot_${flip}.mp4 -display_${flip} -i "${OUT_DIR}/rot_base.mp4" -c copy)
+    set(ext .nv12)
+    make_media(rot_${flip}.nv12 -i "${OUT_DIR}/rot_${flip}.mp4" -frames:v 1 -pix_fmt nv12 -f rawvideo)
+endforeach()
+set(ext .mp4)
+make_media(rot_hevc10.mp4 -display_rotation -90 -i "${OUT_DIR}/rot_base_hevc10.mp4" -c copy)
+set(ext .p016)
+make_media(rot_hevc10.p016 -i "${OUT_DIR}/rot_hevc10.mp4" -frames:v 1 -pix_fmt p016le -f rawvideo)
+
 # 1) Sincronía A/V: 5 s a 720p30. Un fotograma blanco cada segundo exacto (n % 30 == 0)
 #    y un pitido de 1 kHz de 100 ms que empieza en el mismo instante.
 set(ext .mp4)

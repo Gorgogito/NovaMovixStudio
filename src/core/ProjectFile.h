@@ -37,12 +37,15 @@ namespace movix::core {
 // Versión 20 (F8): formas vectoriales y stickers animados.
 // Versión 21 (F10): subtítulos dinámicos (resaltado y tiempos de las palabras).
 // Versión 22 (F10): caras pixeladas.
-inline constexpr int kProjectFormatVersion = 22;
+// Versión 23: los videos se ven con su orientación (las medidas de los medios son las ya giradas).
+inline constexpr int kProjectFormatVersion = 23;
+inline constexpr int kOrientationFormatVersion = 23;
 inline constexpr const char* kProjectExtension = "mxproj";
 
 struct LoadResult {
     std::optional<Project> project;
     QString error;
+    int version = 0; // versión del formato con que se guardó
     QStringList missingMedia; // medios o LUT cuyo archivo no se encontró (el proyecto se abre igualmente)
 };
 

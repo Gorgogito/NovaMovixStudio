@@ -1,6 +1,7 @@
 #pragma once
 
 #include "media/FFmpegUtils.h"
+#include "media/Orientation.h"
 #include "media/VideoFrame.h"
 
 #include <memory>
@@ -19,7 +20,8 @@ struct VideoDecoderOptions {
 };
 
 // Decodificador de video síncrono: un demuxer propio por instancia, salida NV12 de 8 bits (o P016
-// para fuentes de 10 bits o más si se pide).
+// para fuentes de 10 bits o más si se pide). Los fotogramas salen como se ven: si el archivo pide
+// girarlos (videos de móvil), se giran en memoria y entonces no hay copia cero.
 // No es thread-safe; cada hilo de reproducción posee su propio decodificador.
 class VideoDecoder {
 public:
@@ -71,6 +73,7 @@ private:
     TimeUs m_frameDuration = 0;
     double m_frameRate = 0.0;
     double m_sampleAspect = 1.0;
+    Orientation m_orientation;
     TimeUs m_lastPts = kNoTime;
     TimeUs m_pendingPts = 0;
     bool m_hasPending = false;

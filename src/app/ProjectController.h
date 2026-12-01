@@ -7,6 +7,7 @@
 #include "VoiceoverController.h"
 #include "core/Edits.h"
 #include "core/History.h"
+#include "core/ProjectFile.h"
 #include "playback/TimelinePlayer.h"
 
 #include <QObject>
@@ -446,6 +447,11 @@ private:
     std::vector<movix::core::FramePos> beatFrames() const;
     int m_unanalyzedFaces = 0; // clips con caras pixeladas que usan un tramo sin analizar
     void checkFaceCoverage();
+    // Proyectos guardados sin aplicar la orientación de los videos: corrige las medidas de esos
+    // medios y devuelve sus nombres.
+    static QStringList adoptOrientation(movix::core::LoadResult& result);
+    // Avisa de lo que haya que revisar al abrir: medios que faltan y videos que ahora se giran.
+    void reportLoad(const movix::core::LoadResult& result, const QStringList& reoriented);
     std::vector<movix::core::Id> selectedVideoClips() const;
 public:
 

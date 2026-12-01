@@ -10,8 +10,9 @@ namespace movix::media {
 struct VideoStreamInfo {
     std::string codec;        // nombre corto del códec (h264, hevc, vp9...)
     std::string pixelFormat;  // yuv420p, yuv420p10le...
-    int width = 0;
+    int width = 0;            // como se ve (ya girado)
     int height = 0;
+    bool reoriented = false;  // el archivo pide girarlo o reflejarlo para verlo
     double frameRate = 0.0;   // fotogramas por segundo (promedio)
     double sampleAspect = 1.0;
     int64_t bitRate = 0;

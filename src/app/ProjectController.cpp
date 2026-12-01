@@ -212,18 +212,50 @@ void ProjectController::newProject()
     discardAutosave();
 }
 
+QStringList ProjectController::adoptOrientation(LoadResult& result)
+{
+    QStringList names;
+    if (!result.project || result.version >= kOrientationFormatVersion)
+        return names;
+    for (MediaItem& m : result.project->media) {
+        if (!m.hasVideo || m.isStill)
+            continue;
+        if (const auto info = media::probe(m.path); info && info->video && info->video->reoriented) {
+            m.width = info->video->width;
+            m.height = info->video->height;
+            names.append(QString::fromStdString(m.name));
+        }
+    }
+    return names;
+}
+
+void ProjectController::reportLoad(const LoadResult& result, const QStringList& reoriented)
+{
+    // Todo en un solo mensaje: el aviso solo muestra el último.
+    QStringList problems;
+    if (!result.missingMedia.isEmpty())
+        problems.append(tr("No se encontraron %n archivos de medios:\n%1", nullptr, int(result.missingMedia.size()))
+                            .arg(result.missingMedia.join(QLatin1Char('\n'))));
+    if (!reoriented.isEmpty())
+        problems.append(tr("Estos videos se ven ahora con la orientación con que se grabaron:\n%1\n"
+                           "Si en este proyecto había girado sus clips a mano, quite ese giro. Revise también las máscaras, "
+                           "los seguimientos y los recortes hechos sobre ellos.")
+                            .arg(reoriented.join(QLatin1Char('\n'))));
+    if (!problems.isEmpty())
+        emit errorOccurred(problems.join(QStringLiteral("\n\n")));
+}
+
 bool ProjectController::openProject(const QUrl& url)
 {
-    const LoadResult result = loadProjectFile(url.toLocalFile());
+    LoadResult result = loadProjectFile(url.toLocalFile());
     if (!result.project) {
         emit errorOccurred(result.error);
         return false;
     }
+    const QStringList reoriented = adoptOrientation(result);
     resetTo(*result.project, url);
     discardAutosave();
-    if (!result.missingMedia.isEmpty())
-        emit errorOccurred(tr("No se encontraron %n archivos de medios:\n%1", nullptr, int(result.missingMedia.size()))
-                               .arg(result.missingMedia.join(QLatin1Char('\n'))));
+    reportLoad(result, reoriented);
     return true;
 }
 
@@ -501,18 +533,17 @@ void ProjectController::removeProjectTemplate(const QString& name)
 
 bool ProjectController::newFromTemplate(const QString& name)
 {
-    const LoadResult result = m_templates.loadProject(name);
+    LoadResult result = m_templates.loadProject(name);
     if (!result.project) {
         emit errorOccurred(result.error);
         return false;
     }
+    const QStringList reoriented = adoptOrientation(result);
     resetTo(*result.project, QUrl()); // sin archivo: guardarlo no pisa la plantilla
     m_history.markDirty();
     emit historyChanged();
     discardAutosave();
-    if (!result.missingMedia.isEmpty())
-        emit errorOccurred(tr("No se encontraron %n archivos de medios:\n%1", nullptr, int(result.missingMedia.size()))
-                               .arg(result.missingMedia.join(QLatin1Char('\n'))));
+    reportLoad(result, reoriented);
     return true;
 }
 
@@ -901,11 +932,12 @@ void ProjectController::checkRecovery()
 
 void ProjectController::recoverAutosave()
 {
-    const LoadResult result = loadProjectFile(autosavePath());
+    LoadResult result = loadProjectFile(autosavePath());
     if (!result.project) {
         emit errorOccurred(result.error);
         return;
     }
+    const QStringList reoriented = adoptOrientation(result);
     QUrl origin;
     QFile originFile(autosavePath() + QStringLiteral(".origen"));
     if (originFile.open(QIODevice::ReadOnly))
@@ -913,6 +945,7 @@ void ProjectController::recoverAutosave()
     resetTo(*result.project, origin);
     m_history.markDirty(); // recuperado pero aún no guardado
     emit historyChanged();
+    reportLoad(result, reoriented);
 }
 
 void ProjectController::discardAutosave()

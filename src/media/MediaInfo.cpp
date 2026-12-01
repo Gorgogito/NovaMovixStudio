@@ -1,6 +1,7 @@
 #include "media/MediaInfo.h"
 
 #include "media/FFmpegUtils.h"
+#include "media/Orientation.h"
 
 extern "C" {
 #include <libavutil/pixdesc.h>
@@ -37,6 +38,14 @@ std::optional<MediaInfo> probe(const std::string& path, std::string* error)
         AVRational sar = av_guess_sample_aspect_ratio(fmt.get(), const_cast<AVStream*>(st), nullptr);
         v.sampleAspect = sar.num && sar.den ? av_q2d(sar) : 1.0;
         v.bitRate = par->bit_rate;
+        // Las imágenes fijas se leen tal como están guardadas (ver ImageDecoder).
+        if (const Orientation o = orientationOf(st); !info.isStill && !o.identity()) {
+            v.reoriented = true;
+            if (o.swapsAxes()) {
+                std::swap(v.width, v.height);
+                v.sampleAspect = 1.0 / v.sampleAspect;
+            }
+        }
         info.video = v;
     }
 

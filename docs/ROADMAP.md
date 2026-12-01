@@ -680,6 +680,16 @@ diferencia de latencia entre dispositivos (unas centésimas de segundo); no hay 
 pide a 1280 × 720 y, si no los ofrece, usa su tamaño; el borde amarillo de captura puede verse en
 Windows 10.
 
+## Correcciones
+
+- [x] Orientación de los videos de móvil: se aplica el giro (90, 180 o 270 grados) o el reflejo
+      anotado en el archivo, en la vista previa, la exportación, las miniaturas, los proxies y los
+      análisis. `.mxproj` v23: al abrir un proyecto anterior se corrigen las medidas de esos videos
+      y se avisa (quien los hubiera girado a mano debe quitar ese giro; máscaras, seguimientos y
+      recortes hechos sobre ellos hay que revisarlos). Los proxies se vuelven a crear. Límites: esos
+      videos se giran en memoria (sin copia cero; unos 2 ms por fotograma en 1080p y 7 ms en 4K);
+      las fotos con orientación EXIF todavía se ven como están guardadas
+
 ## F10 — IA de edición (en curso)
 
 - [x] Subtítulos dinámicos: la palabra que se dice se resalta con color, recuadro, karaoke,

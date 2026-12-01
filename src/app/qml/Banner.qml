@@ -9,7 +9,8 @@ Rectangle {
         text.text = message
         error = isError
         visible = true
-        hideTimer.interval = isError ? 9000 : 5000
+        // Los mensajes largos se quedan el tiempo de leerlos.
+        hideTimer.interval = Math.max(isError ? 9000 : 5000, message.length * 60)
         hideTimer.restart()
     }
 

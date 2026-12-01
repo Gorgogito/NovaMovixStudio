@@ -19,6 +19,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
   automático al ritmo** de la música.
 - **Pixelado de caras**: se detectan en el video o la imagen, se siguen y salen tapadas en la vista
   previa y en la exportación; se elige cuáles dejar visibles (conviene revisar el resultado).
+- Los **videos de móvil** se ven con la orientación con que se grabaron (antes salían de lado).
 
 **Novedades de la 0.7.0**
 - Títulos con **degradado**, **brillo**, **texto en curva** y separación de letras, y **30

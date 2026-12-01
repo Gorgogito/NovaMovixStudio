@@ -24,7 +24,8 @@ bool needsProxy(const core::MediaItem& media)
 std::string proxyPathFor(const std::string& dir, const core::MediaItem& media)
 {
     const QFileInfo info(QString::fromStdString(media.path));
-    const QByteArray key = QStringLiteral("%1|%2|%3")
+    // «v2»: los anteriores no aplicaban la orientación del video.
+    const QByteArray key = QStringLiteral("v2|%1|%2|%3")
                                .arg(info.absoluteFilePath())
                                .arg(info.size())
                                .arg(info.lastModified().toMSecsSinceEpoch())

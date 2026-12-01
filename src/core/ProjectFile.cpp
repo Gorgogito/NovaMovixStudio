@@ -1022,7 +1022,8 @@ LoadResult deserializeProject(const QByteArray& json, const QString& projectFile
         result.error = QCoreApplication::translate("ProjectFile", "El archivo no es un proyecto de Nova MovixStudio.");
         return result;
     }
-    if (root["version"].toInt() > kProjectFormatVersion) {
+    result.version = root["version"].toInt();
+    if (result.version > kProjectFormatVersion) {
         result.error = QCoreApplication::translate("ProjectFile", "El proyecto se creó con una versión más reciente de Nova MovixStudio.");
         return result;
     }
