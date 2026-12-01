@@ -30,7 +30,8 @@ namespace movix::core {
 // Versión 13 (F7): reparación de video (ruido, lente, estabilización y parpadeo).
 // Versión 14 (F8): efectos propios apilables por clip.
 // Versión 15 (F8): transiciones de la GPU.
-inline constexpr int kProjectFormatVersion = 15;
+// Versión 16 (F8): animaciones de entrada, salida y combinadas de los clips.
+inline constexpr int kProjectFormatVersion = 16;
 inline constexpr const char* kProjectExtension = "mxproj";
 
 struct LoadResult {
@@ -53,6 +54,10 @@ TitleStyle titleFromJson(const QJsonObject& o);
 // Efecto OpenFX (plugin, activo y parámetros) en JSON (archivo de proyecto e intercambio OTIO).
 QJsonObject ofxEffectToJson(const OfxEffect& e);
 OfxEffect ofxEffectFromJson(const QJsonObject& o);
+
+// Animaciones de un clip en JSON, por hueco (archivo de proyecto e intercambio OTIO).
+QJsonObject animationsToJson(const std::array<ClipAnimation, kAnimationSlots>& animations);
+std::array<ClipAnimation, kAnimationSlots> animationsFromJson(const QJsonObject& o);
 
 // Escritura atómica: o se guarda completo o el archivo anterior queda intacto.
 bool saveProjectFile(const Project& project, const QString& path, QString* error = nullptr);

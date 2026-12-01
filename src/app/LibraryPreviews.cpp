@@ -1,5 +1,6 @@
 #include "LibraryPreviews.h"
 
+#include "core/Animations.h"
 #include "core/ClipEffects.h"
 #include "core/ProjectFile.h"
 #include "core/Timeline.h"
@@ -184,6 +185,38 @@ bool PreviewRenderer::build(const QString& kind, const QString& key, int index, 
             layer.crop = sides[i]->crop;
             bundle.layers.push_back(layer);
         }
+        return true;
+    }
+
+    if (kind == QLatin1String("anim")) {
+        const qsizetype colon = key.indexOf(QLatin1Char(':'));
+        const QString slot = key.left(colon);
+        const core::AnimationDef* def = colon > 0 ? core::findAnimation(key.mid(colon + 1).toStdString()) : nullptr;
+        const bool combo = slot == QLatin1String("combo"), leaving = slot == QLatin1String("out");
+        if (!def || def->combo != combo || (!combo && !leaving && slot != QLatin1String("in")))
+            return false;
+        core::VideoLayer v;
+        if (combo) {
+            // Un ciclo completo o, en las que recorren el clip, de principio a fin.
+            const double phase = def->timed() ? (index < 0 ? 0.1 : double(index) / kPreviewFrames)
+                                              : (index < 0 ? 0.5 : double(index) / (kPreviewFrames - 1));
+            core::applyPose(core::comboPose(*def, phase), v);
+        } else {
+            // La entrada se queda un momento en su sitio al final; la salida, al principio.
+            constexpr double kMove = kPreviewFrames - 5;
+            const double t = index < 0 ? (leaving ? 0.45 : 0.6)
+                                       : std::clamp((leaving ? index - 4 : index + 1) / kMove, 0.0, 1.0);
+            core::applyPose(core::animationPose(*def, t, leaving), v);
+        }
+        engine::LayerFrame background = imageLayer(1, m_samples[1]);
+        background.opacity = 0.3;
+        engine::LayerFrame layer = imageLayer(2, m_samples[0]);
+        layer.transform = v.transform;
+        layer.opacity = v.opacity;
+        layer.crop = v.crop;
+        layer.effects = v.effects;
+        layer.effectTime = at / 10.0;
+        bundle.layers = {background, layer};
         return true;
     }
 

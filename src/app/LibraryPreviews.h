@@ -20,8 +20,9 @@ class OffscreenRenderer;
 
 // Miniaturas de la biblioteca, calculadas con el mismo compositor que el video. El identificador es
 // «<tipo>/<clave>/<modo>»: tipo "fx" (efecto, por su nombre), "tr" (transición, como en
-// transitionCatalog) o "title" (datos de titlePreviewData); modo "still" (una imagen) o "strip"
-// (kFrames imágenes en fila, para animarla).
+// transitionCatalog), "anim" (animación de clip: «in:», «out:» o «combo:» y su nombre) o "title"
+// (datos de titlePreviewData); modo "still" (una imagen) o "strip" (kPreviewFrames imágenes en
+// fila, para animarla).
 namespace movix::app {
 
 inline constexpr int kPreviewWidth = 192;

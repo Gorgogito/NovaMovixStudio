@@ -7,6 +7,7 @@
 #include "media/AudioEffectParams.h"
 #include "media/Time.h"
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -157,6 +158,18 @@ struct TransitionIn {
     bool operator==(const TransitionIn&) const = default;
 };
 
+// Huecos de animación de un clip: al entrar, al salir y durante todo el clip.
+enum class AnimationSlot { In, Out, Combo };
+inline constexpr size_t kAnimationSlots = 3;
+
+// Animación predefinida de un clip (catálogo en core/Animations.h).
+struct ClipAnimation {
+    std::string type;    // nombre en el catálogo ("" = ninguna); una desconocida se conserva y no se dibuja
+    FramePos frames = 0; // duración de la entrada o la salida, o de cada ciclo de una combinada
+    bool active() const { return !type.empty() && frames > 0; }
+    bool operator==(const ClipAnimation&) const = default;
+};
+
 struct Clip {
     Id id = kNoId;
     Id mediaId = kNoId;    // kNoId en los clips generados (títulos, generadores) y en los compuestos
@@ -198,6 +211,10 @@ struct Clip {
     std::vector<OfxEffect> ofx; // efectos OpenFX, en orden
     std::vector<ClipEffect> effects; // efectos propios, en orden (después de la corrección de color)
     BlendMode blend = BlendMode::Normal;
+    std::array<ClipAnimation, kAnimationSlots> animations; // por AnimationSlot (clips de video)
+
+    const ClipAnimation& animation(AnimationSlot slot) const { return animations[size_t(slot)]; }
+    ClipAnimation& animation(AnimationSlot slot) { return animations[size_t(slot)]; }
 
     FramePos end() const { return start + duration; }
     bool isCompound() const { return sequenceId != kNoId; }

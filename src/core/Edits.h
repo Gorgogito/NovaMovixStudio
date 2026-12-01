@@ -108,6 +108,9 @@ bool setClipSpeed(Project& p, Id clipId, double speed);
 bool setReverse(Project& p, Id clipId, bool reverse);
 bool setFades(Project& p, Id clipId, FramePos fadeIn, FramePos fadeOut);
 bool setAudioFades(Project& p, Id clipId, FramePos fadeIn, FramePos fadeOut);
+// Pone la animación de un hueco del clip de video (`type` vacío: la quita). `frames` 0: conserva la
+// duración que tenía o toma la del catálogo.
+bool setAnimation(Project& p, Id clipId, AnimationSlot slot, const std::string& type, FramePos frames = 0);
 bool setDenoise(Project& p, Id clipId, double amount); // 0..1; solo clips con audio
 // Admite ecualizador, compresor y normalización: clips de un medio que suenan.
 bool acceptsAudioEffects(const Project& p, Id clipId);

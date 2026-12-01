@@ -15,6 +15,8 @@ Rectangle {
     property bool favoritable: false
     property bool favorite: false
     property bool removable: false   // plantilla del usuario: clic derecho para eliminarla
+    property bool selected: false    // es la elegida (borde resaltado)
+    property bool singleClick: false // se activa con un clic en vez de dos
     signal activated()
     signal removeRequested()
     signal favoriteToggled()
@@ -26,6 +28,8 @@ Rectangle {
     implicitHeight: Math.round((width - 8) * 9 / 16) + 28
     radius: Theme.radius
     color: hover.hovered ? Theme.surfaceHover : Theme.surfaceRaised
+    border.width: selected ? 2 : 0
+    border.color: Theme.accentHover
 
     Drag.active: dragArea.drag.active
     Drag.dragType: Drag.Automatic
@@ -96,10 +100,16 @@ Rectangle {
     MouseArea {
         id: dragArea
         anchors.fill: parent
-        drag.target: proxy
+        drag.target: card.mimeKey !== "" ? proxy : null
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: (mouse) => { if (mouse.button === Qt.RightButton && (card.removable || card.favoritable)) cardMenu.popup() }
-        onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton) card.activated() }
+        onClicked: (mouse) => {
+            if (mouse.button === Qt.RightButton) {
+                if (card.removable || card.favoritable) cardMenu.popup()
+            } else if (card.singleClick) {
+                card.activated()
+            }
+        }
+        onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton && !card.singleClick) card.activated() }
     }
     Item { id: proxy }
 

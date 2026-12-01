@@ -339,7 +339,7 @@ public:
 
     // --- Biblioteca ---
 public:
-    // Favoritas («fx/<efecto>», «tr/<transición>»); se guardan en los ajustes.
+    // Favoritas («fx/<efecto>», «tr/<transición>», «anim/<animación>»); se guardan en los ajustes.
     Q_PROPERTY(QStringList favorites READ favorites NOTIFY favoritesChanged)
     QStringList favorites() const;
     Q_INVOKABLE void toggleFavorite(const QString& key);
@@ -364,6 +364,17 @@ public:
     Q_INVOKABLE void toggleClipEffectKeyframe(qint64 clipId, int index, const QString& key);
     Q_INVOKABLE void setClipEffectKeyInterpolation(qint64 clipId, int index, const QString& key, const QString& interp);
     Q_INVOKABLE void resetClipEffect(qint64 clipId, int index);
+
+    // --- Animaciones de los clips (ProjectControllerEffects.cpp) ---
+    // Catálogo: [{id, name, category, combo, timed, seconds}].
+    Q_PROPERTY(QVariantList animationCatalog READ animationCatalog CONSTANT)
+    QVariantList animationCatalog() const;
+    // Los tres huecos del clip (0 entrada, 1 salida, 2 combinada): {type, name, known, timed, seconds}.
+    Q_INVOKABLE QVariantList clipAnimations(qint64 clipId) const;
+    // Pone la animación (o la quita, con `type` vacío) en los clips de video seleccionados.
+    Q_INVOKABLE bool setSelectionAnimation(int slot, const QString& type);
+    // Duración de la animación de ese hueco en los seleccionados que la tienen.
+    Q_INVOKABLE void setSelectionAnimationSeconds(int slot, double seconds);
 
     // --- Efectos OpenFX (ProjectControllerOfx.cpp) ---
     // Plugins instalados de cada papel (filtros, generadores, transiciones): {id, label, group, description}.

@@ -582,12 +582,18 @@ ya no envía el fin de flujo: empuja silencio hasta recuperar toda la salida ret
       ratón; favoritas y búsqueda por categoría; los efectos se arrastran a un clip o se añaden con
       doble clic a toda la selección. Las OpenFX no tienen miniatura
 - [ ] Capas de ajuste y track matte
-- [ ] Animaciones de entrada, salida y combinadas para cualquier clip
+- [x] Animaciones de entrada, salida y combinadas para cualquier clip (video, imagen, título y
+      compuesto), en la pestaña «Animación»: 33 de entrada y salida (básicas, deslizar, zoom y giro,
+      rebote, desenfoque, cortinas y estilo) y 18 combinadas (12 en bucle y 6 que recorren el clip),
+      con miniaturas, favoritas y duración; por ahora se ponen clip a clip. Se suman a los keyframes
+      y efectos del clip sin modificarlos. En un corte con transición manda la transición; al dividir
+      un clip, cada parte conserva la animación de su borde. Las animaciones de texto de los títulos
+      siguen aparte. `.mxproj` v16; en OTIO viajan solo entre copias de Nova MovixStudio
 - [ ] Editor de curvas Bézier y desenfoque de movimiento
 - [ ] Títulos con degradado, brillo y curva; 30 plantillas
 - [ ] Formas, trazados, pantalla dividida y stickers animados
 - [ ] Probar efectos OpenFX libres (p. ej. openfx-misc)
 
-Pendiente de comprobar en la aplicación real: los efectos y transiciones en el visor y al exportar
-con material propio, y en la biblioteca la animación al pasar el ratón y el arrastre (las pruebas
-componen en la GPU sin ventana y la interfaz se revisó con capturas).
+Pendiente de comprobar en la aplicación real: los efectos, transiciones y animaciones en el visor y
+al exportar con material propio, y en la biblioteca la animación al pasar el ratón y el arrastre
+(las pruebas componen en la GPU sin ventana y la interfaz se revisó con capturas).

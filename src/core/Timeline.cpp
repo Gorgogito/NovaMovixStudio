@@ -1,5 +1,6 @@
 #include "core/Timeline.h"
 
+#include "core/Animations.h"
 #include "core/Edits.h"
 #include "core/Transitions.h"
 
@@ -46,9 +47,43 @@ bool contributesVideo(const Project& p, const Clip& c)
     return m && m->hasVideo;
 }
 
+// Animaciones del clip en el fotograma `rel`. `enter` y `leave`: se aplican la de entrada y la de
+// salida (no, si en ese borde manda una transición).
+void applyAnimations(const ProjectSettings& s, const Clip& c, FramePos rel, bool enter, bool leave, VideoLayer& l)
+{
+    const size_t effectsBefore = l.effects.size();
+    // Frames de la entrada y la salida: como mucho el clip; si entre las dos no caben, se reparten.
+    auto edge = [&](AnimationSlot slot, bool use) -> FramePos {
+        const ClipAnimation& a = c.animation(slot);
+        const AnimationDef* def = use && a.active() ? findAnimation(a.type) : nullptr;
+        return def && !def->combo ? std::min(a.frames, c.duration) : 0;
+    };
+    FramePos in = edge(AnimationSlot::In, enter), out = edge(AnimationSlot::Out, leave);
+    if (in + out > c.duration && in > 0 && out > 0) {
+        in = std::clamp<FramePos>(c.duration * in / (in + out), 1, std::max<FramePos>(1, c.duration - 1));
+        out = c.duration - in;
+    }
+    // El primer fotograma ya algo visible y el último aún algo visible.
+    if (in > 0 && rel < in)
+        applyPose(animationPose(*findAnimation(c.animation(AnimationSlot::In).type), double(rel + 1) / double(in), false), l);
+    if (out > 0 && c.duration - rel <= out)
+        applyPose(animationPose(*findAnimation(c.animation(AnimationSlot::Out).type),
+                                1.0 - double(c.duration - rel) / double(out), true),
+                  l);
+    const ClipAnimation& combo = c.animation(AnimationSlot::Combo);
+    if (const AnimationDef* def = combo.active() ? findAnimation(combo.type) : nullptr; def && def->combo) {
+        const double phase = def->timed() ? double(rel) / double(combo.frames)
+                                          : double(rel) / double(std::max<FramePos>(1, c.duration - 1));
+        applyPose(comboPose(*def, phase), l);
+    }
+    if (l.effects.size() > effectsBefore)
+        l.effectTime = toSeconds(s.frameToTime(rel));
+}
+
 // Capa de un clip en el fotograma `f`. `extended`: el clip se usa fuera de sus bordes (pierna
-// de una transición), sin fundidos.
-VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f, bool extended, std::uint64_t outer, int depth)
+// de una transición), sin fundidos. `enter` y `leave`: ver applyAnimations.
+VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f, bool extended, bool enter, bool leave,
+                     std::uint64_t outer, int depth)
 {
     VideoLayer l;
     l.clipId = c.id;
@@ -131,6 +166,7 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
         l.opacity *= fadeFactor(c.fadeIn, c.fadeOut, rel, c.duration);
     if (c.title && !extended)
         applyTextAnimation(p.settings, *c.title, rel, c.duration, l);
+    applyAnimations(p.settings, c, rel, enter, leave, l);
     return l;
 }
 
@@ -171,6 +207,27 @@ void applyTextAnimation(const ProjectSettings& s, const TitleStyle& style, Frame
 }
 
 } // namespace
+
+void applyPose(const AnimationPose& pose, VideoLayer& l)
+{
+    l.transform.x += pose.x;
+    l.transform.y += pose.y;
+    l.transform.scale *= pose.scale;
+    l.transform.rotation += pose.rotation;
+    l.opacity *= std::clamp(pose.opacity, 0.0, 1.0);
+    // La cortina actúa sobre la parte que el recorte del clip deja ver.
+    const CropRect crop = l.crop;
+    const double w = std::max(0.0, crop.right - crop.left), h = std::max(0.0, crop.bottom - crop.top);
+    if (pose.left > 0.0 || pose.right < 1.0) {
+        l.crop.left = crop.left + pose.left * w;
+        l.crop.right = crop.left + pose.right * w;
+    }
+    if (pose.top > 0.0 || pose.bottom < 1.0) {
+        l.crop.top = crop.top + pose.top * h;
+        l.crop.bottom = crop.top + pose.bottom * h;
+    }
+    l.effects.insert(l.effects.end(), pose.effects.begin(), pose.effects.end());
+}
 
 // Aplica el efecto de transición con progreso t ∈ (0, 1) a la capa saliente (a) y la entrante (b).
 // Devuelve qué capas deben dibujarse.
@@ -324,11 +381,21 @@ std::vector<VideoLayer> layersOf(const Project& p, std::span<const Track> tracks
             }
         }
 
+        // ¿El clip i se une al anterior con una transición? Allí no hay animación de salida ni de
+        // entrada.
+        auto joined = [&](size_t i) {
+            return i > 0 && i < t.clips.size() && t.clips[i].transitionIn.active() && t.clips[i - 1].end() == t.clips[i].start;
+        };
+        auto layerOf = [&](const Clip& clip, bool extended) {
+            const size_t i = size_t(&clip - t.clips.data());
+            return makeLayer(p, clip, track, frame, extended, !joined(i), !joined(i + 1), outer, depth);
+        };
+
         if (outgoing && incoming && contributesVideo(p, *outgoing) && contributesVideo(p, *incoming)) {
             const FramePos k = frame - transitionStart(*incoming); // 0..duration-1
             const double progress = (double(k) + 0.5) / double(incoming->transitionIn.duration);
-            VideoLayer a = makeLayer(p, *outgoing, track, frame, outgoing != c, outer, depth);
-            VideoLayer b = makeLayer(p, *incoming, track, frame, incoming != c, outer, depth);
+            VideoLayer a = layerOf(*outgoing, outgoing != c);
+            VideoLayer b = layerOf(*incoming, incoming != c);
             TransitionType type = incoming->transitionIn.type;
             if (type == TransitionType::Shader && !findTransition(incoming->transitionIn.shader))
                 type = TransitionType::Dissolve; // de una versión más nueva
@@ -356,7 +423,7 @@ std::vector<VideoLayer> layersOf(const Project& p, std::span<const Track> tracks
             continue;
         }
         if (contributesVideo(p, *c))
-            layers.push_back(makeLayer(p, *c, track, frame, false, outer, depth));
+            layers.push_back(layerOf(*c, false));
     }
     return layers;
 }

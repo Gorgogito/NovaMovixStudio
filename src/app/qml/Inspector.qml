@@ -5,9 +5,9 @@ import QtQuick.Layouts
 import MovixStudio
 import "Format.js" as Format
 
-// Propiedades del clip seleccionado o, sin selección, del proyecto. Los clips de video tienen tres
+// Propiedades del clip seleccionado o, sin selección, del proyecto. Los clips de video tienen cuatro
 // pestañas: Clip (transformación, recorte, fusión, fundidos, velocidad, transición, título, audio),
-// Color y Efectos (croma y máscara).
+// Color, Efectos (con croma y máscara) y Animación.
 Rectangle {
     id: inspector
 
@@ -21,6 +21,7 @@ Rectangle {
     readonly property var title: info.title ?? ({})
     readonly property bool videoClip: hasClip && info.isVideoTrack === true
     property int tab: 0
+    property int animationSlot: 0 // entrada, salida o combinada (pestaña Animación)
     property bool pickingKey: false
     property bool pickingObject: false // esperando el clic sobre el objeto que se recortará (SAM 2)
     property int maskIndex: 0
@@ -127,6 +128,10 @@ Rectangle {
                           ? qsTr("Efectos") + " •" : qsTr("Efectos")
                     focusPolicy: Qt.NoFocus
                 }
+                TabButton {
+                    text: inspector.info.animated ? qsTr("Animación") + " •" : qsTr("Animación")
+                    focusPolicy: Qt.NoFocus
+                }
             }
 
             ColorPanel {
@@ -145,6 +150,18 @@ Rectangle {
                 onPickToggled: (on) => inspector.pickingKey = on
                 maskIndex: inspector.maskIndex
                 onMaskSelected: (i) => inspector.maskIndex = i
+            }
+            Loader { // las miniaturas solo se calculan al abrir la pestaña
+                Layout.fillWidth: true
+                active: inspector.videoClip && inspector.tab === 3
+                visible: active
+                sourceComponent: AnimationPanel {
+                    project: inspector.project
+                    info: inspector.info
+                    slot: inspector.animationSlot
+                    onSlotPicked: (i) => inspector.animationSlot = i
+                    listHeight: Math.max(300, inspector.height - 200)
+                }
             }
 
             // ======== Un clip seleccionado ========

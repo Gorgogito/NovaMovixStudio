@@ -26,6 +26,8 @@ const char* const kMaskNames[] = {"none", "rectangle", "ellipse", "linear", "pat
 const char* const kMaskModeNames[] = {"add", "subtract", "intersect"};
 const char* const kColorModeNames[] = {"sdr", "pq", "hlg"};
 const char* const kTextAnimationNames[] = {"none", "fade", "slideUp", "slideDown", "slideLeft", "slideRight", "zoom", "typewriter"};
+const char* const kAnimationSlotNames[] = {"in", "out", "combo"};
+static_assert(std::size(kAnimationSlotNames) == kAnimationSlots);
 static_assert(std::size(kBlendNames) == kBlendModeCount);
 
 template <typename E, size_t N>
@@ -117,6 +119,28 @@ TitleStyle titleFromJson(const QJsonObject& o)
     s.animOut = enumFromName(o["animOut"].toString(), kTextAnimationNames, TextAnimation::None);
     s.animSeconds = std::clamp(o["animSeconds"].toDouble(s.animSeconds), 0.05, 10.0);
     return s;
+}
+
+QJsonObject animationsToJson(const std::array<ClipAnimation, kAnimationSlots>& animations)
+{
+    QJsonObject o;
+    for (size_t i = 0; i < animations.size(); ++i)
+        if (animations[i].active())
+            o[QLatin1String(kAnimationSlotNames[i])] =
+                QJsonObject{{"type", QString::fromStdString(animations[i].type)}, {"frames", qint64(animations[i].frames)}};
+    return o;
+}
+
+std::array<ClipAnimation, kAnimationSlots> animationsFromJson(const QJsonObject& o)
+{
+    std::array<ClipAnimation, kAnimationSlots> animations;
+    for (size_t i = 0; i < animations.size(); ++i) {
+        const QJsonObject a = o[QLatin1String(kAnimationSlotNames[i])].toObject();
+        ClipAnimation read{a["type"].toString().toStdString(), std::max<qint64>(0, a["frames"].toInteger())};
+        if (read.active()) // las que no se conocen se conservan
+            animations[i] = std::move(read);
+    }
+    return animations;
 }
 
 QJsonObject ofxEffectToJson(const OfxEffect& e)
@@ -440,6 +464,8 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
             }
             o["effects"] = effects;
         }
+        if (const QJsonObject animations = animationsToJson(c.animations); !animations.isEmpty())
+            o["animations"] = animations;
         if (c.matte.active()) {
             const QString path = QString::fromStdString(c.matte.path);
             o["matte"] = QJsonObject{{"path", QDir::fromNativeSeparators(path)},
@@ -602,6 +628,7 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
             if (!e.type.empty() && clip.effects.size() < kMaxClipEffects)
                 clip.effects.push_back(std::move(e));
         }
+        clip.animations = animationsFromJson(c["animations"].toObject());
         if (c.contains("matte")) {
             const QJsonObject m = c["matte"].toObject();
             QString path = m["path"].toString();

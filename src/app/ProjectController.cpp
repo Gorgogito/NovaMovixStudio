@@ -2084,6 +2084,8 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
                            ? QStringLiteral("gl:") + QString::fromStdString(c->transitionIn.shader)
                            : QString(QLatin1String(kTransitionNames[int(c->transitionIn.type)]))},
         {"effectCount", int(c->effects.size())},
+        {"animated", std::any_of(c->animations.begin(), c->animations.end(),
+                                 [](const ClipAnimation& a) { return a.active(); })},
         {"transitionPlugin", QString::fromStdString(c->transitionIn.ofx.pluginId)},
         {"transitionLabel", c->transitionIn.type == TransitionType::Ofx ? pluginLabel(c->transitionIn.ofx.pluginId, ofx::Role::Transition)
                             : c->transitionIn.type == TransitionType::Shader ? QString::fromStdString(c->transitionIn.shader)

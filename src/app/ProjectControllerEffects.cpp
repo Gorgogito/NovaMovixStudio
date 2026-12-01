@@ -2,6 +2,7 @@
 #include "ProjectController.h"
 
 #include "EffectNames.h"
+#include "core/Animations.h"
 #include "core/ClipEffects.h"
 #include "core/Edits.h"
 
@@ -153,4 +154,82 @@ void ProjectController::setClipEffectKeyInterpolation(qint64 clipId, int index, 
 void ProjectController::resetClipEffect(qint64 clipId, int index)
 {
     apply(tr("Restablecer efecto"), [&](Project& p) { return edit::resetEffect(p, Id(clipId), index); });
+}
+
+// --- Animaciones de los clips -----------------------------------------------------------------
+
+QVariantList ProjectController::animationCatalog() const
+{
+    QVariantList out;
+    for (const AnimationDef& d : core::animationCatalog())
+        out.append(QVariantMap{{"id", QString::fromStdString(d.id)},
+                               {"name", QString::fromStdString(d.name)},
+                               {"category", QString::fromStdString(d.category)},
+                               {"combo", d.combo},
+                               {"timed", d.timed()},
+                               {"seconds", d.seconds}});
+    return out;
+}
+
+QVariantList ProjectController::clipAnimations(qint64 clipId) const
+{
+    const Clip* c = project().findClip(Id(clipId));
+    if (!c)
+        return {};
+    QVariantList out;
+    for (const ClipAnimation& a : c->animations) {
+        const AnimationDef* def = a.active() ? findAnimation(a.type) : nullptr;
+        out.append(QVariantMap{
+            {"type", a.active() ? QString::fromStdString(a.type) : QString()},
+            {"name", QString::fromStdString(def ? def->name : a.type)},
+            {"known", def != nullptr},
+            {"timed", def && def->timed()},
+            {"seconds", a.active() ? toSeconds(project().settings.frameToTime(a.frames)) : 0.0}});
+    }
+    return out;
+}
+
+bool ProjectController::setSelectionAnimation(int slot, const QString& type)
+{
+    if (slot < 0 || slot >= int(kAnimationSlots))
+        return false;
+    std::vector<Id> clips;
+    for (const Id id : m_selection) {
+        const Track* t = project().trackOfClip(id);
+        if (t && t->kind == TrackKind::Video && !t->locked)
+            clips.push_back(id);
+    }
+    if (clips.empty()) {
+        emit notice(tr("Selecciona un clip de video."));
+        return false;
+    }
+    const AnimationDef* def = findAnimation(type.toStdString());
+    const QString label = type.isEmpty() ? tr("Quitar animación")
+                                         : tr("Animación «%1»").arg(def ? QString::fromStdString(def->name) : type);
+    return apply(label, [&](Project& p) {
+        bool any = false;
+        for (const Id id : clips)
+            any = edit::setAnimation(p, id, AnimationSlot(slot), type.toStdString()) || any;
+        return any;
+    });
+}
+
+void ProjectController::setSelectionAnimationSeconds(int slot, double seconds)
+{
+    if (slot < 0 || slot >= int(kAnimationSlots) || m_selection.empty())
+        return;
+    const FramePos frames = std::max<FramePos>(1, project().settings.framesIn(TimeUs(seconds * double(kUsPerSecond))));
+    const std::vector<Id> clips(m_selection.begin(), m_selection.end());
+    // Arrastrar el deslizador es un solo paso de deshacer.
+    apply(tr("Duración de la animación"), [&](Project& p) {
+        bool any = false;
+        for (const Id id : clips) {
+            const Clip* c = p.findClip(id);
+            if (!c || !c->animation(AnimationSlot(slot)).active())
+                continue;
+            const std::string type = c->animation(AnimationSlot(slot)).type;
+            any = edit::setAnimation(p, id, AnimationSlot(slot), type, frames) || any;
+        }
+        return any;
+    }, QStringLiteral("anim:%1:%2").arg(clips.front()).arg(slot));
 }

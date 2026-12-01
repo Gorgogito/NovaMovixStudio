@@ -109,6 +109,10 @@ struct VideoLayer {
 
 inline constexpr int kMaxNesting = 8; // profundidad máxima de clips compuestos que se evalúa
 
+struct AnimationPose;
+// Suma a la capa lo que añade una animación (ver core/Animations.h).
+void applyPose(const AnimationPose& pose, VideoLayer& layer);
+
 // Capas visibles en el fotograma `frame`, de abajo arriba (dentro de una transición, la entrante
 // va encima de la saliente). Omite pistas ocultas y clips desactivados.
 std::vector<VideoLayer> videoLayersAt(const Project& p, FramePos frame);

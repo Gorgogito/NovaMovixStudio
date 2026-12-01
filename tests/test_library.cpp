@@ -1,8 +1,9 @@
 // F8: biblioteca (miniaturas, favoritas y arrastrar efectos). Con MOVIX_LIB_SHEET=<archivo.png> se
-// guarda una muestra de las miniaturas.
+// guarda una muestra de las miniaturas y con MOVIX_ANIM_SHEET=<archivo.png>, todas las animaciones.
 #include "LibraryPreviews.h"
 #include "ProjectController.h"
 #include "TestMedia.h"
+#include "core/Animations.h"
 #include "core/ClipEffects.h"
 #include "core/Transitions.h"
 
@@ -46,7 +47,7 @@ QImage frameOfStrip(const QImage& strip, int i)
 
 } // namespace
 
-TEST_CASE("F8: cada efecto y transición tiene su miniatura animada", "[app][render][f8][biblioteca]")
+TEST_CASE("F8: cada efecto, transición y animación tiene su miniatura animada", "[app][render][f8][biblioteca]")
 {
     ProjectController project;
     app::PreviewRenderer renderer;
@@ -76,6 +77,47 @@ TEST_CASE("F8: cada efecto y transición tiene su miniatura animada", "[app][ren
         if (type == "dissolve" || type == "pushLeft" || type == "gl:Cube" || type == "gl:HeartWipe")
             sample << "tr/" + type;
     }
+    int animationSamples = 0;
+    std::vector<std::pair<QString, QImage>> animationRows; // para la hoja de revisión
+    for (const AnimationDef& d : animationCatalog()) {
+        for (const char* slot : {"in", "out", "combo"}) {
+            if (d.combo != (std::string_view(slot) == "combo"))
+                continue;
+            const QString key = QStringLiteral("anim/%1:%2").arg(QLatin1String(slot), QString::fromStdString(d.id));
+            INFO(key.toStdString());
+            const QImage still = renderer.render(key + "/still");
+            REQUIRE(still.size() == QSize(kPreviewWidth, kPreviewHeight));
+            const QImage strip = renderer.render(key + "/strip");
+            REQUIRE(strip.size() == QSize(kPreviewWidth * kPreviewFrames, kPreviewHeight));
+            double moved = 0; // se mueve en algún momento
+            for (int i = 1; i < kPreviewFrames; ++i)
+                moved = std::max(moved, difference(frameOfStrip(strip, 0), frameOfStrip(strip, i)));
+            CHECK(moved > 0.5);
+            animationRows.emplace_back(key, strip);
+            if (QStringList{"fade", "zoomBlur", "wipeRight", "pixelate", "spin", "glowPulse"}.contains(QString::fromStdString(d.id))
+                && std::string_view(slot) != "out" && animationSamples++ < 6)
+                sample << key;
+        }
+    }
+    if (const QString path = qEnvironmentVariable("MOVIX_ANIM_SHEET"); !path.isEmpty()) {
+        // Dos columnas de animaciones, con un fotograma de cada tres.
+        constexpr int kShown = 7, kLabel = 16, kColumn = kShown * (kPreviewWidth / 2 + 2) + 12;
+        constexpr int kRow = kPreviewHeight / 2 + kLabel + 2;
+        const int half = int(animationRows.size() + 1) / 2;
+        QImage sheet(2 * kColumn, half * kRow, QImage::Format_RGB32);
+        sheet.fill(QColor(70, 20, 70));
+        QPainter p(&sheet);
+        p.setPen(Qt::white);
+        for (int i = 0; i < int(animationRows.size()); ++i) {
+            const int x = i / half * kColumn, y = i % half * kRow;
+            p.drawText(x + 2, y + 12, animationRows[size_t(i)].first);
+            for (int f = 0; f < kShown; ++f)
+                p.drawImage(QRect(x + f * (kPreviewWidth / 2 + 2), y + kLabel, kPreviewWidth / 2, kPreviewHeight / 2),
+                            frameOfStrip(animationRows[size_t(i)].second, f * 3));
+        }
+        p.end();
+        CHECK(sheet.save(path));
+    }
     const QVariantList titles = project.titlePresets();
     REQUIRE(titles.size() >= 4);
     for (const QVariant& v : titles) {
@@ -87,7 +129,8 @@ TEST_CASE("F8: cada efecto y transición tiene su miniatura animada", "[app][ren
     CHECK(difference(renderer.render(titles[0].toMap().value("preview").toString() + "/still"),
                      renderer.render(titles[1].toMap().value("preview").toString() + "/still")) > 1.0);
 
-    for (const char* bad : {"fx/noExiste/still", "tr/gl:NoExiste/still", "tr/ofx:algo/strip", "title/basura/still", "fx/sepia/otro",
+    for (const char* bad : {"fx/noExiste/still", "anim/in:spin/still", "anim/combo:fade/strip", "anim/fade/still",
+                            "anim/otro:fade/still", "anim/in:noExiste/still", "tr/gl:NoExiste/still", "tr/ofx:algo/strip", "title/basura/still", "fx/sepia/otro",
                             "fx/sepia", "", "otro/x/still"})
         CHECK(renderer.render(QString::fromLatin1(bad)).isNull());
 

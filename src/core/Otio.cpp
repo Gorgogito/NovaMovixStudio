@@ -266,6 +266,8 @@ private:
                 meta["fadeIn"] = qint64(c.fadeIn);
             if (c.fadeOut)
                 meta["fadeOut"] = qint64(c.fadeOut);
+            if (const QJsonObject animations = animationsToJson(c.animations); !animations.isEmpty())
+                meta["animations"] = animations;
         }
         if (c.audioFadeIn)
             meta["audioFadeIn"] = qint64(c.audioFadeIn);
@@ -738,6 +740,8 @@ private:
         c.audioFadeIn = std::max<qint64>(0, meta["audioFadeIn"].toInteger());
         c.audioFadeOut = std::max<qint64>(0, meta["audioFadeOut"].toInteger());
         c.denoise = std::clamp(meta["denoise"].toDouble(), 0.0, 1.0);
+        if (kind == TrackKind::Video)
+            c.animations = animationsFromJson(meta["animations"].toObject());
         if (!readSpeed(o, c))
             return std::nullopt;
         const auto source = rangeOf(o["source_range"]);

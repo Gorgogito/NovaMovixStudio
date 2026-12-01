@@ -1,5 +1,6 @@
 #include "core/Edits.h"
 
+#include "core/Animations.h"
 #include "core/Transitions.h"
 
 #include <algorithm>
@@ -97,6 +98,7 @@ Clip leftPart(const Project& p, const Clip& c, FramePos at)
         left.sourceIn = c.sourceIn + clipSourceSpan(p.settings, c) - clipSourceSpan(p.settings, left);
     left.fadeOut = 0;
     left.audioFadeOut = 0;
+    left.animation(AnimationSlot::Out) = {};
     clampFades(left);
     return left;
 }
@@ -111,6 +113,7 @@ Clip rightPart(const Project& p, const Clip& c, FramePos at, Id newId)
     right.fadeIn = 0;
     right.audioFadeIn = 0;
     right.transitionIn = {};
+    right.animation(AnimationSlot::In) = {};
     shiftKeys(right, -(at - c.start));
     clampFades(right);
     return right;
@@ -561,6 +564,11 @@ std::optional<Clip> retimeForCompound(const Project& p, const Clip& comp, const 
     out.audioFadeIn = scaled(flip ? piece.audioFadeOut : piece.audioFadeIn);
     out.audioFadeOut = scaled(flip ? piece.audioFadeIn : piece.audioFadeOut);
     out.transitionIn.duration = scaled(out.transitionIn.duration);
+    if (flip)
+        std::swap(out.animation(AnimationSlot::In), out.animation(AnimationSlot::Out));
+    for (ClipAnimation& a : out.animations)
+        if (a.active())
+            a.frames = std::max<FramePos>(1, scaled(a.frames));
     clampFades(out);
     return out;
 }
@@ -905,6 +913,9 @@ bool setFrameRate(Project& p, Rational rate)
                 c.audioFadeIn = rel(c.audioFadeIn);
                 c.audioFadeOut = c.audioFadeOut ? end - convert(c.end() - c.audioFadeOut) : 0;
                 c.transitionIn.duration = rel(c.transitionIn.duration);
+                for (ClipAnimation& a : c.animations)
+                    if (a.active())
+                        a.frames = std::max<FramePos>(1, rel(a.frames));
                 c.start = start;
                 c.duration = std::max<FramePos>(1, end - start);
             }
@@ -1572,6 +1583,7 @@ Id freezeFrame(Project& p, Id clipId, FramePos at, FramePos duration)
     frozen.audioDetached = true; // una imagen quieta no suena
     frozen.fadeIn = frozen.fadeOut = frozen.audioFadeIn = frozen.audioFadeOut = 0;
     frozen.transitionIn = {};
+    frozen.animations = {};
     const Id id = frozen.id;
     openGap(p, *loc.track, at, duration); // divide el clip si el punto cae dentro
     insertSorted(*loc.track, std::move(frozen));
@@ -2202,6 +2214,34 @@ const FxParam* paramOf(const ClipEffect* e, const std::string& key)
     return def ? def->param(key) : nullptr;
 }
 } // namespace
+
+bool setAnimation(Project& p, Id clipId, AnimationSlot slot, const std::string& type, FramePos frames)
+{
+    Clip* c = ofxClip(p, clipId);
+    if (!c)
+        return false;
+    ClipAnimation next;
+    if (!type.empty()) {
+        const AnimationDef* def = findAnimation(type);
+        if (!def || def->combo != (slot == AnimationSlot::Combo))
+            return false;
+        const ClipAnimation& old = c->animation(slot);
+        next.type = type;
+        if (frames > 0)
+            next.frames = frames;
+        else if (old.active() && (!def->combo || old.type == type))
+            next.frames = old.frames; // la duración ya elegida
+        else
+            next.frames = std::max<FramePos>(
+                1, p.settings.framesIn(TimeUs((def->timed() ? def->seconds : 1.0) * double(kUsPerSecond))));
+        if (!def->combo)
+            next.frames = std::min(next.frames, c->duration);
+    }
+    if (c->animation(slot) == next)
+        return false;
+    c->animation(slot) = std::move(next);
+    return true;
+}
 
 int addEffect(Project& p, Id clipId, const std::string& type)
 {

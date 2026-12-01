@@ -13,6 +13,9 @@ ColumnLayout {
     property var items: []
     property string mimeKey
     property string hint
+    property string selectedValue    // tarjeta resaltada
+    property bool singleClick: false // las tarjetas se activan con un clic
+    property int sideMargin: 10
     signal activated(string value)
 
     readonly property var favorites: project.favorites
@@ -32,18 +35,19 @@ ColumnLayout {
     spacing: 8
 
     Text {
-        Layout.margins: 10
+        Layout.margins: browser.sideMargin
         Layout.bottomMargin: 0
         Layout.fillWidth: true
         Layout.preferredWidth: 1 // que ajuste al panel en vez de ensancharlo
         wrapMode: Text.WordWrap
         text: browser.hint
+        visible: text !== ""
         color: Theme.textMuted
         font.pixelSize: Theme.fontSmall + 1
     }
     RowLayout {
-        Layout.leftMargin: 10
-        Layout.rightMargin: 10
+        Layout.leftMargin: browser.sideMargin
+        Layout.rightMargin: browser.sideMargin
         Layout.fillWidth: true
         TextField {
             id: search
@@ -60,8 +64,8 @@ ColumnLayout {
         }
     }
     Text {
-        Layout.leftMargin: 10
-        Layout.rightMargin: 10
+        Layout.leftMargin: browser.sideMargin
+        Layout.rightMargin: browser.sideMargin
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         visible: browser.found.length === 0
@@ -74,7 +78,7 @@ ColumnLayout {
     }
     GridView {
         id: grid
-        Layout.leftMargin: 10
+        Layout.leftMargin: browser.sideMargin
         Layout.rightMargin: 2
         Layout.bottomMargin: 6
         Layout.fillWidth: true
@@ -96,6 +100,8 @@ ColumnLayout {
                 glyph: modelData.glyph
                 mimeKey: browser.mimeKey
                 mimeValue: modelData.value
+                selected: browser.selectedValue !== "" && browser.selectedValue === modelData.value
+                singleClick: browser.singleClick
                 favoritable: true
                 favorite: browser.favorites.indexOf(modelData.key) >= 0
                 onFavoriteToggled: browser.project.toggleFavorite(modelData.key)

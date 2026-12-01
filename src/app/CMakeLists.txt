@@ -79,6 +79,7 @@ qt_add_qml_module(MovixStudio
         qml/ClipEffects.qml
         qml/PreviewCard.qml
         qml/CatalogBrowser.qml
+        qml/AnimationPanel.qml
         qml/SliderRow.qml
         qml/SubtitlesDialog.qml
         qml/ModelsDialog.qml
