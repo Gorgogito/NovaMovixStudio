@@ -38,7 +38,8 @@ namespace movix::core {
 // Versión 21 (F10): subtítulos dinámicos (resaltado y tiempos de las palabras).
 // Versión 22 (F10): caras pixeladas.
 // Versión 23: los videos se ven con su orientación (las medidas de los medios son las ya giradas).
-inline constexpr int kProjectFormatVersion = 23;
+// Versión 24: etiquetas de los medios.
+inline constexpr int kProjectFormatVersion = 24;
 inline constexpr int kOrientationFormatVersion = 23;
 inline constexpr const char* kProjectExtension = "mxproj";
 

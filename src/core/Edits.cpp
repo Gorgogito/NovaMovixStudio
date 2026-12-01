@@ -1,6 +1,7 @@
 #include "core/Edits.h"
 
 #include "core/Animations.h"
+#include "core/MediaSearch.h"
 #include "core/Shapes.h"
 #include "core/Transitions.h"
 
@@ -912,6 +913,18 @@ bool removeMedia(Project& p, Id mediaId)
     p.media.erase(it);
     p.forEachTrack([&](Track& t) { std::erase_if(t.clips, [&](const Clip& c) { return !c.isGenerated() && c.mediaId == mediaId; }); });
     normalize(p);
+    return true;
+}
+
+bool setMediaTags(Project& p, Id mediaId, const std::vector<std::string>& tags)
+{
+    MediaItem* m = p.findMedia(mediaId);
+    if (!m)
+        return false;
+    std::vector<std::string> clean = cleanTags(tags);
+    if (clean == m->tags)
+        return false;
+    m->tags = std::move(clean);
     return true;
 }
 

@@ -35,6 +35,10 @@ class ProjectController : public QObject {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(MediaListModel* media READ media CONSTANT)
+    // Búsqueda de la biblioteca de medios (ver core/MediaSearch.h) y las etiquetas puestas a mano,
+    // de la más usada a la menos.
+    Q_PROPERTY(QString mediaFilter READ mediaFilter WRITE setMediaFilter NOTIFY mediaFilterChanged)
+    Q_PROPERTY(QStringList mediaTags READ mediaTags NOTIFY mediaTagsChanged)
     Q_PROPERTY(TrackListModel* tracks READ tracks CONSTANT)
     Q_PROPERTY(ClipListModel* clips READ clips CONSTANT)
     Q_PROPERTY(movix::playback::TimelinePlayer* player READ player CONSTANT)
@@ -65,6 +69,9 @@ public:
     ~ProjectController() override;
 
     MediaListModel* media() { return &m_media; }
+    QString mediaFilter() const { return m_media.filter(); }
+    void setMediaFilter(const QString& query);
+    QStringList mediaTags() const { return m_mediaTags; }
     TrackListModel* tracks() { return &m_tracks; }
     ClipListModel* clips() { return &m_clips; }
     movix::playback::TimelinePlayer* player() { return m_player.get(); }
@@ -123,6 +130,11 @@ public:
     // --- Medios ---
     Q_INVOKABLE void importFiles(const QList<QUrl>& urls);
     Q_INVOKABLE void removeMedia(qint64 mediaId);
+    // Etiquetas de varios medios: `text` son etiquetas separadas por comas. Con `add` se suman a las
+    // que ya tienen; si no, las sustituyen.
+    Q_INVOKABLE bool setMediaTags(const QVariantList& mediaIds, const QString& text, bool add);
+    // Las etiquetas puestas a mano de un medio, separadas por comas.
+    Q_INVOKABLE QString mediaTagsText(qint64 mediaId) const;
     Q_INVOKABLE void previewMedia(qint64 mediaId);
     Q_INVOKABLE QVariantMap mediaInfo(qint64 mediaId) const;
 
@@ -513,6 +525,8 @@ public:
     Q_INVOKABLE void redo();
 
 signals:
+    void mediaFilterChanged();
+    void mediaTagsChanged();
     void fileChanged();
     void historyChanged();
     void settingsChanged();
@@ -541,6 +555,7 @@ private:
     movix::core::FramePos playheadRel(const movix::core::Clip& c) const;
     bool apply(const QString& text, const std::function<bool(movix::core::Project&)>& edit, const QString& mergeKey = {});
     void refresh();
+    void updateMediaTags();
     void resetTo(movix::core::Project project, const QUrl& url);
     void autosave();
     QString autosavePath() const;
@@ -583,6 +598,7 @@ private:
     QVariantList m_scripts;
     QUrl m_fileUrl;
     MediaListModel m_media;
+    QStringList m_mediaTags;
     TrackListModel m_tracks;
     ClipListModel m_clips;
     QSet<movix::core::Id> m_selection;

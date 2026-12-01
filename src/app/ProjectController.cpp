@@ -9,6 +9,7 @@
 #include "LibraryPreviews.h"
 
 #include "core/Edits.h"
+#include "core/MediaSearch.h"
 #include "core/Transitions.h"
 #include "core/Otio.h"
 #include "core/Shapes.h"
@@ -25,6 +26,9 @@
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
+
+#include <algorithm>
+#include <map>
 #include <QFile>
 #include <QFileInfo>
 #include <QLocale>
@@ -147,6 +151,63 @@ bool ProjectController::apply(const QString& text, const std::function<bool(Proj
     return true;
 }
 
+void ProjectController::setMediaFilter(const QString& query)
+{
+    if (query == m_media.filter())
+        return;
+    m_media.setFilter(query, project());
+    emit mediaFilterChanged();
+}
+
+void ProjectController::updateMediaTags()
+{
+    std::map<std::string, std::pair<int, std::string>> count; // clave sin acentos → usos y la etiqueta tal como se escribió
+    for (const MediaItem& m : project().media)
+        for (const std::string& t : m.tags) {
+            auto& entry = count[foldForSearch(t)];
+            ++entry.first;
+            entry.second = t;
+        }
+    std::vector<std::pair<int, std::string>> sorted;
+    for (const auto& [key, entry] : count)
+        sorted.push_back({-entry.first, entry.second});
+    std::sort(sorted.begin(), sorted.end());
+    QStringList next;
+    for (const auto& s : sorted)
+        next.append(QString::fromStdString(s.second));
+    if (next != m_mediaTags) {
+        m_mediaTags = next;
+        emit mediaTagsChanged();
+    }
+}
+
+bool ProjectController::setMediaTags(const QVariantList& mediaIds, const QString& text, bool add)
+{
+    const std::vector<std::string> typed = splitTags(text.toStdString());
+    return apply(tr("Etiquetas de los medios"), [&](Project& p) {
+        bool changed = false;
+        for (const QVariant& v : mediaIds) {
+            const MediaItem* m = p.findMedia(Id(v.toLongLong()));
+            if (!m)
+                continue;
+            std::vector<std::string> tags = add ? m->tags : std::vector<std::string>{};
+            tags.insert(tags.end(), typed.begin(), typed.end());
+            changed = edit::setMediaTags(p, m->id, tags) || changed;
+        }
+        return changed;
+    });
+}
+
+QString ProjectController::mediaTagsText(qint64 mediaId) const
+{
+    const MediaItem* m = project().findMedia(Id(mediaId));
+    QStringList tags;
+    if (m)
+        for (const std::string& t : m->tags)
+            tags.append(QString::fromStdString(t));
+    return tags.join(QStringLiteral(", "));
+}
+
 void ProjectController::refresh()
 {
     const bool settingsChangedNow = !m_snapshot || !(m_snapshot->settings == project().settings);
@@ -155,6 +216,7 @@ void ProjectController::refresh()
     for (auto it = m_selection.begin(); it != m_selection.end();)
         it = project().findClip(*it) ? std::next(it) : m_selection.erase(it);
     m_media.sync(project());
+    updateMediaTags();
     m_tracks.sync(project());
     m_clips.sync(project(), m_selection);
     checkFaceCoverage();

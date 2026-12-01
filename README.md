@@ -22,6 +22,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 - Los **videos y fotos de móvil** se ven con la orientación con que se grabaron (antes salían de lado).
 - **Color automático e igualar color**: en el panel Color, un botón corrige la exposición, el balance de
   blancos y el contraste de un clip, y otro acerca su aspecto al de otro clip.
+- **Buscar y etiquetar medios**: la biblioteca se filtra por nombre, etiquetas (puestas a mano o
+  automáticas) y lo que se dice en el audio transcrito.
 
 **Novedades de la 0.7.0**
 - Títulos con **degradado**, **brillo**, **texto en curva** y separación de letras, y **30

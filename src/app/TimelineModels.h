@@ -59,21 +59,27 @@ class MediaListModel : public SyncingListModel {
     QML_UNCREATABLE("Lo crea ProjectController")
 public:
     enum Role { IdRole = Qt::UserRole + 1, NameRole, PathRole, DurationRole, HasVideoRole, HasAudioRole, WidthRole, HeightRole,
-                FrameRateRole, ThumbnailRole, UsageRole };
+                FrameRateRole, ThumbnailRole, UsageRole, TagsRole, AutoTagsRole, HitTextRole, HitTimeRole };
     using SyncingListModel::SyncingListModel;
 
     int rowCount(const QModelIndex& = {}) const override { return int(m_items.size()); }
     QVariant data(const QModelIndex& index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
     void sync(const movix::core::Project& project);
+    // Solo los medios que coinciden con la búsqueda (vacía = todos).
+    void setFilter(const QString& query, const movix::core::Project& project);
+    const QString& filter() const { return m_filter; }
 
 private:
     struct Item {
         movix::core::MediaItem media;
         int usage = 0; // clips que lo usan
+        QString hitText; // dónde se dice lo buscado (si está en la transcripción)
+        double hitTime = -1.0;
         bool operator==(const Item&) const = default;
     };
     std::vector<Item> m_items;
+    QString m_filter;
 };
 
 class TrackListModel : public QAbstractListModel {

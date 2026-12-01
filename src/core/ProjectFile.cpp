@@ -1,5 +1,6 @@
 #include "core/ProjectFile.h"
 
+#include "core/MediaSearch.h"
 #include "core/Shapes.h"
 
 #include <QCoreApplication>
@@ -951,6 +952,14 @@ QByteArray serializeProject(const Project& p, const QString& projectFilePath)
             {"frameRate", m.frameRate},
             {"isStill", m.isStill},
         });
+        if (!m.tags.empty()) {
+            QJsonArray tags;
+            for (const std::string& t : m.tags)
+                tags.append(QString::fromStdString(t));
+            QJsonObject o = media.last().toObject();
+            o["tags"] = tags;
+            media.replace(media.size() - 1, o);
+        }
         if (m.transcript) {
             QJsonObject o = media.last().toObject();
             o["transcript"] = transcriptToJson(*m.transcript);
@@ -1062,6 +1071,12 @@ LoadResult deserializeProject(const QByteArray& json, const QString& projectFile
         m.height = o["height"].toInt();
         m.frameRate = o["frameRate"].toDouble();
         m.isStill = o["isStill"].toBool();
+        {
+            std::vector<std::string> tags;
+            for (const QJsonValue& t : o["tags"].toArray())
+                tags.push_back(t.toString().toStdString());
+            m.tags = cleanTags(tags);
+        }
         if (o.contains("transcript"))
             m.transcript = std::make_shared<const Transcript>(transcriptFromJson(o["transcript"].toObject()));
         p.media.push_back(m);

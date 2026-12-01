@@ -1,6 +1,7 @@
 #include "TimelineModels.h"
 
 #include "ThumbnailProvider.h"
+#include "core/MediaSearch.h"
 #include "core/Shapes.h"
 #include "ofx/OfxHost.h"
 
@@ -34,6 +35,20 @@ QVariant MediaListModel::data(const QModelIndex& index, int role) const
         return m.hasVideo ? QStringLiteral("image://thumbs/") + ThumbnailProvider::idFor(QString::fromStdString(m.path), m.duration / 10)
                           : QString();
     case UsageRole: return item.usage;
+    case TagsRole: {
+        QStringList tags;
+        for (const std::string& t : m.tags)
+            tags.append(QString::fromStdString(t));
+        return tags;
+    }
+    case AutoTagsRole: {
+        QStringList tags;
+        for (const std::string& t : automaticTags(m, item.usage))
+            tags.append(QString::fromStdString(t));
+        return tags;
+    }
+    case HitTextRole: return item.hitText;
+    case HitTimeRole: return item.hitTime;
     }
     return {};
 }
@@ -42,7 +57,8 @@ QHash<int, QByteArray> MediaListModel::roleNames() const
 {
     return {{IdRole, "mediaId"}, {NameRole, "name"}, {PathRole, "path"}, {DurationRole, "duration"},
             {HasVideoRole, "hasVideo"}, {HasAudioRole, "hasAudio"}, {WidthRole, "mediaWidth"}, {HeightRole, "mediaHeight"},
-            {FrameRateRole, "mediaFrameRate"}, {ThumbnailRole, "thumbnail"}, {UsageRole, "usage"}};
+            {FrameRateRole, "mediaFrameRate"}, {ThumbnailRole, "thumbnail"}, {UsageRole, "usage"},
+            {TagsRole, "tags"}, {AutoTagsRole, "autoTags"}, {HitTextRole, "hitText"}, {HitTimeRole, "hitTime"}};
 }
 
 void MediaListModel::sync(const Project& project)
@@ -53,9 +69,30 @@ void MediaListModel::sync(const Project& project)
             for (const auto& c : t.clips)
                 ++usage[c.mediaId];
     std::vector<Item> next;
-    for (const MediaItem& m : project.media)
-        next.push_back({m, usage[m.id]});
+    const std::string query = m_filter.toStdString();
+    for (const MediaItem& m : project.media) {
+        const int uses = usage[m.id];
+        if (!matchesSearch(m, uses, query))
+            continue;
+        Item item{m, uses, {}, -1.0};
+        if (const auto hit = searchHit(m, query)) {
+            item.hitText = QString::fromStdString(hit->snippet);
+            item.hitTime = toSeconds(hit->time);
+        }
+        next.push_back(std::move(item));
+    }
     syncRows(m_items, std::move(next), [](const Item& i) { return i.media.id; });
+}
+
+void MediaListModel::setFilter(const QString& query, const Project& project)
+{
+    if (query == m_filter)
+        return;
+    m_filter = query;
+    beginResetModel();
+    m_items.clear();
+    endResetModel();
+    sync(project);
 }
 
 // --- Pistas ---

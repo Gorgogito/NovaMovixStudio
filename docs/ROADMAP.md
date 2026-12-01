@@ -724,7 +724,15 @@ Windows 10.
       tienen en cuenta el espacio de entrada de cámara; el «mundo gris» falla en escenas de un solo
       color dominante, así que conviene revisar el resultado
 - [ ] Color local por máscara de IA
-- [ ] Buscar y etiquetar medios
+- [x] Buscar y etiquetar medios (biblioteca de medios): cuadro de búsqueda por nombre, etiquetas y
+      lo que se dice en el audio (si está transcrito; el resultado muestra el trozo y su instante),
+      sin distinguir mayúsculas ni acentos; varias palabras deben estar todas, «#etiqueta» mira solo
+      las etiquetas y las comillas juntan palabras. Etiquetas puestas a mano (clic derecho →
+      «Etiquetas…», varias a la vez con Ctrl+clic) y automáticas que salen de los datos del medio
+      (video, audio, imagen, vertical, horizontal, 4K, Full HD, HD, corto, largo, con o sin audio,
+      transcrito, en uso, sin usar); botones de filtro rápido con las etiquetas más usadas.
+      `.mxproj` v24. Límite: no reconoce lo que se ve en la imagen (personas, lugares...); eso
+      necesitaría un modelo de IA de imágenes
 - [ ] Borrar objetos
 - [ ] Retoque, reiluminación y visión nocturna
 - [ ] Clips cortos automáticos

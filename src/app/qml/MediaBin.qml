@@ -17,6 +17,55 @@ Rectangle {
 
     color: Theme.surface
 
+    // Etiquetas que siempre se ofrecen como filtro rápido (las automáticas más útiles).
+    readonly property var quickTags: ["video", "audio", "imagen", "vertical", "horizontal", "sin usar"]
+
+    // El término de una etiqueta dentro de la búsqueda: «#etiqueta» o «#"dos palabras"».
+    function tagTerm(tag) {
+        return tag.indexOf(" ") >= 0 ? '#"' + tag + '"' : "#" + tag
+    }
+    function hasTerm(tag) {
+        return (" " + project.mediaFilter + " ").indexOf(" " + tagTerm(tag) + " ") >= 0
+    }
+    function toggleTerm(tag) {
+        const term = tagTerm(tag)
+        if (hasTerm(tag))
+            project.mediaFilter = (" " + project.mediaFilter + " ").replace(" " + term + " ", " ").trim()
+        else
+            project.mediaFilter = (project.mediaFilter.trim() + " " + term).trim()
+    }
+
+    Dialog {
+        id: tagsDialog
+        property var ids: []
+        property bool adding: false
+        title: qsTr("Etiquetas")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: 440
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAboutToShow: {
+            tagsField.text = adding ? "" : bin.project.mediaTagsText(ids[0])
+            tagsField.forceActiveFocus()
+        }
+        onAccepted: bin.project.setMediaTags(ids, tagsField.text, adding)
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 8
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: tagsDialog.adding ? qsTr("Etiquetas que se añadirán a los %1 medios elegidos, separadas por comas.").arg(tagsDialog.ids.length)
+                                        : qsTr("Etiquetas separadas por comas (por ejemplo: playa, familia, verano).")
+            }
+            TextField {
+                id: tagsField
+                Layout.fillWidth: true
+                onAccepted: tagsDialog.accept()
+            }
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -47,6 +96,51 @@ Rectangle {
             }
         }
 
+        TextField {
+            id: searchField
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
+            placeholderText: qsTr("Buscar por nombre, etiqueta o lo que se dice…")
+            text: bin.project.mediaFilter
+            selectByMouse: true
+            font.pixelSize: Theme.fontSmall + 1
+            onTextEdited: bin.project.mediaFilter = text
+            Keys.onEscapePressed: { bin.project.mediaFilter = ""; focus = false }
+            ToolTip.visible: hovered
+            ToolTip.delay: 800
+            ToolTip.text: qsTr("Varias palabras: deben estar todas. «#etiqueta» busca solo en las etiquetas; entre comillas, varias palabras juntas.")
+        }
+        Flow {
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
+            Layout.topMargin: 4
+            Layout.bottomMargin: 4
+            spacing: 4
+            Repeater {
+                model: bin.project.mediaTags.slice(0, 10).concat(bin.quickTags)
+                delegate: Rectangle {
+                    id: chip
+                    required property string modelData
+                    readonly property bool on: bin.project.mediaFilter.length >= 0 && bin.hasTerm(chip.modelData)
+                    width: chipText.implicitWidth + 14
+                    height: chipText.implicitHeight + 6
+                    radius: height / 2
+                    color: on ? Theme.accent : (chipHover.hovered ? Theme.surfaceHover : Theme.surfaceRaised)
+                    Text {
+                        id: chipText
+                        anchors.centerIn: parent
+                        text: chip.modelData
+                        color: chip.on ? "white" : Theme.textMuted
+                        font.pixelSize: Theme.fontSmall
+                    }
+                    HoverHandler { id: chipHover }
+                    TapHandler { onTapped: bin.toggleTerm(chip.modelData) }
+                }
+            }
+        }
+
         GridView {
             id: grid
             Layout.fillWidth: true
@@ -56,7 +150,7 @@ Rectangle {
             clip: true
             model: bin.project.media
             cellWidth: Math.max(120, Math.floor(width / Math.max(1, Math.floor(width / 150))))
-            cellHeight: cellWidth * 0.56 + 40
+            cellHeight: cellWidth * 0.56 + 40 + 16 + (bin.project.mediaFilter !== "" ? 14 : 0)
             ScrollBar.vertical: ScrollBar {}
 
             delegate: Item {
@@ -69,6 +163,9 @@ Rectangle {
                 required property bool hasAudio
                 required property string thumbnail
                 required property int usage
+                required property var tags
+                required property string hitText
+                required property real hitTime
                 required property int index
                 // "" sin proxy, "ready" o el porcentaje mientras se crea.
                 readonly property string proxy: bin.project.proxyRevision >= 0 && tile.hasVideo ? bin.project.proxyState(tile.mediaId) : ""
@@ -179,6 +276,18 @@ Rectangle {
                         font.pixelSize: Theme.fontSmall + 1
                         elide: Text.ElideMiddle
                     }
+                    Text {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: 6
+                        anchors.bottomMargin: 4
+                        text: tile.hitText !== "" ? "«" + tile.hitText + "» · " + Format.duration(tile.hitTime) : tile.tags.join(" · ")
+                        color: tile.hitText !== "" ? Theme.accent : Theme.textMuted
+                        font.pixelSize: Theme.fontSmall
+                        elide: Text.ElideRight
+                        visible: text !== ""
+                    }
 
                     HoverHandler { id: hover }
                     ToolTip.visible: hover.hovered && !dragArea.drag.active
@@ -209,6 +318,15 @@ Rectangle {
                         id: contextMenu
                         MenuItem { text: qsTr("Vista previa"); onTriggered: bin.previewRequested(tile.mediaId) }
                         MenuItem { text: qsTr("Añadir a la línea de tiempo"); onTriggered: bin.project.appendToTimeline(tile.mediaId) }
+                        MenuItem {
+                            text: bin.picked.length >= 2 && tile.isPicked ? qsTr("Añadir etiquetas a los %1 elegidos…").arg(bin.picked.length)
+                                                                           : qsTr("Etiquetas…")
+                            onTriggered: {
+                                tagsDialog.ids = bin.picked.length >= 2 && tile.isPicked ? bin.picked : [tile.mediaId]
+                                tagsDialog.adding = tagsDialog.ids.length > 1
+                                tagsDialog.open()
+                            }
+                        }
                         MenuSeparator {}
                         MenuItem {
                             text: bin.picked.length >= 2 ? qsTr("Crear multicámara con los %1 elegidos (sincronizar por el audio)").arg(bin.picked.length)
@@ -259,13 +377,15 @@ Rectangle {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
-                    text: qsTr("Importa videos, audio o imágenes, o arrástralos aquí desde el explorador.")
+                    text: bin.project.mediaFilter !== "" ? qsTr("Ningún medio coincide con la búsqueda.")
+                                                          : qsTr("Importa videos, audio o imágenes, o arrástralos aquí desde el explorador.")
                     color: Theme.textMuted
                     font.pixelSize: Theme.fontSmall + 1
                 }
                 Button {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: qsTr("Importar medios…")
+                    visible: bin.project.mediaFilter === ""
                     focusPolicy: Qt.NoFocus
                     onClicked: bin.importRequested()
                 }

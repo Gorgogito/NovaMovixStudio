@@ -95,6 +95,8 @@ struct MediaItem {
     bool isStill = false;  // imagen fija: sin duración propia, se puede alargar sin límite
     // Transcripción del audio (inmutable y compartida: las instantáneas del historial no la copian).
     TranscriptRef transcript;
+    // Etiquetas puestas a mano (ver core/MediaSearch.h); las automáticas se calculan al vuelo.
+    std::vector<std::string> tags;
     bool operator==(const MediaItem&) const = default;
 };
 
