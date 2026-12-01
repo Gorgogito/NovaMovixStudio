@@ -5,17 +5,18 @@ Antes **MovixStudio** (las versiones publicadas hasta la 0.4.0 llevan ese nombre
 Editor de video de escritorio **libre y de código abierto** (GPLv3): sin suscripciones, sin marcas
 de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, sin servicios de pago.
 
-> **Versión 0.6.0** — primera parte de la fase F8 (efectos, transiciones y composición) del
+> **Versión 0.7.0** — fase F8 (efectos, transiciones, títulos y elementos) del
 > [plan](docs/COMPARATIVA_FILMORA.md) para igualar a Filmora. IA local con aceleración por GPU
 > 100 % libre (Vulkan/WebGPU). Descargas en
 > [Releases](https://github.com/Gorgogito/NovaMovixStudio/releases); consulta la
 > [hoja de ruta](docs/ROADMAP.md).
 
-**En desarrollo (aún sin publicar)**
+**Novedades de la 0.7.0**
 - Títulos con **degradado**, **brillo**, **texto en curva** y separación de letras, y **30
   plantillas** nuevas por categorías, con búsqueda y favoritas.
 - **Formas** y **dibujo** sobre el visor (pluma y lápiz), **stickers animados** (20 incluidos y los
   Lottie que importes) y **pantalla dividida** con 18 disposiciones.
+- Mover un clip o una máscara arrastrando en el visor se deshace de una sola vez.
 
 **Novedades de la 0.6.0**
 - **48 efectos propios** en la GPU (desenfoques, color, luz, estilo, distorsión y retro),
