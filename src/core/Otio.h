@@ -23,6 +23,8 @@ inline constexpr const char* kOtioExtension = "otio";
 inline constexpr const char* kTitleGeneratorKind = "MovixStudioTitle";
 inline constexpr const char* kAdjustmentGeneratorKind = "MovixStudioAdjustment"; // capa de ajuste
 inline constexpr const char* kOfxGeneratorKind = "MovixStudioOpenFX"; // generador OpenFX (plugin y parámetros)
+inline constexpr const char* kShapeGeneratorKind = "MovixStudioShape";
+inline constexpr const char* kStickerGeneratorKind = "MovixStudioSticker";
 
 // Los demás editores no entienden los títulos de Nova MovixStudio. Con `write`, cada título distinto se
 // guarda como imagen PNG en `folder` y su clip la referencia como a cualquier imagen; los metadatos

@@ -2,7 +2,8 @@
 add_library(movix_render STATIC
     Compositor.h Compositor.cpp
     OffscreenRenderer.h OffscreenRenderer.cpp
-    TitleRenderer.h TitleRenderer.cpp
+    GraphicsRenderer.h TitleRenderer.cpp ShapeRenderer.cpp StickerRenderer.cpp
+    PaintUtils.h PaintUtils.cpp
     MaskRenderer.h MaskRenderer.cpp
     EffectPlan.h EffectPlan.cpp
 )
@@ -10,6 +11,20 @@ add_library(movix_render STATIC
 target_include_directories(movix_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 # QRhi (rhi/qrhi.h) se distribuye con los headers privados de QtGui en Qt 6.8.
 target_link_libraries(movix_render PUBLIC movix_engine Qt6::Gui Qt6::GuiPrivate)
+
+# ThorVG (MIT) dibuja los stickers animados (Lottie). No trae paquete de CMake.
+find_path(THORVG_INCLUDE_DIR thorvg.h PATH_SUFFIXES thorvg-1 REQUIRED)
+find_library(THORVG_LIBRARY thorvg-1 REQUIRED)
+target_include_directories(movix_render PRIVATE ${THORVG_INCLUDE_DIR})
+target_link_libraries(movix_render PRIVATE ${THORVG_LIBRARY})
+
+# Stickers incluidos (los genera scripts/generar-stickers.py).
+file(GLOB _stickers CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/stickers/*.json")
+qt_add_resources(movix_render "movix_stickers"
+    PREFIX "/movix"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}"
+    FILES ${_stickers}
+)
 
 # PRECOMPILE: en Windows el HLSL se compila aquí (fxc) y no al usar cada sombreador por primera vez.
 qt_add_shaders(movix_render "movix_shaders"

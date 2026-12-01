@@ -11,7 +11,7 @@ qt_add_executable(MovixStudio WIN32
     LibraryPreviews.h LibraryPreviews.cpp
     Waveform.h Waveform.cpp
     TimelineModels.h TimelineModels.cpp
-    ProjectController.h ProjectController.cpp ProjectControllerColor.cpp ProjectControllerOfx.cpp ProjectControllerEffects.cpp
+    ProjectController.h ProjectController.cpp ProjectControllerColor.cpp ProjectControllerOfx.cpp ProjectControllerEffects.cpp ProjectControllerElements.cpp
     OfxOverlayItem.h OfxOverlayItem.cpp
     ExportController.h ExportController.cpp
     VoiceoverController.h VoiceoverController.cpp
@@ -71,6 +71,8 @@ qt_add_qml_module(MovixStudio
         qml/PropertyRow.qml
         qml/LibraryPanel.qml
         qml/TransformOverlay.qml
+        qml/DrawOverlay.qml
+        qml/GraphicPanel.qml
         qml/ScopesPanel.qml
         qml/ColorPanel.qml
         qml/ColorWheel.qml

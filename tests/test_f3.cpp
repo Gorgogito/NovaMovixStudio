@@ -5,7 +5,7 @@
 #include "core/Timeline.h"
 #include "engine/Sources.h"
 #include "render/OffscreenRenderer.h"
-#include "render/TitleRenderer.h"
+#include "render/GraphicsRenderer.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -624,7 +624,7 @@ TEST_CASE("El motor genera la LUT de la corrección y la reutiliza", "[engine][f
     g.lutPath = "D:/no/existe.cube"; // ilegible: se ignora y se aplica el resto
     REQUIRE(edit::setColorGrade(p, clip, g));
     engine::VideoSources sources;
-    sources.setTitleRenderer(std::make_shared<render::QtTitleRenderer>());
+    sources.setGraphicsRenderer(std::make_shared<render::QtGraphicsRenderer>());
     const auto a = sources.build(p, 0);
     const auto b = sources.build(p, 1);
     REQUIRE(a.layers.size() == 1);

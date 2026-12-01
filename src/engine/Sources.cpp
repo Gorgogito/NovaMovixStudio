@@ -37,6 +37,7 @@ void VideoSources::clear()
     m_readers.clear();
     m_stills.clear();
     m_titleCache.clear();
+    m_shapeCache.clear();
     m_lutCache.clear();
     m_cubeFiles.clear();
     m_maskCache.clear();
@@ -157,15 +158,29 @@ std::shared_ptr<const media::VideoFrame> VideoSources::still(const std::string& 
 
 std::shared_ptr<const media::VideoFrame> VideoSources::title(const core::TitleStyle& style, int w, int h, int chars)
 {
-    if (!m_titles)
+    if (!m_graphics)
         return nullptr;
     for (const CachedTitle& c : m_titleCache)
         if (c.width == w && c.height == h && c.chars == chars && c.style == style)
             return c.frame;
-    auto frame = m_titles->render(style, w, h, chars);
+    auto frame = m_graphics->render(style, w, h, chars);
     if (m_titleCache.size() > 32)
         m_titleCache.erase(m_titleCache.begin());
     m_titleCache.push_back({style, w, h, chars, frame});
+    return frame;
+}
+
+std::shared_ptr<const media::VideoFrame> VideoSources::shape(const core::ShapeStyle& style, int w, int h, double progress)
+{
+    if (!m_graphics)
+        return nullptr;
+    for (const CachedShape& c : m_shapeCache)
+        if (c.width == w && c.height == h && c.progress == progress && c.style == style)
+            return c.frame;
+    auto frame = m_graphics->shape(style, w, h, progress);
+    if (m_shapeCache.size() >= 32)
+        m_shapeCache.erase(m_shapeCache.begin());
+    m_shapeCache.push_back({style, w, h, progress, frame});
     return frame;
 }
 
@@ -173,6 +188,10 @@ std::shared_ptr<const media::VideoFrame> VideoSources::frame(const core::VideoLa
 {
     if (layer.title)
         return title(*layer.title, canvasWidth, canvasHeight, layer.titleChars);
+    if (layer.shape)
+        return shape(*layer.shape, canvasWidth, canvasHeight, layer.shapeProgress);
+    if (layer.sticker) // el renderizador guarda sus animaciones y el último dibujo de cada una
+        return m_graphics ? m_graphics->sticker(*layer.sticker, canvasWidth, canvasHeight, layer.stickerSeconds) : nullptr;
     if (layer.generator)
         return generated(layer, canvasWidth, canvasHeight);
     if (!layer.media)

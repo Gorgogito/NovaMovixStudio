@@ -1,5 +1,7 @@
 #include "core/ProjectFile.h"
 
+#include "core/Shapes.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -24,6 +26,8 @@ const char* const kBlendNames[] = {"normal",    "multiply",  "screen",    "overl
                                    "colorBurn", "hardLight", "softLight", "difference", "exclusion", "add",     "subtract"};
 const char* const kMaskNames[] = {"none", "rectangle", "ellipse", "linear", "path"};
 const char* const kMaskModeNames[] = {"add", "subtract", "intersect"};
+const char* const kShapeNames[] = {"rectangle", "ellipse", "polygon", "star", "line", "arrow", "bubble", "heart", "path"};
+static_assert(std::size(kShapeNames) == kShapeKindCount);
 const char* const kColorModeNames[] = {"sdr", "pq", "hlg"};
 const char* const kTextAnimationNames[] = {"none", "fade", "slideUp", "slideDown", "slideLeft", "slideRight", "zoom", "typewriter"};
 const char* const kAnimationSlotNames[] = {"in", "out", "combo"};
@@ -152,6 +156,79 @@ TitleStyle titleFromJson(const QJsonObject& o)
     s.curve = std::clamp(o["curve"].toDouble(s.curve), -360.0, 360.0);
     s.spacing = std::clamp(o["spacing"].toDouble(s.spacing), -0.1, 1.0);
     return s;
+}
+
+QJsonObject shapeToJson(const ShapeStyle& s)
+{
+    QJsonObject o{
+        {"kind", QLatin1String(kShapeNames[int(s.kind)])},
+        {"width", s.width},
+        {"height", s.height},
+        {"fill", argb(s.fill)},
+        {"fill2", argb(s.fill2)},
+        {"gradientAngle", s.gradientAngle},
+        {"stroke", argb(s.stroke)},
+        {"strokeWidth", s.strokeWidth},
+        {"dash", s.dash},
+        {"radius", s.radius},
+        {"sides", s.sides},
+        {"inner", s.inner},
+        {"shadow", s.shadow},
+        {"glow", s.glow},
+        {"glowColor", argb(s.glowColor)},
+        {"drawSeconds", s.drawSeconds},
+    };
+    if (s.kind == ShapeKind::Path) {
+        QJsonArray points;
+        for (const PathPoint& p : s.points)
+            points.append(QJsonArray{p.x, p.y, p.inX, p.inY, p.outX, p.outY});
+        o["points"] = points;
+        o["closed"] = s.closed;
+    }
+    return o;
+}
+
+ShapeStyle shapeFromJson(const QJsonObject& o)
+{
+    ShapeStyle s;
+    s.kind = enumFromName(o["kind"].toString(), kShapeNames, ShapeKind::Rectangle);
+    s.width = o["width"].toDouble(s.width);
+    s.height = o["height"].toDouble(s.height);
+    s.fill = argbFromJson(o["fill"], s.fill);
+    s.fill2 = argbFromJson(o["fill2"], s.fill2);
+    s.gradientAngle = o["gradientAngle"].toDouble(s.gradientAngle);
+    s.stroke = argbFromJson(o["stroke"], s.stroke);
+    s.strokeWidth = o["strokeWidth"].toDouble(s.strokeWidth);
+    s.dash = o["dash"].toDouble(s.dash);
+    s.radius = o["radius"].toDouble(s.radius);
+    s.sides = o["sides"].toInt(s.sides);
+    s.inner = o["inner"].toDouble(s.inner);
+    s.shadow = o["shadow"].toBool(s.shadow);
+    s.glow = o["glow"].toDouble(s.glow);
+    s.glowColor = argbFromJson(o["glowColor"], s.glowColor);
+    s.drawSeconds = o["drawSeconds"].toDouble(s.drawSeconds);
+    for (const QJsonValue& v : o["points"].toArray()) {
+        const QJsonArray a = v.toArray();
+        s.points.push_back({a.at(0).toDouble(), a.at(1).toDouble(), a.at(2).toDouble(), a.at(3).toDouble(), a.at(4).toDouble(),
+                            a.at(5).toDouble()});
+    }
+    s.closed = o["closed"].toBool(true);
+    return sanitizedShape(std::move(s));
+}
+
+QJsonObject stickerToJson(const StickerStyle& s)
+{
+    return QJsonObject{{"source", QString::fromStdString(s.source)}, {"size", s.size}, {"speed", s.speed}, {"loop", s.loop}};
+}
+
+StickerStyle stickerFromJson(const QJsonObject& o)
+{
+    StickerStyle s;
+    s.source = o["source"].toString().toStdString();
+    s.size = o["size"].toDouble(s.size);
+    s.speed = o["speed"].toDouble(s.speed);
+    s.loop = o["loop"].toBool(s.loop);
+    return sanitizedSticker(s);
 }
 
 QJsonObject animationsToJson(const std::array<ClipAnimation, kAnimationSlots>& animations)
@@ -486,6 +563,10 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
             o["generator"] = ofxEffectToJson(*c.generator);
         if (c.adjustment)
             o["adjustment"] = true;
+        if (c.shape)
+            o["shape"] = shapeToJson(*c.shape);
+        if (c.sticker)
+            o["sticker"] = stickerToJson(*c.sticker);
         if (c.trackMatte != TrackMatte::None)
             o["trackMatte"] = QLatin1String(kTrackMatteNames[int(c.trackMatte)]);
         if (c.motionBlur > 0)
@@ -645,6 +726,10 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
             clip.title = titleFromJson(c["title"].toObject());
         else if (c.contains("generator"))
             clip.generator = ofxEffectFromJson(c["generator"].toObject());
+        else if (c.contains("shape"))
+            clip.shape = shapeFromJson(c["shape"].toObject());
+        else if (c.contains("sticker"))
+            clip.sticker = stickerFromJson(c["sticker"].toObject());
         else
             clip.adjustment = c["adjustment"].toBool();
         clip.trackMatte = enumFromName(c["trackMatte"].toString(), kTrackMatteNames, TrackMatte::None);

@@ -14,7 +14,9 @@ Rectangle {
     property string mimeValue
     property bool favoritable: false
     property bool favorite: false
-    property bool removable: false   // plantilla del usuario: clic derecho para eliminarla
+    property bool removable: false   // elemento del usuario: clic derecho para eliminarlo
+    property string removeText: qsTr("Eliminar plantilla")
+    property string removeHint: qsTr("%1 (plantilla propia: clic derecho para eliminarla)")
     property bool selected: false    // es la elegida (borde resaltado)
     property bool singleClick: false // se activa con un clic en vez de dos
     signal activated()
@@ -95,7 +97,7 @@ Rectangle {
     }
     ToolTip.visible: hover.hovered && !star.hovered
     ToolTip.delay: 900
-    ToolTip.text: card.removable ? qsTr("%1 (plantilla propia: clic derecho para eliminarla)").arg(card.label) : card.label
+    ToolTip.text: card.removable ? card.removeHint.arg(card.label) : card.label
 
     MouseArea {
         id: dragArea
@@ -143,7 +145,7 @@ Rectangle {
         MenuItem {
             visible: card.removable
             height: visible ? implicitHeight : 0
-            text: qsTr("Eliminar plantilla")
+            text: card.removeText
             onTriggered: card.removeRequested()
         }
     }

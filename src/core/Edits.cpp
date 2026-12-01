@@ -1,6 +1,7 @@
 #include "core/Edits.h"
 
 #include "core/Animations.h"
+#include "core/Shapes.h"
 #include "core/Transitions.h"
 
 #include <algorithm>
@@ -1153,6 +1154,148 @@ Id placeGenerator(Project& p, Id trackId, FramePos start, FramePos duration, con
     c.duration = duration;
     c.generator = OfxEffect{pluginId, true, {}};
     return placePrepared(p, *t, std::move(c), mode);
+}
+
+Id placeShape(Project& p, Id trackId, FramePos start, FramePos duration, const ShapeStyle& style, PlaceMode mode)
+{
+    Track* t = p.findTrack(trackId);
+    if (!t || t->locked || t->kind != TrackKind::Video || start < 0 || duration <= 0)
+        return kNoId;
+    Clip c;
+    c.id = p.newId();
+    c.start = start;
+    c.duration = duration;
+    c.shape = sanitizedShape(style);
+    return placePrepared(p, *t, std::move(c), mode);
+}
+
+Id placeSticker(Project& p, Id trackId, FramePos start, FramePos duration, const StickerStyle& style, PlaceMode mode)
+{
+    Track* t = p.findTrack(trackId);
+    if (!t || t->locked || t->kind != TrackKind::Video || start < 0 || duration <= 0 || style.source.empty())
+        return kNoId;
+    Clip c;
+    c.id = p.newId();
+    c.start = start;
+    c.duration = duration;
+    c.sticker = sanitizedSticker(style);
+    return placePrepared(p, *t, std::move(c), mode);
+}
+
+bool setShapeStyle(Project& p, Id clipId, const ShapeStyle& style)
+{
+    Clip* c = nullptr;
+    if (!isEditableVideoClip(p, clipId, c) || !c->shape)
+        return false;
+    ShapeStyle s = sanitizedShape(style);
+    if (*c->shape == s)
+        return false;
+    c->shape = std::move(s);
+    return true;
+}
+
+bool setStickerStyle(Project& p, Id clipId, const StickerStyle& style)
+{
+    Clip* c = nullptr;
+    if (!isEditableVideoClip(p, clipId, c) || !c->sticker || style.source.empty())
+        return false;
+    const StickerStyle s = sanitizedSticker(style);
+    if (*c->sticker == s)
+        return false;
+    c->sticker = s;
+    return true;
+}
+
+int applyLayout(Project& p, const std::vector<Id>& clipIds, const SplitLayout& layout, double gap)
+{
+    struct Pick {
+        size_t track;
+        Clip clip;
+    };
+    std::vector<Pick> picks;
+    const std::set<Id> wanted(clipIds.begin(), clipIds.end());
+    for (size_t ti = 0; ti < p.videoTracks.size(); ++ti)
+        for (const Clip& c : p.videoTracks[ti].clips)
+            if (wanted.contains(c.id) && !c.adjustment && !p.videoTracks[ti].locked)
+                picks.push_back({ti, c});
+    if (picks.empty() || layout.cells.empty())
+        return 0;
+    // De abajo arriba y, en la misma pista, en orden.
+    std::sort(picks.begin(), picks.end(),
+              [](const Pick& a, const Pick& b) { return std::pair(a.track, a.clip.start) < std::pair(b.track, b.clip.start); });
+    if (picks.size() > layout.cells.size())
+        picks.resize(layout.cells.size());
+
+    const Project before = p;
+    // ¿Se ven ya a la vez, cada uno en su pista?
+    bool together = true;
+    for (size_t i = 0; i < picks.size(); ++i)
+        for (size_t j = i + 1; j < picks.size(); ++j)
+            together = together && picks[i].track != picks[j].track && picks[i].clip.start < picks[j].clip.end()
+                       && picks[j].clip.start < picks[i].clip.end();
+    if (!together) {
+        FramePos start = picks.front().clip.start;
+        for (const Pick& pk : picks)
+            start = std::min(start, pk.clip.start);
+        std::set<Id> moving;
+        for (const Pick& pk : picks)
+            moving.insert(pk.clip.id);
+        for (Track& t : p.videoTracks)
+            std::erase_if(t.clips, [&](const Clip& c) { return moving.contains(c.id); });
+        // Cada uno en la primera pista libre por encima de la del anterior (se crean las que falten).
+        size_t track = picks.front().track;
+        for (Pick& pk : picks) {
+            pk.clip.start = start;
+            pk.clip.transitionIn = {};
+            while (track < p.videoTracks.size()
+                   && (p.videoTracks[track].locked || !rangeFree(p.videoTracks[track], start, pk.clip.end())))
+                ++track;
+            if (track >= p.videoTracks.size()) {
+                addTrack(p, TrackKind::Video);
+                track = p.videoTracks.size() - 1;
+            }
+            insertSorted(p.videoTracks[track], pk.clip);
+            pk.track = track++;
+        }
+    }
+
+    const double width = p.settings.width, height = p.settings.height;
+    // La mitad de la separación alrededor de todo y otra media alrededor de cada celda: entre dos
+    // celdas y hasta el borde queda la misma.
+    const double half = std::clamp(gap, 0.0, 0.2) * height / 2.0;
+    int placed = 0;
+    for (size_t i = 0; i < picks.size(); ++i) {
+        Clip* c = p.findClip(picks[i].clip.id);
+        if (!c)
+            continue;
+        const LayoutCell& cell = layout.cells[i];
+        const double areaW = width - 2 * half, areaH = height - 2 * half;
+        const double cw = std::max(1.0, cell.width * areaW - 2 * half), ch = std::max(1.0, cell.height * areaH - 2 * half);
+        const double cx = half + (cell.x + cell.width / 2) * areaW, cy = half + (cell.y + cell.height / 2) * areaH;
+        // La imagen ajustada al lienzo (como se ve con escala 1).
+        double aspect = width / height;
+        if (const MediaItem* m = c->isGenerated() ? nullptr : p.findMedia(c->mediaId); m && m->width > 0 && m->height > 0)
+            aspect = double(m->width) / double(m->height);
+        const double fitW = std::min(width, height * aspect), fitH = fitW / aspect;
+        // Cubre la celda y se recorta por igual lo que sobra: el centro sigue en el de la celda.
+        const double scale = std::max(cw / fitW, ch / fitH);
+        const double cropX = std::max(0.0, (1.0 - cw / (fitW * scale)) / 2.0);
+        const double cropY = std::max(0.0, (1.0 - ch / (fitH * scale)) / 2.0);
+        Transform& t = c->transform;
+        t.x = Animated(cx / width - 0.5);
+        t.y = Animated(cy / height - 0.5);
+        t.scale = Animated(scale);
+        t.rotation = Animated(0.0);
+        t.anchorX = Animated(0.5);
+        t.anchorY = Animated(0.5);
+        t.cropLeft = Animated(cropX);
+        t.cropRight = Animated(cropX);
+        t.cropTop = Animated(cropY);
+        t.cropBottom = Animated(cropY);
+        ++placed;
+    }
+    normalize(p);
+    return p == before ? 0 : placed;
 }
 
 int addMarkers(Project& p, const std::vector<FramePos>& frames, const std::string& label, std::uint32_t color)

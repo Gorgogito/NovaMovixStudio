@@ -1,11 +1,12 @@
-#include "render/TitleRenderer.h"
+#include "render/GraphicsRenderer.h"
+
+#include "render/PaintUtils.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QFont>
 #include <QFontMetricsF>
 #include <QImage>
-#include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
 #include <QTextBoundaryFinder>
@@ -13,18 +14,12 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <numbers>
 #include <vector>
 
 namespace movix::render {
 
 namespace {
-
-QColor fromArgb(std::uint32_t c)
-{
-    return QColor::fromRgba(QRgb(c));
-}
 
 int codePointCount(QStringView s)
 {
@@ -138,91 +133,9 @@ TextShape layoutText(const core::TitleStyle& s, const QFont& font, double spacin
     return shape;
 }
 
-// Media móvil de radio `r` a lo largo de `count` valores separados `stride` (fuera hay ceros).
-void boxBlur(float* data, int count, int stride, int r, std::vector<float>& line)
-{
-    line.resize(size_t(count));
-    for (int i = 0; i < count; ++i)
-        line[size_t(i)] = data[i * stride];
-    float sum = 0;
-    for (int i = 0; i < std::min(r, count); ++i)
-        sum += line[size_t(i)];
-    for (int i = 0; i < count; ++i) {
-        if (i + r < count)
-            sum += line[size_t(i + r)];
-        if (i - r - 1 >= 0)
-            sum -= line[size_t(i - r - 1)];
-        data[i * stride] = sum / float(2 * r + 1);
-    }
-}
-
-// Brillo alrededor del texto: su silueta, ensanchada `spread` píxeles, desenfocada y teñida. Con un
-// alcance grande se calcula reducida.
-void drawGlow(QPainter& painter, const QPainterPath& path, double reach, double spread, QColor color, QSize canvas)
-{
-    const int step = std::max(1, int(reach / 8.0));
-    const double margin = 2.0 * reach + spread;
-    const QRect area = path.boundingRect().adjusted(-margin, -margin, margin, margin).toAlignedRect().intersected(
-        QRect(QPoint(0, 0), canvas));
-    if (area.isEmpty())
-        return;
-    const int w = (area.width() + step - 1) / step, h = (area.height() + step - 1) / step;
-    QImage silhouette(w, h, QImage::Format_ARGB32_Premultiplied);
-    silhouette.fill(Qt::transparent);
-    {
-        QPainter p(&silhouette);
-        p.setRenderHint(QPainter::Antialiasing);
-        p.scale(1.0 / step, 1.0 / step);
-        p.translate(-area.topLeft());
-        p.setPen(QPen(Qt::white, std::max(0.0, 2.0 * spread), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        p.setBrush(Qt::white);
-        p.drawPath(path);
-    }
-    std::vector<float> alpha(size_t(w) * size_t(h));
-    for (int y = 0; y < h; ++y) {
-        const auto* row = reinterpret_cast<const QRgb*>(silhouette.constScanLine(y));
-        for (int x = 0; x < w; ++x)
-            alpha[size_t(y) * size_t(w) + size_t(x)] = float(qAlpha(row[x])) / 255.0f;
-    }
-    // Tres medias móviles seguidas se parecen a un desenfoque gaussiano.
-    const int r = std::max(1, int(std::lround(reach / step / 2.0)));
-    std::vector<float> line;
-    for (int pass = 0; pass < 3; ++pass) {
-        for (int y = 0; y < h; ++y)
-            boxBlur(alpha.data() + size_t(y) * size_t(w), w, 1, r, line);
-        for (int x = 0; x < w; ++x)
-            boxBlur(alpha.data() + x, h, w, r, line);
-    }
-    const float strength = 2.0f * float(color.alphaF()); // reforzado: se nota junto a las letras
-    for (int y = 0; y < h; ++y) {
-        auto* row = reinterpret_cast<QRgb*>(silhouette.scanLine(y));
-        for (int x = 0; x < w; ++x) {
-            const float a = std::min(1.0f, alpha[size_t(y) * size_t(w) + size_t(x)] * strength);
-            row[x] = qRgba(int(std::lround(float(color.red()) * a)), int(std::lround(float(color.green()) * a)),
-                           int(std::lround(float(color.blue()) * a)), int(std::lround(255.0f * a)));
-        }
-    }
-    painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    painter.drawImage(QRectF(area.topLeft(), QSizeF(w * step, h * step)), silhouette);
-}
-
-// Color liso o degradado que cruza lo que ocupa el texto en la dirección pedida.
-QBrush textBrush(const core::TitleStyle& s, const QRectF& area)
-{
-    if ((s.color2 >> 24) == 0)
-        return fromArgb(s.color);
-    const double a = s.gradientAngle * std::numbers::pi / 180.0;
-    const QPointF direction(std::cos(a), std::sin(a));
-    const double half = (std::abs(direction.x()) * area.width() + std::abs(direction.y()) * area.height()) / 2;
-    QLinearGradient gradient(area.center() - direction * half, area.center() + direction * half);
-    gradient.setColorAt(0.0, fromArgb(s.color));
-    gradient.setColorAt(1.0, fromArgb(s.color2));
-    return gradient;
-}
-
 } // namespace
 
-std::shared_ptr<const media::VideoFrame> QtTitleRenderer::render(const core::TitleStyle& s, int w, int h, int visibleChars)
+std::shared_ptr<const media::VideoFrame> QtGraphicsRenderer::render(const core::TitleStyle& s, int w, int h, int visibleChars)
 {
     QImage image(w, h, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
@@ -261,27 +174,18 @@ std::shared_ptr<const media::VideoFrame> QtTitleRenderer::render(const core::Tit
             painter.strokePath(shape.shown, pen); // el relleno posterior tapa la mitad interior del trazo
         }
         painter.setPen(Qt::NoPen);
-        painter.setBrush(textBrush(s, shape.ink));
+        painter.setBrush(gradientBrush(s.color, s.color2, s.gradientAngle, shape.ink));
         painter.drawPath(shape.shown);
     }
 
-    // RGBA sin premultiplicar, como esperan el compositor y la mezcla "sobre".
-    const QImage rgba = image.convertToFormat(QImage::Format_RGBA8888);
-    auto frame = std::make_shared<media::VideoFrame>();
-    frame->format = media::PixelFormat::RGBA;
-    frame->width = w;
-    frame->height = h;
-    frame->rgba.resize(size_t(w) * size_t(h) * 4);
-    for (int row = 0; row < h; ++row)
-        std::memcpy(frame->rgba.data() + size_t(row) * size_t(w) * 4, rgba.constScanLine(row), size_t(w) * 4);
-    return frame;
+    return toFrame(image);
 }
 
 bool writeTitlePng(const core::TitleStyle& style, int width, int height, const QString& path)
 {
     if (width <= 0 || height <= 0 || !QDir().mkpath(QFileInfo(path).absolutePath()))
         return false;
-    const auto frame = QtTitleRenderer().render(style, width, height);
+    const auto frame = QtGraphicsRenderer().render(style, width, height);
     const QImage image(frame->rgba.data(), frame->width, frame->height, frame->width * 4, QImage::Format_RGBA8888);
     return image.save(path, "PNG");
 }

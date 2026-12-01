@@ -5,7 +5,7 @@
 #include "core/Otio.h"
 #include "core/ProjectFile.h"
 #include "core/TitleTemplates.h"
-#include "render/TitleRenderer.h"
+#include "render/GraphicsRenderer.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -53,7 +53,7 @@ TitleStyle plain(const std::string& text, double size = 0.2)
 
 QImage draw(const TitleStyle& s, int w = W, int h = H, int chars = -1)
 {
-    const auto frame = render::QtTitleRenderer().render(s, w, h, chars);
+    const auto frame = render::QtGraphicsRenderer().render(s, w, h, chars);
     return QImage(frame->rgba.data(), frame->width, frame->height, frame->width * 4, QImage::Format_RGBA8888).copy();
 }
 

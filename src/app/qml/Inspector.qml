@@ -28,8 +28,11 @@ Rectangle {
     property bool pickingKey: false
     property bool pickingObject: false // esperando el clic sobre el objeto que se recortará (SAM 2)
     property int maskIndex: 0
+    property bool editingPoints: false // los puntos de un trazado, en el visor
+    readonly property bool graphic: info.isShape === true || info.isSticker === true
     // Qué edita el recuadro del visor según la pestaña.
     readonly property string overlayMode: !videoClip ? "transform"
+                                          : (tab === 0 && editingPoints && info.shape?.kind === 8) ? "shape"
                                           : adjustment && !(tab === 2 && maskIndex < (info.masks ?? []).length) ? "none"
                                           : pickingKey ? "pick"
                                           : pickingObject ? "pickObject"
@@ -40,6 +43,10 @@ Rectangle {
             pickingObject = false
         }
         maskIndex = Math.max(0, Math.min(maskIndex, (info.masks ?? []).length - 1))
+        if (info.clipId !== editedClip) {
+            editedClip = info.clipId
+            editingPoints = false
+        }
         if (adjustment && tab === 3)
             tab = 0
     }
@@ -47,6 +54,8 @@ Rectangle {
         pickingKey = false
         pickingObject = false
     }
+
+    property var editedClip // el del que se editaban los puntos
 
     function refresh() {
         info = selectedCount === 1 ? project.clipInfo(project.selection[0]) : ({})
@@ -178,7 +187,10 @@ Rectangle {
                 visible: inspector.hasClip && (!inspector.videoClip || inspector.tab === 0)
                 spacing: 6
 
-                SectionTitle { text: inspector.info.isTitle ? qsTr("Título") : inspector.adjustment ? qsTr("Capa de ajuste") : qsTr("Clip") }
+                SectionTitle {
+                    text: inspector.info.isTitle ? qsTr("Título") : inspector.adjustment ? qsTr("Capa de ajuste")
+                          : inspector.info.isShape ? qsTr("Forma") : inspector.info.isSticker ? qsTr("Sticker") : qsTr("Clip")
+                }
                 Text {
                     Layout.fillWidth: true
                     visible: inspector.adjustment
@@ -190,7 +202,12 @@ Rectangle {
                 InfoRow {
                     label: inspector.info.isGenerator ? qsTr("Generador") : inspector.info.isCompound ? qsTr("Secuencia") : qsTr("Medio")
                     value: inspector.info.name ?? ""
-                    visible: !inspector.info.isTitle && !inspector.adjustment
+                    visible: !inspector.info.isTitle && !inspector.adjustment && !inspector.graphic
+                }
+                InfoRow {
+                    visible: inspector.info.isSticker === true
+                    label: qsTr("Nombre")
+                    value: inspector.info.name ?? ""
                 }
                 Button {
                     visible: inspector.info.isCompound === true
@@ -242,6 +259,16 @@ Rectangle {
                     visible: inspector.info.isGenerator === true
                     project: inspector.project
                     info: inspector.info
+                }
+
+                // ---- Forma o sticker ----
+                GraphicPanel {
+                    Layout.fillWidth: true
+                    visible: inspector.graphic
+                    project: inspector.project
+                    info: inspector.info
+                    editingPoints: inspector.editingPoints
+                    onEditPointsToggled: (on) => inspector.editingPoints = on
                 }
 
                 // ---- Texto del título ----
@@ -674,6 +701,7 @@ Rectangle {
                 ColumnLayout {
                     Layout.fillWidth: true
                     visible: !inspector.info.isTitle && !inspector.info.isGenerator && !inspector.adjustment && !inspector.info.isStill
+                             && !inspector.graphic
                              && !inspector.info.freeze
                     SectionTitle { text: qsTr("Velocidad") }
                     RowLayout {

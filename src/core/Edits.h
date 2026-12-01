@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/Layouts.h"
 #include "core/Project.h"
 #include "core/Transcript.h"
 
@@ -58,6 +59,20 @@ Id placeTitle(Project& p, Id trackId, FramePos start, FramePos duration, const T
 Id placeAdjustment(Project& p, Id trackId, FramePos start, FramePos duration, PlaceMode mode);
 Id placeGenerator(Project& p, Id trackId, FramePos start, FramePos duration, const std::string& pluginId,
                   PlaceMode mode = PlaceMode::Overwrite);
+Id placeShape(Project& p, Id trackId, FramePos start, FramePos duration, const ShapeStyle& style,
+              PlaceMode mode = PlaceMode::Overwrite);
+Id placeSticker(Project& p, Id trackId, FramePos start, FramePos duration, const StickerStyle& style,
+                PlaceMode mode = PlaceMode::Overwrite);
+// Sustituyen la forma o el sticker de un clip que ya lo es, con sus valores dentro de los límites.
+bool setShapeStyle(Project& p, Id clipId, const ShapeStyle& style);
+bool setStickerStyle(Project& p, Id clipId, const StickerStyle& style);
+
+// Pantalla dividida (core/Layouts.h): coloca cada clip de video de la selección en una celda,
+// cubriéndola y recortando lo que sobra, con `gap` de separación (fracción del alto del lienzo).
+// La celda 0 es la del clip de la pista más baja. Si no se ven a la vez o comparten pista, se apilan
+// en pistas distintas a partir del que empieza antes. Los que sobran no cambian.
+// Devuelve cuántos clips se colocaron (0 = no hubo cambio).
+int applyLayout(Project& p, const std::vector<Id>& clipIds, const SplitLayout& layout, double gap = 0.0);
 
 // Desplaza clips `delta` fotogramas y `trackOffset` pistas (dentro del mismo tipo).
 // Si algún clip quedaría antes de 0, el desplazamiento se limita para todos.

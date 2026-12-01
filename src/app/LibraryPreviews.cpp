@@ -2,11 +2,14 @@
 
 #include "core/Animations.h"
 #include "core/ClipEffects.h"
+#include "core/Edits.h"
+#include "core/Layouts.h"
 #include "core/ProjectFile.h"
+#include "core/Shapes.h"
 #include "core/Timeline.h"
 #include "core/Transitions.h"
 #include "render/OffscreenRenderer.h"
-#include "render/TitleRenderer.h"
+#include "render/GraphicsRenderer.h"
 
 #include <QPainter>
 #include <QPainterPath>
@@ -102,6 +105,35 @@ engine::LayerFrame imageLayer(core::Id id, std::shared_ptr<const media::VideoFra
     return layer;
 }
 
+// Los huecos de una pantalla dividida, numerados y de colores.
+QImage layoutSample(const core::SplitLayout& layout)
+{
+    constexpr int w = 2 * kPreviewWidth, h = 2 * kPreviewHeight;
+    QImage image(w, h, QImage::Format_RGBA8888);
+    image.fill(QColor(14, 16, 24));
+    QPainter p(&image);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QColor colors[] = {QColor(76, 96, 190), QColor(214, 108, 66), QColor(52, 150, 112), QColor(158, 82, 168),
+                             QColor(188, 150, 52), QColor(60, 138, 170)};
+    QFont font = p.font();
+    font.setBold(true);
+    for (size_t i = 0; i < layout.cells.size(); ++i) {
+        const core::LayoutCell& c = layout.cells[i];
+        const QRectF cell = QRectF(c.x * w, c.y * h, c.width * w, c.height * h).adjusted(3, 3, -3, -3);
+        p.setPen(Qt::NoPen);
+        p.setBrush(colors[i % std::size(colors)]);
+        p.drawRoundedRect(cell, 6, 6);
+        font.setPixelSize(std::max(14, int(std::min(cell.width(), cell.height()) * 0.4)));
+        p.setFont(font);
+        p.setPen(QColor(255, 255, 255, 220));
+        // En imagen sobre imagen, el número del fondo en un sitio que no tapen los recuadros.
+        const bool covered = i == 0 && layout.cells.size() > 1 && c.width >= 1.0 && c.height >= 1.0;
+        p.drawText(covered ? QRectF(w * 0.3, h * 0.2, w * 0.4, h * 0.4) : cell, Qt::AlignCenter, QString::number(i + 1));
+    }
+    p.end();
+    return image;
+}
+
 core::TransitionType builtInType(const QString& name)
 {
     using T = core::TransitionType;
@@ -120,6 +152,11 @@ QString titlePreviewData(const core::Project& project)
 {
     return QString::fromLatin1(qCompress(core::serializeProject(project, QStringLiteral("titulo.mxproj")))
                                    .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+}
+
+QString stickerPreviewKey(const QString& source)
+{
+    return QString::fromLatin1(source.toUtf8().toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
 }
 
 PreviewRenderer::PreviewRenderer() = default;
@@ -220,24 +257,67 @@ bool PreviewRenderer::build(const QString& kind, const QString& key, int index, 
         return true;
     }
 
-    if (kind == QLatin1String("title")) {
-        if (key != m_titleKey) {
+    if (kind == QLatin1String("layout")) {
+        const core::SplitLayout* layout = core::findSplitLayout(key.toStdString());
+        if (!layout)
+            return false;
+        bundle.layers = {imageLayer(1, frameOf(layoutSample(*layout)))};
+        return true;
+    }
+
+    const bool shape = kind == QLatin1String("shape"), sticker = kind == QLatin1String("sticker");
+    if (kind == QLatin1String("title") || shape || sticker) {
+        const QString wanted = kind + QLatin1Char(':') + key;
+        if (wanted != m_titleKey && (shape || sticker)) {
+            // Un proyecto pequeño con el clip: dos segundos (los stickers, tres).
+            core::Project p = core::Project::createDefault();
+            p.settings.width = 2 * kPreviewWidth;
+            p.settings.height = 2 * kPreviewHeight;
+            const core::Id track = p.videoTracks[0].id;
+            if (shape) {
+                const core::ShapePreset* preset = core::findShapePreset(key.toStdString());
+                if (!preset)
+                    return false;
+                core::ShapeStyle style = preset->style;
+                if (preset->fullWidth)
+                    style.width = double(p.settings.width) / p.settings.height;
+                const core::Id id = core::edit::placeShape(p, track, 0, 60, style);
+                core::Clip* c = p.findClip(id);
+                if (!c)
+                    return false;
+                c->transform.x = preset->x;
+                c->transform.y = preset->y;
+                c->transform.rotation = preset->rotation;
+                for (size_t i = 0; i < preset->animations.size(); ++i)
+                    if (!preset->animations[i].type.empty())
+                        core::edit::setAnimation(p, id, core::AnimationSlot(i), preset->animations[i].type, 0);
+            } else {
+                core::StickerStyle style;
+                style.source = QString::fromUtf8(QByteArray::fromBase64(key.toLatin1(), QByteArray::Base64UrlEncoding)).toStdString();
+                style.size = 0.85;
+                if (!render::stickerInfo(style.source))
+                    return false;
+                core::edit::placeSticker(p, track, 0, 90, style);
+            }
+            m_title = std::move(p);
+            m_titleKey = wanted;
+        } else if (wanted != m_titleKey) {
             const QByteArray packed = QByteArray::fromBase64(key.toLatin1(), QByteArray::Base64UrlEncoding);
             auto loaded = core::deserializeProject(qUncompress(packed), QStringLiteral("titulo.mxproj"));
             if (!loaded.project)
                 return false;
             m_title = std::move(*loaded.project);
-            m_titleKey = key;
+            m_titleKey = wanted;
         }
         if (!m_sources) {
             m_sources = std::make_unique<engine::VideoSources>(false);
-            m_sources->setTitleRenderer(std::make_shared<render::QtTitleRenderer>());
+            m_sources->setGraphicsRenderer(std::make_shared<render::QtGraphicsRenderer>());
         }
         const core::FramePos duration = std::max<core::FramePos>(1, m_title.duration());
         const core::FramePos frame = index < 0 ? duration / 2 : core::FramePos(index) * (duration - 1) / (kPreviewFrames - 1);
         bundle = m_sources->build(m_title, frame);
-        engine::LayerFrame background = imageLayer(0, m_samples[0]);
-        background.opacity = 0.45;
+        engine::LayerFrame background = imageLayer(0, m_samples[sticker ? 1 : 0]);
+        background.opacity = sticker ? 0.35 : 0.45;
         bundle.layers.insert(bundle.layers.begin(), background);
         return true;
     }

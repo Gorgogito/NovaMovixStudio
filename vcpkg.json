@@ -12,6 +12,7 @@
     "opencolorio",
     "openfx",
     "sentencepiece",
+    "thorvg",
     {
       "name": "ggml",
       "features": [

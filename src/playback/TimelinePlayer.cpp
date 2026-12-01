@@ -2,7 +2,7 @@
 
 #include "render/MaskRenderer.h"
 #include "render/OffscreenRenderer.h"
-#include "render/TitleRenderer.h"
+#include "render/GraphicsRenderer.h"
 
 #include <QLoggingCategory>
 
@@ -141,7 +141,7 @@ void TimelinePlayer::videoLoop()
 {
     engine::VideoSources sources(m_options.hardwareDecoding);
     uint64_t mapperVersion = 0;
-    sources.setTitleRenderer(std::make_shared<render::QtTitleRenderer>());
+    sources.setGraphicsRenderer(std::make_shared<render::QtGraphicsRenderer>());
     sources.setMaskRenderer(std::make_shared<render::QtMaskRenderer>());
     sources.setBundleRenderer(std::make_shared<render::QtBundleRenderer>());
     for (;;) {

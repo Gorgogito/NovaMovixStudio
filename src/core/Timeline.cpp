@@ -123,6 +123,18 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
         l.title = &*c.title;
     } else if (c.generator) {
         l.generator = &*c.generator;
+    } else if (c.shape) {
+        l.shape = &*c.shape;
+        // El trazo se dibuja al empezar (dentro de una transición se ve ya entero).
+        if (c.shape->drawSeconds > 0 && !extended) {
+            const FramePos frames = std::clamp<FramePos>(p.settings.framesIn(TimeUs(c.shape->drawSeconds * kUsPerSecond)), 1,
+                                                         std::max<FramePos>(1, c.duration));
+            l.shapeProgress = std::clamp(double(f - c.start + 1) / double(frames), 0.0, 1.0);
+        }
+    } else if (c.sticker) {
+        l.sticker = &*c.sticker;
+        // sourceIn avanza al dividir el clip: la segunda parte sigue por donde iba.
+        l.stickerSeconds = toSeconds(c.sourceIn + p.settings.frameToTime(std::max<FramePos>(0, f - c.start))) * c.sticker->speed;
     } else if (c.isCompound()) {
         l.compound = true;
         const FramePos nestedFrame = p.settings.timeToFrame(std::max<TimeUs>(0, sourceTimeAt(p.settings, c, f)));

@@ -72,6 +72,10 @@ struct VideoLayer {
     const MediaItem* media = nullptr;  // nullptr en títulos y generadores
     const TitleStyle* title = nullptr; // solo en títulos
     const OfxEffect* generator = nullptr; // solo en generadores OpenFX
+    const ShapeStyle* shape = nullptr;     // solo en formas
+    double shapeProgress = 1.0;            // parte de su trazo ya dibujada (0..1)
+    const StickerStyle* sticker = nullptr; // solo en stickers
+    double stickerSeconds = 0.0;           // instante de su animación
     int titleChars = -1;               // máquina de escribir: caracteres visibles (−1 = todos)
     int trackIndex = 0;                // 0 = V1 (capa inferior)
     TimeUs sourceTime = 0;             // instante del medio que corresponde al fotograma

@@ -614,10 +614,28 @@ ya no envía el fin de flujo: empuja silencio hasta recuperar toda la salida ret
       acercan al centro. La biblioteca de títulos tiene búsqueda y favoritas, y las plantillas
       propias guardan también las animaciones del clip. En curva, cada letra se coloca por separado:
       las escrituras que unen letras (como la árabe) no se ven bien. `.mxproj` v19
-- [ ] Formas, trazados, pantalla dividida y stickers animados
+- [x] Formas vectoriales (pestaña «Elementos»): 30 incluidas (básicas, flechas y líneas,
+      bocadillos, resaltados y fondos) con relleno o degradado, contorno continuo o a guiones,
+      redondeo, brillo, sombra y trazo que se dibuja al empezar. Dibujo sobre el visor con pluma y
+      con lápiz, y edición de los puntos y tiradores de un trazado (los puntos no se animan; cualquier
+      forma se puede convertir en trazado). `.mxproj` v20
+- [x] Stickers animados en formato Lottie, dibujados con ThorVG (MIT): 20 propios (los genera
+      `scripts/generar-stickers.py`) y los `.json` o `.lot` que se importen (no `.lottie`
+      comprimido), con tamaño, velocidad y repetición. Los importados se referencian por su ruta: en
+      otro equipo hay que tener el archivo en el mismo sitio. En OTIO, formas y stickers viajan solo
+      entre copias de Nova MovixStudio
+- [x] Pantalla dividida: 18 disposiciones (iguales, una principal e imagen sobre imagen) con cuatro
+      separaciones. Escala y recorta los clips seleccionados para cubrir cada hueco; si no se ven a
+      la vez, los apila en pistas desde el que empieza antes (un audio separado en otra pista no se
+      mueve con su video). Sustituye la posición, escala, giro y recorte que tuvieran; el recorte va
+      centrado y se ajusta después en las propiedades
+- [x] Mover un clip o una máscara arrastrando en el visor se deshace de una vez (antes quedaba un
+      paso por cada movimiento del ratón)
 - [ ] Probar efectos OpenFX libres (p. ej. openfx-misc)
 
 Pendiente de comprobar en la aplicación real: los efectos, transiciones, animaciones, capas de
-ajuste, mates, curvas, desenfoque de movimiento y títulos en el visor y al exportar con material propio, el
+ajuste, mates, curvas, desenfoque de movimiento, títulos, formas, stickers y pantalla dividida en el
+visor y al exportar con material propio, el dibujo y la edición de puntos con el ratón (probados con
+clics simulados), el
 arrastre de los tiradores de la curva, y en la biblioteca la animación al pasar el ratón y el
 arrastre (las pruebas componen en la GPU sin ventana y la interfaz se revisó con capturas).

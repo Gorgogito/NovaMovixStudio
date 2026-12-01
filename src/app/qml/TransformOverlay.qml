@@ -5,7 +5,8 @@ import MovixStudio
 // Recuadro de transformación sobre el visor para el clip seleccionado: arrastrar el interior lo
 // mueve y arrastrar una esquina lo escala. Los cambios van a la posición/escala en el cabezal
 // (como keyframe si la propiedad está animada). Modos: "transform", "mask" (dibuja la máscara y
-// arrastrarla la mueve) y "pick" (cuentagotas de la clave de croma).
+// arrastrarla la mueve), "shape" (los puntos de un trazado), "pick" (cuentagotas de la clave de
+// croma) y "pickObject".
 Item {
     id: overlay
 
@@ -27,7 +28,22 @@ Item {
     }
 
     property int maskIndex: 0
-    readonly property var mask: (geo.masks ?? [])[maskIndex] ?? null
+    // Lo que se edita punto a punto: la máscara elegida o el trazado de una forma (que se comporta
+    // como una máscara de forma libre en el centro de su capa).
+    readonly property bool shapeMode: mode === "shape" && geo.shapePath?.points !== undefined
+    readonly property var mask: shapeMode ? geo.shapePath : ((geo.masks ?? [])[maskIndex] ?? null)
+    readonly property bool editsPath: shapeMode || (mode === "mask" && mask !== null)
+    // Parte de la capa que ocupa lo que se ve (formas y stickers).
+    readonly property real contentWidth: geo.contentWidth ?? 1
+    readonly property real contentHeight: geo.contentHeight ?? 1
+
+    function isOpen(m) { return m !== null && m.closed === false }
+    function setPoints(pts) {
+        if (shapeMode)
+            project.setShapePoints(clipId, pts)
+        else
+            project.setMaskPoints(clipId, maskIndex, pts)
+    }
 
     // Sistema de una máscara (−0,5..0,5 de su caja, sin girar) ↔ píxeles de la caja de la capa.
     function localToBox(m, lx, ly) {
@@ -42,18 +58,20 @@ Item {
         const x = c * dx + s * dy, y = -s * dx + c * dy
         return Qt.point(x / Math.max(1e-6, m.width * box.width), y / Math.max(1e-6, m.height * box.height))
     }
-    // Contorno cerrado de Bézier de una máscara de forma libre, en píxeles de la caja.
+    // Contorno de Bézier de una máscara de forma libre (o de un trazado, quizá abierto), en píxeles
+    // de la caja.
     function svgPath(m) {
         const pts = m.points ?? []
-        if (pts.length < 3)
+        if (pts.length < 2)
             return ""
+        const open = isOpen(m)
         const at = (x, y) => { const q = localToBox(m, x, y); return q.x.toFixed(2) + " " + q.y.toFixed(2) }
         let d = "M " + at(pts[0][0], pts[0][1])
-        for (let i = 1; i <= pts.length; ++i) {
+        for (let i = 1; i <= pts.length - (open ? 1 : 0); ++i) {
             const a = pts[i - 1], b = pts[i % pts.length]
             d += " C " + at(a[0] + a[4], a[1] + a[5]) + " " + at(b[0] + b[2], b[1] + b[3]) + " " + at(b[0], b[1])
         }
-        return d + " Z"
+        return open ? d : d + " Z"
     }
 
     function refresh() {
@@ -92,7 +110,10 @@ Item {
         }
 
         Rectangle {
-            anchors.fill: parent
+            x: (1 - overlay.contentWidth) / 2 * box.width
+            y: (1 - overlay.contentHeight) / 2 * box.height
+            width: overlay.contentWidth * box.width
+            height: overlay.contentHeight * box.height
             color: "transparent"
             border.width: 1.5
             border.color: overlay.mode === "transform" ? Theme.clipSelected : "#80FFFFFF"
@@ -100,13 +121,13 @@ Item {
 
         // Máscaras (en coordenadas de la capa: se mueven y giran con ella). La seleccionada se resalta.
         Repeater {
-            model: overlay.mode === "mask" ? (overlay.geo.masks ?? []) : []
+            model: overlay.mode === "mask" ? (overlay.geo.masks ?? []) : overlay.shapeMode ? [overlay.geo.shapePath] : []
             Item {
                 id: maskEntry
                 required property int index
                 required property var modelData
                 readonly property var m: modelData
-                readonly property color stroke: index === overlay.maskIndex ? Theme.accentHover : "#70FFFFFF"
+                readonly property color stroke: overlay.shapeMode || index === overlay.maskIndex ? Theme.accentHover : "#70FFFFFF"
                 anchors.fill: parent
                 Item {
                     id: maskItem
@@ -162,24 +183,29 @@ Item {
                 }
             }
         }
-        // Mover la máscara seleccionada (y, en la de forma libre, doble clic añade un punto).
+        // Mover la máscara seleccionada o la forma (y, en la de forma libre, doble clic añade un punto).
         MouseArea {
             anchors.fill: parent
-            enabled: overlay.mode === "mask" && overlay.mask !== null
+            enabled: overlay.editsPath
             visible: enabled
             cursorShape: pressed ? Qt.ClosedHandCursor : Qt.SizeAllCursor
             property point origin
             property real startX: 0.5
             property real startY: 0.5
             onPressed: (m) => {
-                origin = Qt.point(m.x, m.y)
-                startX = overlay.mask.x
-                startY = overlay.mask.y
+                origin = overlay.shapeMode ? mapToItem(overlay, m.x, m.y) : Qt.point(m.x, m.y)
+                startX = overlay.shapeMode ? (overlay.geo.x ?? 0) : overlay.mask.x
+                startY = overlay.shapeMode ? (overlay.geo.y ?? 0) : overlay.mask.y
             }
             onPositionChanged: (m) => {
-                const base = "mask." + overlay.maskIndex + "."
-                overlay.project.setClipProperty(overlay.clipId, base + "x", startX + (m.x - origin.x) / box.width)
-                overlay.project.setClipProperty(overlay.clipId, base + "y", startY + (m.y - origin.y) / box.height)
+                if (overlay.shapeMode) {
+                    const p = mapToItem(overlay, m.x, m.y)
+                    overlay.project.setClipPosition(overlay.clipId, startX + (p.x - origin.x) / overlay.canvas.width,
+                                                    startY + (p.y - origin.y) / overlay.canvas.height)
+                    return
+                }
+                overlay.project.setClipPosition(overlay.clipId, startX + (m.x - origin.x) / box.width,
+                                                startY + (m.y - origin.y) / box.height, "mask." + overlay.maskIndex + ".")
             }
             onReleased: overlay.project.endInteraction()
             onDoubleClicked: (m) => {
@@ -189,13 +215,13 @@ Item {
                 const local = overlay.boxToLocal(overlay.mask, m.x, m.y)
                 // Se inserta en el lado cuyo punto medio está más cerca.
                 let best = 0, bestDist = 1e9
-                for (let i = 0; i < pts.length; ++i) {
+                for (let i = 0; i < pts.length - (overlay.isOpen(overlay.mask) ? 1 : 0); ++i) {
                     const q = pts[(i + 1) % pts.length]
                     const d = Math.hypot((pts[i][0] + q[0]) / 2 - local.x, (pts[i][1] + q[1]) / 2 - local.y)
                     if (d < bestDist) { bestDist = d; best = i }
                 }
                 pts.splice(best + 1, 0, [local.x, local.y, 0, 0, 0, 0])
-                overlay.project.setMaskPoints(overlay.clipId, overlay.maskIndex, pts)
+                overlay.setPoints(pts)
                 overlay.project.endInteraction()
             }
         }
@@ -209,10 +235,65 @@ Item {
             color: Theme.accent
             border.color: "white"
         }
-        // Puntos de la forma libre: arrastrar los mueve; clic derecho los quita (mínimo tres).
+        // Tiradores de las curvas de un trazado: arrastrar uno mueve también el opuesto (con Alt, no).
+        Repeater {
+            model: overlay.shapeMode ? (overlay.mask?.points?.length ?? 0) * 2 : 0
+            Item {
+                id: tangent
+                required property int index
+                readonly property int point: Math.floor(index / 2)
+                readonly property int side: index % 2 === 0 ? 2 : 4 // columnas de la tangente de entrada o salida
+                readonly property var pt: overlay.mask?.points?.[point] ?? [0, 0, 0, 0, 0, 0]
+                readonly property point anchor: overlay.mask ? overlay.localToBox(overlay.mask, pt[0], pt[1]) : Qt.point(0, 0)
+                readonly property point end: overlay.mask ? overlay.localToBox(overlay.mask, pt[0] + pt[side], pt[1] + pt[side + 1])
+                                                          : Qt.point(0, 0)
+                visible: pt[side] !== 0 || pt[side + 1] !== 0
+                Rectangle {
+                    x: tangent.anchor.x
+                    y: tangent.anchor.y
+                    width: Math.hypot(tangent.end.x - tangent.anchor.x, tangent.end.y - tangent.anchor.y)
+                    height: 1
+                    transformOrigin: Item.TopLeft
+                    rotation: Math.atan2(tangent.end.y - tangent.anchor.y, tangent.end.x - tangent.anchor.x) * 180 / Math.PI
+                    color: "#C0FFFFFF"
+                }
+                Rectangle {
+                    x: tangent.end.x - 4
+                    y: tangent.end.y - 4
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: Theme.accentHover
+                    border.color: "white"
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        preventStealing: true
+                        cursorShape: Qt.PointingHandCursor
+                        onPositionChanged: (m) => {
+                            const p = mapToItem(box, m.x, m.y)
+                            const local = overlay.boxToLocal(overlay.mask, p.x, p.y)
+                            const pts = overlay.mask.points.map(q => q.slice())
+                            const at = pts[tangent.point]
+                            at[tangent.side] = local.x - at[0]
+                            at[tangent.side + 1] = local.y - at[1]
+                            if (!(m.modifiers & Qt.AltModifier)) {
+                                const other = tangent.side === 2 ? 4 : 2
+                                at[other] = -at[tangent.side]
+                                at[other + 1] = -at[tangent.side + 1]
+                            }
+                            overlay.setPoints(pts)
+                        }
+                        onReleased: overlay.project.endInteraction()
+                    }
+                }
+            }
+        }
+        // Puntos de la forma libre: arrastrar los mueve; clic derecho los quita (mínimo tres, o dos
+        // en un trazado abierto).
         Repeater {
             // Modelo numérico: así los tiradores no se recrean (ni se pierde el arrastre) en cada cambio.
-            model: overlay.mode === "mask" && overlay.mask?.shape === "path" ? overlay.mask.points.length : 0
+            model: overlay.editsPath && overlay.mask?.shape === "path" ? (overlay.mask?.points?.length ?? 0) : 0
             Rectangle {
                 id: handle
                 required property int index
@@ -236,11 +317,31 @@ Item {
                         if (m.button !== Qt.RightButton)
                             return
                         const pts = overlay.mask.points.map(q => q.slice())
-                        if (pts.length > 3) {
+                        if (pts.length > (overlay.isOpen(overlay.mask) ? 2 : 3)) {
+                            // Al quitar un punto, este tirador puede desaparecer a media función.
+                            const owner = overlay
                             pts.splice(handle.index, 1)
-                            overlay.project.setMaskPoints(overlay.clipId, overlay.maskIndex, pts)
-                            overlay.project.endInteraction()
+                            owner.setPoints(pts)
+                            owner.project.endInteraction()
                         }
+                    }
+                    onDoubleClicked: (m) => { // en un trazado: curva suave ↔ esquina
+                        if (!overlay.shapeMode || m.button !== Qt.LeftButton)
+                            return
+                        const pts = overlay.mask.points.map(q => q.slice())
+                        const i = handle.index, n = pts.length, at = pts[i]
+                        if (at[2] !== 0 || at[3] !== 0 || at[4] !== 0 || at[5] !== 0) {
+                            at[2] = at[3] = at[4] = at[5] = 0
+                        } else {
+                            const open = overlay.isOpen(overlay.mask)
+                            const prev = pts[open && i === 0 ? i : (i + n - 1) % n], next = pts[open && i === n - 1 ? i : (i + 1) % n]
+                            at[4] = (next[0] - prev[0]) / 6
+                            at[5] = (next[1] - prev[1]) / 6
+                            at[2] = -at[4]
+                            at[3] = -at[5]
+                        }
+                        overlay.setPoints(pts)
+                        overlay.project.endInteraction()
                     }
                     onPositionChanged: (m) => {
                         if (!(pressedButtons & Qt.LeftButton))
@@ -250,7 +351,7 @@ Item {
                         const pts = overlay.mask.points.map(q => q.slice())
                         pts[handle.index][0] = local.x
                         pts[handle.index][1] = local.y
-                        overlay.project.setMaskPoints(overlay.clipId, overlay.maskIndex, pts)
+                        overlay.setPoints(pts)
                     }
                     onReleased: overlay.project.endInteraction()
                 }
@@ -293,8 +394,8 @@ Item {
             }
             onPositionChanged: (m) => {
                 const p = mapToItem(overlay, m.x, m.y)
-                overlay.project.setClipProperty(overlay.clipId, "x", startX + (p.x - origin.x) / overlay.canvas.width)
-                overlay.project.setClipProperty(overlay.clipId, "y", startY + (p.y - origin.y) / overlay.canvas.height)
+                overlay.project.setClipPosition(overlay.clipId, startX + (p.x - origin.x) / overlay.canvas.width,
+                                                startY + (p.y - origin.y) / overlay.canvas.height)
             }
             onReleased: overlay.project.endInteraction()
         }
@@ -316,8 +417,8 @@ Item {
             Rectangle {
                 required property point modelData
                 visible: overlay.mode === "transform"
-                x: modelData.x * box.width - 6
-                y: modelData.y * box.height - 6
+                x: (0.5 + (modelData.x - 0.5) * overlay.contentWidth) * box.width - 6
+                y: (0.5 + (modelData.y - 0.5) * overlay.contentHeight) * box.height - 6
                 width: 12
                 height: 12
                 radius: 2

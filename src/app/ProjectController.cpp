@@ -11,7 +11,8 @@
 #include "core/Edits.h"
 #include "core/Transitions.h"
 #include "core/Otio.h"
-#include "render/TitleRenderer.h"
+#include "core/Shapes.h"
+#include "render/GraphicsRenderer.h"
 #include "core/Timeline.h"
 #include "core/ProjectFile.h"
 #include "engine/MediaImport.h"
@@ -1199,6 +1200,23 @@ void ProjectController::setClipProperty(qint64 clipId, const QString& prop, doub
           QStringLiteral("prop:%1:%2").arg(clipId).arg(prop));
 }
 
+void ProjectController::setClipPosition(qint64 clipId, double x, double y, const QString& prefix)
+{
+    const auto px = propertyFromName(prefix + QStringLiteral("x"));
+    const auto py = propertyFromName(prefix + QStringLiteral("y"));
+    const Clip* c = project().findClip(Id(clipId));
+    if (!px || !py || !c)
+        return;
+    const FramePos rel = playheadRel(*c);
+    apply(tr("Mover"),
+          [&](Project& p) {
+              const bool movedX = edit::setProperty(p, Id(clipId), px->prop, rel, x, px->maskIndex);
+              const bool movedY = edit::setProperty(p, Id(clipId), py->prop, rel, y, py->maskIndex);
+              return movedX || movedY;
+          },
+          QStringLiteral("position:%1:%2").arg(clipId).arg(prefix));
+}
+
 void ProjectController::toggleKeyframe(qint64 clipId, const QString& prop)
 {
     const auto property = propertyFromName(prop);
@@ -1392,8 +1410,34 @@ QVariantMap ProjectController::clipGeometry(qint64 clipId) const
                                  {"rotation", m.rotation.at(rel)},
                                  {"points", points}});
     }
+    // Formas y stickers se dibujan sobre un lienzo entero: el recuadro rodea solo lo que ocupan.
+    QSizeF content(1.0, 1.0);
+    QVariantMap shapePath;
+    if (c->shape) {
+        const double w = c->shape->width * s.height / s.width, h = c->shape->height;
+        content = QSizeF(std::max(w, 0.03), std::max(h, 0.03));
+        if (c->shape->kind == ShapeKind::Path) { // como una máscara de forma libre, para editar sus puntos
+            QVariantList points;
+            for (const PathPoint& pt : c->shape->points)
+                points.append(QVariant(QVariantList{pt.x, pt.y, pt.inX, pt.inY, pt.outX, pt.outY}));
+            shapePath = {{"shape", QStringLiteral("path")}, {"x", 0.5},         {"y", 0.5},       {"width", w},
+                         {"height", h},                     {"rotation", 0.0}, {"points", points},
+                         {"closed", c->shape->closed}};
+        }
+    } else if (c->sticker) {
+        auto it = m_stickerSizes.find(c->sticker->source);
+        if (it == m_stickerSizes.end()) {
+            const auto drawing = render::stickerInfo(c->sticker->source);
+            it = m_stickerSizes.emplace(c->sticker->source, drawing ? QSizeF(drawing->width, drawing->height) : QSizeF(1, 1)).first;
+        }
+        const double side = c->sticker->size * s.height / std::max(it->second.width(), it->second.height());
+        content = QSizeF(side * it->second.width() / s.width, side * it->second.height() / s.height);
+    }
     return {{"cx", place.centerX / s.width},
             {"cy", place.centerY / s.height},
+            {"contentWidth", content.width()},
+            {"contentHeight", content.height()},
+            {"shapePath", shapePath},
             {"hw", place.halfWidth / s.width},
             {"hh", place.halfHeight / s.height},
             {"rotation", place.rotation},
@@ -2094,12 +2138,16 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
         {"mediaId", qint64(c->mediaId)},
         {"name", c->title          ? tr("Título")
                  : c->adjustment   ? tr("Capa de ajuste")
+                 : c->shape        ? tr("Forma: %1").arg(QString::fromStdString(shapeKindName(c->shape->kind)))
+                 : c->sticker      ? QString::fromStdString(stickerName(c->sticker->source))
                  : c->generator    ? pluginLabel(c->generator->pluginId, ofx::Role::Generator)
                  : c->isCompound() ? QString::fromStdString(project().sequenceName(c->sequenceId))
                  : m               ? QString::fromStdString(m->name)
                                    : QString()},
         {"isGenerator", c->generator.has_value()},
         {"isAdjustment", c->adjustment},
+        {"isShape", c->shape.has_value()},
+        {"isSticker", c->sticker.has_value()},
         {"trackMatte", int(c->trackMatte)},
         {"motionBlur", c->motionBlur},
         {"matteTrack", [&] { // la pista de video de encima, la que hace de mate
@@ -2183,6 +2231,24 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
                                   {"softness", c->chromaKey.softness},
                                   {"spill", c->chromaKey.spill}}},
     };
+    if (c->shape) {
+        const ShapeStyle& sh = *c->shape;
+        auto optional = [](std::uint32_t color) { return color >> 24 ? app::colorName(color) : QString(); };
+        info["shape"] = QVariantMap{
+            {"kind", int(sh.kind)},       {"width", sh.width},
+            {"height", sh.height},        {"fill", optional(sh.fill)},
+            {"fill2", optional(sh.fill2)}, {"gradientAngle", sh.gradientAngle},
+            {"stroke", app::colorName(sh.stroke)}, {"strokeWidth", sh.strokeWidth},
+            {"dash", sh.dash},            {"radius", sh.radius},
+            {"sides", sh.sides},          {"inner", sh.inner},
+            {"shadow", sh.shadow},        {"glow", sh.glow},
+            {"glowColor", app::colorName(sh.glowColor)}, {"drawSeconds", sh.drawSeconds},
+            {"closed", sh.closed},
+        };
+    }
+    if (c->sticker)
+        info["sticker"] = QVariantMap{{"size", c->sticker->size}, {"speed", c->sticker->speed}, {"loop", c->sticker->loop},
+                                      {"source", QString::fromStdString(c->sticker->source)}};
     if (c->title) {
         const TitleStyle& ts = *c->title;
         info["title"] = QVariantMap{

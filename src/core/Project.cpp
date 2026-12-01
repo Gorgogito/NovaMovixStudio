@@ -213,11 +213,14 @@ bool Project::validate(std::string* why) const
                 prevEnd = c.end();
                 prev = &c;
                 if (c.isSynthetic()) {
-                    if (t.kind != TrackKind::Video || c.mediaId != kNoId || c.isCompound() || (c.title && c.generator)
-                        || (c.adjustment && (c.title || c.generator)))
-                        return fail("Título, generador o capa de ajuste fuera de una pista de video: " + cid);
+                    if (t.kind != TrackKind::Video || c.mediaId != kNoId || c.isCompound() || c.syntheticKinds() > 1)
+                        return fail("Título, generador, forma, sticker o capa de ajuste fuera de una pista de video: " + cid);
                     if (c.generator && c.generator->pluginId.empty())
                         return fail("Generador sin plugin: " + cid);
+                    if (c.shape && (c.shape->points.size() > kMaxShapePoints || !(c.shape->width > 0) || !(c.shape->height > 0)))
+                        return fail("Forma inválida: " + cid);
+                    if (c.sticker && c.sticker->source.empty())
+                        return fail("Sticker sin archivo: " + cid);
                     continue;
                 }
                 if (c.isCompound()) {

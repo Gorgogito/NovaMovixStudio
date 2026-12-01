@@ -3,7 +3,7 @@
 #include "core/Edits.h"
 #include "core/ProjectFile.h"
 #include "core/Timeline.h"
-#include "render/TitleRenderer.h"
+#include "render/GraphicsRenderer.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -101,7 +101,7 @@ TEST_CASE("Animaciones de texto: entrada y salida", "[core][titles]")
 
 TEST_CASE("Máquina de escribir: los caracteres aparecen en su sitio", "[render][titles]")
 {
-    render::QtTitleRenderer renderer;
+    render::QtGraphicsRenderer renderer;
     TitleStyle style;
     style.text = "AAAA BBBB";
     style.shadow = false;

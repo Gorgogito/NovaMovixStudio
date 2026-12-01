@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MovixStudio
 
-// Biblioteca con pestañas: medios del proyecto, plantillas de título, efectos, transiciones y
-// transcripción.
+// Biblioteca con pestañas: medios del proyecto, plantillas de título, elementos (formas, stickers
+// y pantalla dividida), efectos, transiciones y transcripción.
 Rectangle {
     id: library
 
@@ -14,9 +14,11 @@ Rectangle {
     signal previewRequested(var mediaId)
     signal transcribeRequested()
     signal timelineRequested()
+    signal drawRequested(string tool) // "pen" o "pencil": dibujar sobre el visor
+    signal stickerImportRequested()
 
     // Hay palabras seleccionadas en la transcripción visible (la tecla Supr las corta).
-    readonly property bool wordSelectionActive: current === 4 && transcript.hasSelection
+    readonly property bool wordSelectionActive: current === 5 && transcript.hasSelection
     function deleteWordSelection() { transcript.deleteSelection() }
 
     color: Theme.surface
@@ -32,6 +34,7 @@ Rectangle {
             color: tab.active ? Theme.text : Theme.textMuted
             font.pixelSize: Theme.fontSmall + 1
             font.bold: tab.active
+            elide: Text.ElideRight
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
@@ -57,9 +60,10 @@ Rectangle {
             spacing: 0
             Tab { text: qsTr("Medios"); active: library.current === 0; onClicked: library.current = 0 }
             Tab { text: qsTr("Títulos"); active: library.current === 1; onClicked: library.current = 1 }
-            Tab { text: qsTr("Efectos"); active: library.current === 2; onClicked: library.current = 2 }
-            Tab { text: qsTr("Transiciones"); active: library.current === 3; onClicked: library.current = 3 }
-            Tab { text: qsTr("Texto"); active: library.current === 4; onClicked: library.current = 4 }
+            Tab { text: qsTr("Elementos"); active: library.current === 2; onClicked: library.current = 2 }
+            Tab { text: qsTr("Efectos"); active: library.current === 3; onClicked: library.current = 3 }
+            Tab { text: qsTr("Transiciones"); Layout.preferredWidth: implicitContentWidth * 1.2; active: library.current === 4; onClicked: library.current = 4 }
+            Tab { text: qsTr("Texto"); active: library.current === 5; onClicked: library.current = 5 }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
 
@@ -92,6 +96,114 @@ Rectangle {
                         library.project.addTitle(Number(value))
                 }
                 onRemoveRequested: (value) => library.project.removeTitleTemplate(Number(value))
+            }
+
+            // Formas (con dibujo a mano), stickers animados y pantalla dividida.
+            ColumnLayout {
+                id: elements
+                property int section: 0 // 0 formas, 1 stickers, 2 pantalla dividida
+                spacing: 0
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: 10
+                    Layout.bottomMargin: 0
+                    spacing: 4
+                    Repeater {
+                        model: [qsTr("Formas"), qsTr("Stickers"), qsTr("Pantalla dividida")]
+                        Button {
+                            required property int index
+                            required property string modelData
+                            Layout.fillWidth: true
+                            text: modelData
+                            focusPolicy: Qt.NoFocus
+                            highlighted: elements.section === index
+                            onClicked: elements.section = index
+                        }
+                    }
+                }
+                RowLayout {
+                    visible: elements.section === 0
+                    Layout.fillWidth: true
+                    Layout.margins: 10
+                    Layout.bottomMargin: 0
+                    spacing: 4
+                    Button {
+                        Layout.fillWidth: true
+                        text: qsTr("Pluma")
+                        focusPolicy: Qt.NoFocus
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 500
+                        ToolTip.text: qsTr("Dibuja en el visor punto a punto; arrastra para curvar.")
+                        onClicked: library.drawRequested("pen")
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        text: qsTr("Lápiz")
+                        focusPolicy: Qt.NoFocus
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 500
+                        ToolTip.text: qsTr("Dibuja a mano alzada en el visor.")
+                        onClicked: library.drawRequested("pencil")
+                    }
+                }
+                Button {
+                    visible: elements.section === 1
+                    Layout.fillWidth: true
+                    Layout.margins: 10
+                    Layout.bottomMargin: 0
+                    text: qsTr("Importar sticker (Lottie)…")
+                    focusPolicy: Qt.NoFocus
+                    onClicked: library.stickerImportRequested()
+                }
+                RowLayout {
+                    visible: elements.section === 2
+                    Layout.fillWidth: true
+                    Layout.margins: 10
+                    Layout.bottomMargin: 0
+                    Text {
+                        text: qsTr("Separación")
+                        color: Theme.textMuted
+                        font.pixelSize: Theme.fontSmall + 1
+                    }
+                    ComboBox {
+                        id: gap
+                        Layout.fillWidth: true
+                        focusPolicy: Qt.NoFocus
+                        readonly property var values: [0, 0.006, 0.014, 0.028]
+                        model: [qsTr("Sin separación"), qsTr("Fina"), qsTr("Media"), qsTr("Ancha")]
+                    }
+                }
+                StackLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    currentIndex: elements.section
+                    CatalogBrowser {
+                        project: library.project
+                        hint: qsTr("Arrastra una forma a la línea de tiempo o haz doble clic. Se ajusta en las propiedades del clip.")
+                        mimeKey: "application/x-movix-shape"
+                        items: library.project.shapeCatalog.map(s => ({ key: "sh/" + s.id, value: s.id, name: s.name,
+                                                                        category: s.category, preview: s.preview, glyph: "◆" }))
+                        onActivated: (value) => library.project.addShape(value)
+                    }
+                    CatalogBrowser {
+                        project: library.project
+                        hint: qsTr("Arrastra un sticker a la línea de tiempo o haz doble clic.")
+                        mimeKey: "application/x-movix-sticker"
+                        items: library.project.stickerCatalog.map(s => ({ key: "st/" + s.source, value: s.source, name: s.name,
+                                                                          category: s.category, preview: s.preview, glyph: "★",
+                                                                          removable: s.user, removeText: qsTr("Quitar de mis stickers"),
+                                                                          removeHint: qsTr("%1 (importado: clic derecho para quitarlo)") }))
+                        onActivated: (value) => library.project.addSticker(value)
+                        onRemoveRequested: (value) => library.project.removeUserSticker(value)
+                    }
+                    CatalogBrowser {
+                        project: library.project
+                        hint: qsTr("Selecciona los clips de video y haz doble clic en una disposición. El número 1 es el clip de la pista más baja.")
+                        items: library.project.layoutCatalog.map(l => ({ key: "ly/" + l.id, value: l.id, name: l.name,
+                                                                         category: l.category, preview: l.preview, glyph: "▦" }))
+                        onActivated: (value) => library.project.applyLayout(value, gap.values[gap.currentIndex])
+                    }
+                }
             }
 
             ColumnLayout {

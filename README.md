@@ -14,6 +14,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 **En desarrollo (aún sin publicar)**
 - Títulos con **degradado**, **brillo**, **texto en curva** y separación de letras, y **30
   plantillas** nuevas por categorías, con búsqueda y favoritas.
+- **Formas** y **dibujo** sobre el visor (pluma y lápiz), **stickers animados** (20 incluidos y los
+  Lottie que importes) y **pantalla dividida** con 18 disposiciones.
 
 **Novedades de la 0.6.0**
 - **48 efectos propios** en la GPU (desenfoques, color, luz, estilo, distorsión y retro),
@@ -203,7 +205,7 @@ El núcleo no depende de la interfaz: cada edición es una función pura sobre e
 historial guarda instantáneas (deshacer exacto por construcción) y el reproductor y la exportación
 trabajan sobre instantáneas inmutables.
 
-Tecnologías: C++20 · Qt 6.8 (Qt Quick, RHI) · FFmpeg 9 · OpenColorIO 2.6 · whisper.cpp 1.8 (ggml, CPU y Vulkan) · ONNX Runtime 1.31 (CPU y WebGPU/Dawn) · eSpeak NG 1.52 · SentencePiece · miniaudio · CMake + Ninja · vcpkg · Catch2.
+Tecnologías: C++20 · Qt 6.8 (Qt Quick, RHI) · FFmpeg 9 · OpenColorIO 2.6 · whisper.cpp 1.8 (ggml, CPU y Vulkan) · ONNX Runtime 1.31 (CPU y WebGPU/Dawn) · eSpeak NG 1.52 · SentencePiece · ThorVG · miniaudio · CMake + Ninja · vcpkg · Catch2.
 
 ## Compilar (Windows)
 

@@ -8,6 +8,8 @@ add_library(movix_core STATIC
     Animations.h Animations.cpp
     TitleTemplates.h TitleTemplates.cpp
     VideoFix.h VideoFix.cpp
+    Layouts.h Layouts.cpp
+    Shapes.h Shapes.cpp
     Project.h Project.cpp
     Edits.h Edits.cpp
     History.h History.cpp

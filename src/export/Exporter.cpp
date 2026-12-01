@@ -6,7 +6,7 @@
 #include "export/BoundedQueue.h"
 #include "render/MaskRenderer.h"
 #include "render/OffscreenRenderer.h"
-#include "render/TitleRenderer.h"
+#include "render/GraphicsRenderer.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -270,7 +270,7 @@ bool Exporter::run(const core::Project& input, const ExportSettings& s, const st
     std::thread decoder([&] {
         engine::VideoSources sources(s.hardwareDecoding);
         sources.setGpuDevice(gpuDevice);
-        sources.setTitleRenderer(std::make_shared<render::QtTitleRenderer>());
+        sources.setGraphicsRenderer(std::make_shared<render::QtGraphicsRenderer>());
         sources.setMaskRenderer(std::make_shared<render::QtMaskRenderer>());
         sources.setBundleRenderer(std::make_shared<render::QtBundleRenderer>());
         for (int64_t j = 0; j < total && !stop.load(); ++j) {
@@ -408,7 +408,7 @@ bool saveFrameImage(const core::Project& project, core::FramePos frame, const QS
         return fail(renderError);
     renderer.setSdrDisplay(true);
     engine::VideoSources sources(false);
-    sources.setTitleRenderer(std::make_shared<render::QtTitleRenderer>());
+    sources.setGraphicsRenderer(std::make_shared<render::QtGraphicsRenderer>());
     sources.setMaskRenderer(std::make_shared<render::QtMaskRenderer>());
     sources.setBundleRenderer(std::make_shared<render::QtBundleRenderer>());
     std::vector<uint8_t> rgba;

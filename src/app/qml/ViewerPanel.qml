@@ -13,6 +13,7 @@ Rectangle {
     property string overlayMode: "transform" // ver TransformOverlay
     property int overlayMaskIndex: 0
     property HdrMonitor monitor: null // recibe la misma imagen que el visor
+    property string drawTool: ""      // dibujando sobre el visor: "pen" o "pencil"
     signal keyPicked()
     signal objectPicked(real u, real v)
     readonly property TimelinePlayer activePlayer: sourceMode ? project.sourcePlayer : project.player
@@ -23,7 +24,13 @@ Rectangle {
             sourceMode = false
         }
     }
+    function startDrawing(tool) {
+        showTimeline()
+        project.player.pause()
+        drawTool = tool
+    }
     function showSource() {
+        drawTool = ""
         project.player.pause()
         sourceMode = true
     }
@@ -133,12 +140,19 @@ Rectangle {
                 }
                 TransformOverlay {
                     anchors.fill: parent
-                    visible: !panel.sourceMode && !panel.activePlayer.playing && !panel.project.multicamView
+                    visible: !panel.sourceMode && !panel.activePlayer.playing && !panel.project.multicamView && panel.drawTool === ""
                     project: panel.project
                     mode: panel.overlayMode
                     maskIndex: panel.overlayMaskIndex
                     onPicked: panel.keyPicked()
                     onObjectPicked: (u, v) => panel.objectPicked(u, v)
+                }
+                DrawOverlay {
+                    anchors.fill: parent
+                    visible: panel.drawTool !== "" && !panel.sourceMode
+                    project: panel.project
+                    tool: panel.drawTool
+                    onFinished: panel.drawTool = ""
                 }
             }
 

@@ -86,14 +86,21 @@ public:
     virtual std::shared_ptr<const MaskImage> render(const std::vector<core::LayerMask>& masks, int width, int height) = 0;
 };
 
-// Genera la imagen de un título (RGBA del tamaño del lienzo). La implementa la biblioteca de
-// render (QPainter) para que el motor no dependa de la interfaz gráfica.
-class TitleRenderer {
+// Genera las imágenes que no vienen de un medio (RGBA del tamaño del lienzo): títulos, formas y
+// stickers. La implementa la biblioteca de render para que el motor no dependa de la interfaz
+// gráfica.
+class GraphicsRenderer {
 public:
-    virtual ~TitleRenderer() = default;
+    virtual ~GraphicsRenderer() = default;
     // `visibleChars`: solo los primeros caracteres (máquina de escribir), sin mover los demás; −1 = todos.
     virtual std::shared_ptr<const media::VideoFrame> render(const core::TitleStyle& style, int canvasWidth, int canvasHeight,
                                                             int visibleChars = -1) = 0;
+    // Forma con `progress` (0..1) de su trazo dibujado.
+    virtual std::shared_ptr<const media::VideoFrame> shape(const core::ShapeStyle& style, int canvasWidth, int canvasHeight,
+                                                           double progress = 1.0) = 0;
+    // Sticker en el instante `seconds` de su animación (nullptr si no se puede leer).
+    virtual std::shared_ptr<const media::VideoFrame> sticker(const core::StickerStyle& style, int canvasWidth, int canvasHeight,
+                                                             double seconds) = 0;
 };
 
 // Compone una secuencia anidada en una imagen en memoria del tamaño de su lienzo, sobre fondo
@@ -113,7 +120,7 @@ class VideoSources {
 public:
     explicit VideoSources(bool hardware = true, size_t maxOpen = 12) : m_hardware(hardware), m_maxOpen(maxOpen) {}
 
-    void setTitleRenderer(std::shared_ptr<TitleRenderer> renderer) { m_titles = std::move(renderer); }
+    void setGraphicsRenderer(std::shared_ptr<GraphicsRenderer> renderer) { m_graphics = std::move(renderer); }
     void setMaskRenderer(std::shared_ptr<MaskRenderer> renderer) { m_maskRenderer = std::move(renderer); }
     // Sin él, los efectos OpenFX de los clips compuestos no se aplican.
     void setBundleRenderer(std::shared_ptr<BundleRenderer> renderer) { m_bundleRenderer = std::move(renderer); }
@@ -133,6 +140,7 @@ public:
 private:
     std::shared_ptr<const media::VideoFrame> still(const std::string& path);
     std::shared_ptr<const media::VideoFrame> title(const core::TitleStyle& style, int w, int h, int chars = -1);
+    std::shared_ptr<const media::VideoFrame> shape(const core::ShapeStyle& style, int w, int h, double progress);
     std::shared_ptr<const color::Lut3D> lut(const core::ColorGrade& grade);
     std::shared_ptr<const MaskImage> maskImage(const std::vector<core::LayerMask>& masks, int layerWidth, int layerHeight);
     // Opacidad del mate de IA de la capa (multiplicada por sus máscaras), o nullptr si no se puede leer.
@@ -174,7 +182,14 @@ private:
         std::shared_ptr<const media::VideoFrame> frame;
     };
     std::vector<CachedTitle> m_titleCache; // pocos títulos: búsqueda lineal
-    std::shared_ptr<TitleRenderer> m_titles;
+    struct CachedShape {
+        core::ShapeStyle style;
+        int width = 0, height = 0;
+        double progress = 1.0;
+        std::shared_ptr<const media::VideoFrame> frame;
+    };
+    std::vector<CachedShape> m_shapeCache;
+    std::shared_ptr<GraphicsRenderer> m_graphics;
     struct CachedLut {
         core::ColorGrade grade;
         std::shared_ptr<const color::Lut3D> lut;

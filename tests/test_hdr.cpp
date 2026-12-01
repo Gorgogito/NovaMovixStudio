@@ -9,7 +9,7 @@
 #include "media/MediaInfo.h"
 #include "media/VideoDecoder.h"
 #include "render/OffscreenRenderer.h"
-#include "render/TitleRenderer.h"
+#include "render/GraphicsRenderer.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -286,7 +286,7 @@ TEST_CASE("OpenColorIO: espacios de cámara en la LUT del clip", "[color][ocio]"
     g.inputSpace = slog3->name;
     REQUIRE(edit::setColorGrade(p, clip, g));
     engine::VideoSources sources;
-    sources.setTitleRenderer(std::make_shared<render::QtTitleRenderer>());
+    sources.setGraphicsRenderer(std::make_shared<render::QtGraphicsRenderer>());
     const auto b = sources.build(p, 0);
     REQUIRE(b.layers.size() == 1);
     CHECK(b.layers[0].rawSignal);

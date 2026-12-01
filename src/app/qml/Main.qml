@@ -443,6 +443,8 @@ ApplicationWindow {
                 }
                 onTimelineRequested: viewer.showTimeline()
                 onImportRequested: importDialog.open()
+                onDrawRequested: (tool) => viewer.startDrawing(tool)
+                onStickerImportRequested: stickerDialog.open()
                 onPreviewRequested: (mediaId) => {
                     project.previewMedia(mediaId)
                     viewer.showSource()
@@ -531,6 +533,12 @@ ApplicationWindow {
             qsTr("Todos los archivos") + " (*)"
         ]
         onAccepted: project.importFiles(selectedFiles)
+    }
+    FileDialog {
+        id: stickerDialog
+        title: qsTr("Importar sticker")
+        nameFilters: [qsTr("Animaciones Lottie") + " (*.json *.lot)", qsTr("Todos los archivos") + " (*)"]
+        onAccepted: project.importSticker(selectedFile)
     }
     FileDialog {
         id: openDialog

@@ -10,7 +10,8 @@ ColumnLayout {
 
     required property ProjectController project
     // [{key, value, name, category, preview, glyph}]; `key` identifica el favorito. Opcionales:
-    // mimeKey y mimeValue (si no son los generales) y removable (plantilla propia).
+    // mimeKey y mimeValue (si no son los generales), removable (elemento propio) y removeText y
+    // removeHint (si no es una plantilla).
     property var items: []
     property string mimeKey
     property string hint
@@ -103,6 +104,8 @@ ColumnLayout {
                 mimeKey: modelData.mimeKey ?? browser.mimeKey
                 mimeValue: modelData.mimeValue ?? modelData.value
                 removable: modelData.removable ?? false
+                removeText: modelData.removeText ?? qsTr("Eliminar plantilla")
+                removeHint: modelData.removeHint ?? qsTr("%1 (plantilla propia: clic derecho para eliminarla)")
                 onRemoveRequested: browser.removeRequested(modelData.value)
                 selected: browser.selectedValue !== "" && browser.selectedValue === modelData.value
                 singleClick: browser.singleClick

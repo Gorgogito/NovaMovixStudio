@@ -3,7 +3,7 @@
 #include "engine/MediaImport.h"
 #include "engine/Sources.h"
 #include "render/OffscreenRenderer.h"
-#include "render/TitleRenderer.h"
+#include "render/GraphicsRenderer.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -160,7 +160,7 @@ TEST_CASE("Títulos generados con QPainter", "[engine][render][f2]")
     edit::placeTitle(p, p.videoTracks[0].id, 0, 30, style);
 
     engine::VideoSources sources(false);
-    sources.setTitleRenderer(std::make_shared<render::QtTitleRenderer>());
+    sources.setGraphicsRenderer(std::make_shared<render::QtGraphicsRenderer>());
     const engine::FrameBundle bundle = sources.build(p, 0);
     REQUIRE(bundle.layers.size() == 1);
     const auto& f = *bundle.layers[0].frame;

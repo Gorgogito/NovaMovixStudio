@@ -34,7 +34,8 @@ namespace movix::core {
 // Versión 17 (F8): capas de ajuste y mates de pista.
 // Versión 18 (F8): curvas Bézier en los keyframes y desenfoque de movimiento.
 // Versión 19 (F8): degradado, brillo, curva y separación de letras en los títulos.
-inline constexpr int kProjectFormatVersion = 19;
+// Versión 20 (F8): formas vectoriales y stickers animados.
+inline constexpr int kProjectFormatVersion = 20;
 inline constexpr const char* kProjectExtension = "mxproj";
 
 struct LoadResult {
@@ -53,6 +54,12 @@ Transcript transcriptFromJson(const QJsonObject& o);
 // Estilo de un título en JSON (lo usan el archivo de proyecto y el intercambio OTIO).
 QJsonObject titleToJson(const TitleStyle& s);
 TitleStyle titleFromJson(const QJsonObject& o);
+
+// Forma y sticker en JSON (archivo de proyecto e intercambio OTIO).
+QJsonObject shapeToJson(const ShapeStyle& s);
+ShapeStyle shapeFromJson(const QJsonObject& o);
+QJsonObject stickerToJson(const StickerStyle& s);
+StickerStyle stickerFromJson(const QJsonObject& o);
 
 // Efecto OpenFX (plugin, activo y parámetros) en JSON (archivo de proyecto e intercambio OTIO).
 QJsonObject ofxEffectToJson(const OfxEffect& e);

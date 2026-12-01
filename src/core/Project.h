@@ -150,6 +150,45 @@ struct TitleStyle {
     bool operator==(const TitleStyle&) const = default;
 };
 
+// Forma vectorial generada (ver core/Shapes.h).
+enum class ShapeKind { Rectangle, Ellipse, Polygon, Star, Line, Arrow, Bubble, Heart, Path };
+inline constexpr int kShapeKindCount = 9;
+inline constexpr size_t kMaxShapePoints = 300; // de un trazado
+
+// Estilo de un clip de forma. La forma se centra en el lienzo; se mueve, escala y gira con la
+// transformación del clip. Las medidas van en fracciones del alto del lienzo.
+struct ShapeStyle {
+    ShapeKind kind = ShapeKind::Rectangle;
+    double width = 0.5;  // de su caja
+    double height = 0.3;
+    std::uint32_t fill = 0xFF7C6CFF;  // ARGB (alfa 0 = sin relleno)
+    std::uint32_t fill2 = 0;          // segundo color del degradado (0 = un solo color)
+    double gradientAngle = 90.0;      // como en los títulos: 0 a la derecha, 90 hacia abajo
+    std::uint32_t stroke = 0xFFFFFFFF; // color del contorno
+    double strokeWidth = 0.0;          // grosor del contorno (0 = sin contorno)
+    double dash = 0.0;                 // guiones: su largo en grosores del contorno (0 = continuo)
+    double radius = 0.0;               // redondeo de las esquinas (0..1 del máximo)
+    int sides = 5;                     // lados del polígono o puntas de la estrella
+    double inner = 0.5;                // estrella: radio interior; flecha: punta; bocadillo: pico
+    bool shadow = false;
+    double glow = 0.0;                 // alcance del brillo (0 = sin brillo)
+    std::uint32_t glowColor = 0xFF7C6CFF;
+    double drawSeconds = 0.0;          // el trazo se dibuja al empezar el clip (0 = ya dibujado)
+    // Forma libre (ShapeKind::Path): puntos de Bézier en el sistema de la caja (−0,5..0,5).
+    std::vector<PathPoint> points;
+    bool closed = true;
+    bool operator==(const ShapeStyle&) const = default;
+};
+
+// Sticker animado (Lottie): uno incluido o un archivo del equipo.
+struct StickerStyle {
+    std::string source;  // «nova:<nombre>» (incluido) o ruta absoluta UTF-8 de un .json o .lot
+    double size = 0.35;  // lado mayor en fracción del alto del lienzo
+    double speed = 1.0;  // velocidad de su animación
+    bool loop = true;    // al terminar vuelve a empezar (si no, se queda en el último dibujo)
+    bool operator==(const StickerStyle&) const = default;
+};
+
 // Ofx: la hace un plugin OpenFX (TransitionIn::ofx). Shader: una del catálogo de la GPU
 // (TransitionIn::shader, ver core/Transitions.h).
 enum class TransitionType { None, Dissolve, DipToBlack, WipeLeft, WipeRight, PushLeft, PushRight, SlideLeft, Ofx, Shader };
@@ -220,6 +259,8 @@ struct Clip {
     // Capa de ajuste: sin imagen propia; su color, efectos, máscaras, opacidad y fusión se aplican a
     // todo lo que hay en las pistas de debajo.
     bool adjustment = false;
+    std::optional<ShapeStyle> shape;
+    std::optional<StickerStyle> sticker;
     TrackMatte trackMatte = TrackMatte::None;
     // Desenfoque del movimiento del clip (posición, escala y giro): ángulo de obturador en grados,
     // 0 = sin él.
@@ -243,8 +284,14 @@ struct Clip {
     bool hasRamp() const { return speedRamp.isAnimated(); }
     // Acotada: una curva Bézier puede pasarse de los valores de sus keyframes.
     double speedAt(FramePos rel) const { return hasRamp() ? std::clamp(speedRamp.at(rel), 0.01, 100.0) : speed; }
-    // Título, generador o capa de ajuste: sin medio ni secuencia.
-    bool isSynthetic() const { return title.has_value() || generator.has_value() || adjustment; }
+    // Cuántas imágenes propias tiene: título, generador, capa de ajuste, forma o sticker.
+    int syntheticKinds() const
+    {
+        return int(title.has_value()) + int(generator.has_value()) + int(adjustment) + int(shape.has_value())
+               + int(sticker.has_value());
+    }
+    // Título, generador, capa de ajuste, forma o sticker: sin medio ni secuencia.
+    bool isSynthetic() const { return syntheticKinds() > 0; }
     bool isGenerated() const { return isSynthetic() || isCompound(); }
     bool operator==(const Clip&) const = default;
 };

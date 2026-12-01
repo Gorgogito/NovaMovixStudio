@@ -340,6 +340,18 @@ private:
                 {"generator_kind", QLatin1String(kAdjustmentGeneratorKind)},
                 {"parameters", QJsonObject{}},
             };
+        } else if (c.shape || c.sticker) {
+            // Otros editores no los tienen: viajan completos solo entre copias de la aplicación.
+            name = c.shape ? QCoreApplication::translate("Otio", "Forma") : QCoreApplication::translate("Otio", "Sticker");
+            reference = QJsonObject{
+                {"OTIO_SCHEMA", "GeneratorReference.1"},
+                {"name", name},
+                {"metadata", QJsonObject{}},
+                {"available_range", QJsonValue()},
+                {"available_image_bounds", QJsonValue()},
+                {"generator_kind", QLatin1String(c.shape ? kShapeGeneratorKind : kStickerGeneratorKind)},
+                {"parameters", c.shape ? shapeToJson(*c.shape) : stickerToJson(*c.sticker)},
+            };
         } else if (c.generator) {
             name = QString::fromStdString(c.generator->pluginId);
             reference = QJsonObject{
@@ -822,6 +834,21 @@ private:
             if (generatorKind == QLatin1String(kAdjustmentGeneratorKind) && kind == TrackKind::Video) {
                 c.adjustment = true;
                 makeGenerated(c);
+                return c;
+            }
+            const bool shape = generatorKind == QLatin1String(kShapeGeneratorKind);
+            if ((shape || generatorKind == QLatin1String(kStickerGeneratorKind)) && kind == TrackKind::Video) {
+                if (shape)
+                    c.shape = shapeFromJson(ref["parameters"].toObject());
+                else
+                    c.sticker = stickerFromJson(ref["parameters"].toObject());
+                if (c.sticker && c.sticker->source.empty()) {
+                    warn(QCoreApplication::translate("Otio", "Se omitieron clips generados de tipo «%1».").arg(generatorKind));
+                    return std::nullopt;
+                }
+                makeGenerated(c);
+                // El instante de la animación por el que empieza el clip.
+                c.sourceIn = source ? std::max<TimeUs>(0, toUs(source->start)) : 0;
                 return c;
             }
             OfxEffect generator;

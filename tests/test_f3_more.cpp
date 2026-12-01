@@ -5,7 +5,7 @@
 #include "engine/Sources.h"
 #include "render/MaskRenderer.h"
 #include "render/OffscreenRenderer.h"
-#include "render/TitleRenderer.h"
+#include "render/GraphicsRenderer.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -121,7 +121,7 @@ TEST_CASE("El motor mezcla las LUT de dos keyframes de color", "[engine][color][
     REQUIRE(edit::toggleColorKeyframe(p, clip, 0));
     REQUIRE(edit::setColorGrade(p, clip, b, 20));
     engine::VideoSources sources;
-    sources.setTitleRenderer(std::make_shared<render::QtTitleRenderer>());
+    sources.setGraphicsRenderer(std::make_shared<render::QtGraphicsRenderer>());
     const auto mid = sources.build(p, 10);
     REQUIRE(mid.layers[0].lut);
     const color::Rgb in{0.2f, 0.8f, 0.4f};

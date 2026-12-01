@@ -147,6 +147,9 @@ public:
     Q_INVOKABLE void requestKeyCurve(const QVariantMap& target);
     // {value, animated, keyHere, interp, hasPrev, hasNext} de la propiedad en el cabezal.
     Q_INVOKABLE QVariantMap propertyState(qint64 clipId, const QString& prop) const;
+    // Posición x e y a la vez (arrastre en el visor: un solo paso de deshacer). `prefix`: "" la del
+    // clip, o "mask.<índice>." la de una máscara.
+    Q_INVOKABLE void setClipPosition(qint64 clipId, double x, double y, const QString& prefix = QString());
     // Lleva el cabezal al keyframe anterior/siguiente de cualquier propiedad del clip.
     Q_INVOKABLE void jumpToKeyframe(qint64 clipId, bool forward);
     // Fotogramas (relativos a la línea de tiempo) con keyframes en el clip: para dibujarlos.
@@ -397,6 +400,34 @@ public:
     // Capa de ajuste de 5 s en el cabezal (o en `frame`): en la pista indicada, en la superior si
     // está libre o en una nueva. Queda seleccionada.
     Q_INVOKABLE bool addAdjustmentLayer(qint64 trackId = -1, qint64 frame = -1);
+    // --- Formas, dibujo, stickers y pantalla dividida (ProjectControllerElements.cpp) ---
+    // Formas incluidas: {id, name, category}.
+    Q_PROPERTY(QVariantList shapeCatalog READ shapeCatalog CONSTANT)
+    QVariantList shapeCatalog() const;
+    // Stickers incluidos y los importados: {source, name, category, user}.
+    Q_PROPERTY(QVariantList stickerCatalog READ stickerCatalog NOTIFY stickersChanged)
+    QVariantList stickerCatalog() const;
+    // Disposiciones de pantalla dividida: {id, name, category, cells}.
+    Q_PROPERTY(QVariantList layoutCatalog READ layoutCatalog CONSTANT)
+    QVariantList layoutCatalog() const;
+    // Clips de 5 s en la pista y el fotograma dados, o en el cabezal encima de todo (como
+    // addTitle). Quedan seleccionados.
+    Q_INVOKABLE bool addShape(const QString& presetId, qint64 trackId = -1, qint64 frame = -1);
+    Q_INVOKABLE bool addSticker(const QString& source, qint64 trackId = -1, qint64 frame = -1);
+    // Forma dibujada en el visor: points [[x, y, inX, inY, outX, outY], ...] en fracciones del
+    // lienzo. `freehand`: trazo a mano, que se simplifica y suaviza. look: {stroke, strokeWidth, fill}.
+    Q_INVOKABLE bool addDrawing(const QVariantList& points, bool closed, bool freehand, const QVariantMap& look);
+    // Cambian los campos presentes del estilo (los colores vacíos se quitan).
+    Q_INVOKABLE void setShapeStyle(qint64 clipId, const QVariantMap& values);
+    Q_INVOKABLE void setStickerStyle(qint64 clipId, const QVariantMap& values);
+    // Puntos de un trazado, en el sistema de su caja.
+    Q_INVOKABLE void setShapePoints(qint64 clipId, const QVariantList& points);
+    // Añade un archivo Lottie a «Mis stickers» (false si no se puede leer).
+    Q_INVOKABLE bool importSticker(const QUrl& file);
+    Q_INVOKABLE void removeUserSticker(const QString& source);
+    // Coloca los clips de video seleccionados en la disposición; gap: fracción del alto del lienzo.
+    Q_INVOKABLE bool applyLayout(const QString& layoutId, double gap = 0.0);
+
     // Mate de pista del clip (core::TrackMatte).
     Q_INVOKABLE void setTrackMatte(qint64 clipId, int matte);
     // Desenfoque de movimiento: ángulo de obturador en grados (0 = sin él).
@@ -467,6 +498,7 @@ signals:
     void multicamViewChanged();
     void templatesChanged();
     void favoritesChanged();
+    void stickersChanged();
     void scriptsChanged();
     void ofxPluginsChanged();
     void ofxOverlayChanged();
@@ -510,6 +542,12 @@ private:
     TemplateStore m_templates;
     // Título de la plantilla preset (propia o del usuario); nullopt si no existe.
     std::optional<TemplateStore::Title> titlePreset(int preset) const;
+    // Coloca un clip generado con `place` en la pista dada o encima de todo y lo selecciona.
+    bool addGraphic(const QString& text, qint64 trackId, qint64 frame, double seconds,
+                    const std::function<movix::core::Id(movix::core::Project&, movix::core::Id, movix::core::FramePos,
+                                                        movix::core::FramePos, movix::core::edit::PlaceMode)>& place);
+    // Tamaño de cada sticker en su dibujo (para el recuadro del visor).
+    mutable std::map<std::string, QSizeF> m_stickerSizes;
     QVariantList m_scripts;
     QUrl m_fileUrl;
     MediaListModel m_media;

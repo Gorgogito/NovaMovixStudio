@@ -3,7 +3,7 @@
 #include "core/Edits.h"
 #include "core/Otio.h"
 #include "engine/MediaImport.h"
-#include "render/TitleRenderer.h"
+#include "render/GraphicsRenderer.h"
 
 #include <catch2/catch_test_macros.hpp>
 
