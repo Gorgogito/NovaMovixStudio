@@ -166,6 +166,7 @@ void AiController::finishTask()
     m_downloads.clear();
     m_speech.clear();
     m_canceling = false;
+    m_localColor = 0;
     m_currentJob = -1;
     m_totalJobs = 0;
     setState(Task::None, {}, -1.0);
@@ -621,7 +622,22 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
             emit notice(tr("Cámara lenta suave a %1 fps.").arg(result["fps"].toDouble(), 0, 'f', 2));
         return;
     } else if (m_task == Task::Matte && sameMedia) {
-        const AiMatte matte{QDir::toNativeSeparators(result["output"].toString()).toStdString(), result["start"].toInteger(), false};
+        AiMatte matte{QDir::toNativeSeparators(result["output"].toString()).toStdString(), result["start"].toInteger(), false};
+        if (m_localColor != 0) {
+            matte.invert = m_localColor == 2;
+            m_localColor = 0;
+            Id copy = kNoId;
+            m_project->applyEdit(tr("Color local"), [&](Project& p) { return (copy = edit::addMattedCopy(p, m_clip.clipId, matte)) != kNoId; });
+            finishTask();
+            if (copy == kNoId) {
+                emit errorOccurred(tr("El clip ya no existe."));
+            } else {
+                m_project->select(qint64(copy), false);
+                emit notice(tr("Listo: encima del clip hay una copia recortada, ya seleccionada. Dale el color en el panel Color: solo se verá en %1.")
+                                .arg(matte.invert ? tr("el fondo") : tr("el sujeto")));
+            }
+            return;
+        }
         bool ok = false;
         m_project->applyEdit(tr("Recortar el fondo"), [&](Project& p) { return ok = edit::setMatte(p, m_clip.clipId, matte); });
         finishTask();
@@ -1228,6 +1244,16 @@ void AiController::removeBackground(const QString& kind)
     };
     m_current = {media->id, QString::fromStdString(media->path), QString::fromStdString(media->name)};
     startTask(Task::Matte, {}, {model->id});
+}
+
+void AiController::localColor(const QString& kind, bool background)
+{
+    if (busy() || !m_project)
+        return;
+    m_localColor = background ? 2 : 1;
+    removeBackground(kind);
+    if (!busy()) // no arrancó (sin selección): no hay nada que marcar
+        m_localColor = 0;
 }
 
 void AiController::segmentObject(double u, double v)

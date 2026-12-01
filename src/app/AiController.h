@@ -93,6 +93,10 @@ public:
     QVariantList shorts() const { return m_shortsList; }
     // Divide los clips seleccionados en los cambios de escena del primero de video.
     Q_INVOKABLE void splitScenes();
+    // Color local: recorta con IA a las personas (`kind` "portrait") o al sujeto ("general") del clip
+    // seleccionado y deja encima una copia recortada para darle color solo a esa parte; con
+    // `background`, la copia es el fondo en lugar del sujeto. La copia queda seleccionada.
+    Q_INVOKABLE void localColor(const QString& kind, bool background);
 
     // Texto a voz (Kokoro): el audio se añade en el cabezal, en una pista de audio libre.
     // [{id, name, language}]
@@ -218,6 +222,7 @@ private:
     std::map<movix::core::Id, std::vector<movix::core::SpeechRange>> m_speech;
     ClipContext m_clip;
     bool m_findingShorts = false;
+    int m_localColor = 0; // la tarea de recorte en curso es para color local: 0 no, 1 sujeto, 2 fondo
     QVariantList m_shortsList;
     movix::core::Id m_shortsClip = movix::core::kNoId;
     std::vector<std::pair<movix::core::FramePos, movix::core::FramePos>> m_shortsRanges;

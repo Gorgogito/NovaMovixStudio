@@ -1398,6 +1398,38 @@ bool setMatte(Project& p, Id clipId, const AiMatte& matte)
     return true;
 }
 
+Id addMattedCopy(Project& p, Id clipId, const AiMatte& matte)
+{
+    auto loc = p.locateClip(clipId);
+    const Clip* original = loc.clip();
+    if (!original || loc.track->kind != TrackKind::Video || original->isGenerated() || !matte.active())
+        return kNoId;
+    Clip copy = *original;
+    copy.id = p.newId();
+    copy.matte = matte;
+    copy.volume = Animated(0.0);
+    copy.transitionIn = {};
+    copy.fadeIn = copy.fadeOut = copy.audioFadeIn = copy.audioFadeOut = 0;
+    copy.masks.clear();
+    copy.color = {};
+    const size_t above = size_t(loc.track - p.videoTracks.data()) + 1;
+    Id target = kNoId;
+    for (size_t i = above; i < p.videoTracks.size(); ++i)
+        if (!p.videoTracks[i].locked && rangeFree(p.videoTracks[i], copy.start, copy.end())) {
+            target = p.videoTracks[i].id;
+            break;
+        }
+    if (target == kNoId)
+        target = addTrack(p, TrackKind::Video);
+    Track* track = p.findTrack(target);
+    if (!track)
+        return kNoId;
+    const Id id = copy.id;
+    insertSorted(*track, std::move(copy));
+    normalize(p);
+    return id;
+}
+
 bool setDenoise(Project& p, Id clipId, double amount)
 {
     Clip* c = p.findClip(clipId);

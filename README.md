@@ -27,6 +27,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 - **Mejorar la voz** con un botón: menos ruido, ecualizador y compresor para voz, y sonoridad de −16 LUFS.
 - **Clips cortos automáticos**: elige los mejores tramos de un video largo por el audio y la
   transcripción, y los saca como copias recortadas con marcador.
+- **Color local**: con el recorte por IA, el color se aplica solo al sujeto o solo al fondo.
 
 **Novedades de la 0.7.0**
 - Títulos con **degradado**, **brillo**, **texto en curva** y separación de letras, y **30

@@ -188,6 +188,10 @@ bool setTrackMatte(Project& p, Id clipId, TrackMatte matte);
 bool replaceClipMedia(Project& p, Id clipId, Id mediaId, TimeUs sourceIn);
 // Mate de IA del clip (solo clips de video con medio). Un AiMatte vacío lo quita.
 bool setMatte(Project& p, Id clipId, const AiMatte& matte);
+// Color local: pone sobre el clip, en una pista de video de encima que esté libre en ese tramo (o
+// una nueva), una copia suya recortada por `matte` y sin audio propio. Lo que se le haga a la copia
+// (color, efectos) solo se ve donde el mate deja ver. Devuelve el id de la copia (kNoId si no se pudo).
+Id addMattedCopy(Project& p, Id clipId, const AiMatte& matte);
 
 // Efectos OpenFX de los clips de video. Devuelven si hubo cambio. En los parámetros, `index` es el
 // del efecto o kOfxGenerator (el del clip generador) o kOfxTransition (su transición de entrada,

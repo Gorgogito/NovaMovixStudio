@@ -371,6 +371,14 @@ ApplicationWindow {
             MenuItem { text: qsTr("Separar &voz y música"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.separateVoice() }
             MenuItem { text: qsTr("Ate&nuar la música bajo la voz…"); enabled: !ai.busy && project.selection.length > 0; onTriggered: duckDialog.open() }
             MenuSeparator {}
+            Menu {
+                title: qsTr("Color l&ocal")
+                enabled: !ai.busy && project.selection.length > 0
+                MenuItem { text: qsTr("Solo en las personas"); onTriggered: ai.localColor("portrait", false) }
+                MenuItem { text: qsTr("Solo en el fondo (detrás de las personas)"); onTriggered: ai.localColor("portrait", true) }
+                MenuItem { text: qsTr("Solo en el sujeto (cualquier cosa)"); onTriggered: ai.localColor("general", false) }
+                MenuItem { text: qsTr("Solo en el fondo (detrás del sujeto)"); onTriggered: ai.localColor("general", true) }
+            }
             MenuItem { text: qsTr("Quitar el fondo (&personas)"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.removeBackground("portrait") }
             MenuItem { text: qsTr("Quitar el fondo (cualquier &sujeto)"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.removeBackground("general") }
             MenuItem { text: qsTr("Aumentar la resolución ×&2"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.upscale(2) }

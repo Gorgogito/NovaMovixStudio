@@ -728,7 +728,13 @@ Windows 10.
       curvas, HSL y LUT; un solo paso de deshacer. Límites: no actúan sobre clips con color animado ni
       tienen en cuenta el espacio de entrada de cámara; el «mundo gris» falla en escenas de un solo
       color dominante, así que conviene revisar el resultado
-- [ ] Color local por máscara de IA
+- [x] Color local por máscara de IA («IA → Color local», con un clip de video seleccionado): usa los
+      mismos recortadores que «Quitar el fondo» (personas o cualquier sujeto) y, en lugar de recortar
+      el clip, deja encima una copia recortada (sin audio, en una pista libre de encima o una nueva)
+      ya seleccionada: el color y los efectos que se le den en el panel Color solo se ven en el
+      sujeto, o en el fondo si se eligió «detrás de». El original no cambia; un solo paso de
+      deshacer. Límites: el recorte es el de esos modelos (bordes aproximados, sujetos que se
+      funden con el fondo) y se genera un video de recorte por cada uso
 - [x] Buscar y etiquetar medios (biblioteca de medios): cuadro de búsqueda por nombre, etiquetas y
       lo que se dice en el audio (si está transcrito; el resultado muestra el trozo y su instante),
       sin distinguir mayúsculas ni acentos; varias palabras deben estar todas, «#etiqueta» mira solo

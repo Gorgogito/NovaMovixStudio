@@ -154,6 +154,28 @@ TEST_CASE("Aplicación: pulsos, escenas, subtítulos y silencios con el proceso 
         project.removeMatte(qint64(clip));
         CHECK_FALSE(p().findClip(clip)->matte.active());
 
+        // Color local en el fondo: encima del clip queda una copia con el mate invertido; el
+        // original no cambia y la copia queda seleccionada.
+        run([&] { ai.localColor("portrait", true); });
+        CHECK_FALSE(p().findClip(clip)->matte.active());
+        const core::Clip* found = nullptr;
+        for (const auto& t : p().videoTracks)
+            for (const auto& c : t.clips)
+                if (c.id != clip && c.matte.active())
+                    found = &c;
+        REQUIRE(found);
+        const core::Clip& copy = *found;
+        CHECK(p().trackOfClip(copy.id) > p().trackOfClip(clip)); // encima
+        CHECK(copy.matte.active());
+        CHECK(copy.matte.invert);
+        CHECK(copy.mediaId == p().findClip(clip)->mediaId);
+        CHECK(copy.volume.at(0) == 0.0);
+        CHECK(project.selectedClips().size() == 1);
+        CHECK(project.selectedClips().contains(copy.id));
+        const core::Id copyId = copy.id;
+        project.undo();
+        CHECK(p().findClip(copyId) == nullptr);
+
         // Objeto con un clic (cabezal a mitad del clip, clic en el centro de la bola): el mate cubre
         // todo el clip, también lo anterior al cabezal.
         project.player()->seekFrame(p().settings.timeToFrame(fromSeconds(0.5)));

@@ -178,3 +178,46 @@ TEST_CASE("Color automático: desde la aplicación", "[app][autocolor]")
     CHECK_FALSE(project.matchColor(qint64(a), qint64(a)));
     CHECK(errors.size() == 1);
 }
+
+TEST_CASE("Color local: una copia recortada sobre el clip", "[core][autocolor]")
+{
+    auto p = core::Project::createDefault();
+    core::MediaItem media;
+    media.name = "a.mp4";
+    media.path = "C:/v/a.mp4";
+    media.hasVideo = true;
+    media.hasAudio = true;
+    media.width = 1920;
+    media.height = 1080;
+    media.frameRate = 30.0;
+    media.duration = 20'000'000;
+    const core::Id m = core::edit::addMedia(p, media);
+    const core::Id clip = core::edit::placeClip(p, p.videoTracks[0].id, m, 10, 0, 60);
+    REQUIRE(clip != core::kNoId);
+    const core::AiMatte matte{"C:/m/recorte.mp4", 0, true};
+
+    CHECK(core::edit::addMattedCopy(p, clip, core::AiMatte{}) == core::kNoId); // sin mate
+    CHECK(core::edit::addMattedCopy(p, 9999, matte) == core::kNoId);
+    const core::Id copy = core::edit::addMattedCopy(p, clip, matte);
+    REQUIRE(copy != core::kNoId);
+    REQUIRE(p.videoTracks.size() == 2);
+    const core::Clip* c = p.findClip(copy);
+    REQUIRE(c);
+    CHECK(p.trackOfClip(copy) == &p.videoTracks[1]);
+    CHECK(c->start == 10);
+    CHECK(c->duration == 60);
+    CHECK(c->matte == matte);
+    CHECK(c->volume.at(0) == 0.0);
+    CHECK(c->color.isIdentity());
+    CHECK_FALSE(p.findClip(clip)->matte.active());
+    std::string why;
+    CHECK(p.validate(&why));
+    // Otra copia: va a la pista de encima si está libre en ese tramo... y esa ya está ocupada: nueva.
+    const core::Id second = core::edit::addMattedCopy(p, clip, matte);
+    REQUIRE(second != core::kNoId);
+    CHECK(p.videoTracks.size() == 3);
+    // Un título no se recorta.
+    const core::Id title = core::edit::placeTitle(p, p.videoTracks[0].id, 100, 30, core::TitleStyle{});
+    if (title != core::kNoId)
+        CHECK(core::edit::addMattedCopy(p, title, matte) == core::kNoId);
+}
