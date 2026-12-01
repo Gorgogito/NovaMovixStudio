@@ -283,6 +283,8 @@ ApplicationWindow {
                 enabled: project.recorder.state === "idle"
                 onTriggered: recordDialog.open()
             }
+            MenuItem { text: qsTr("Tele&prompter…"); onTriggered: teleprompter.open() }
+            MenuItem { text: qsTr("Anotar en la pantalla"); onTriggered: annotations.toggle() }
             MenuItem { text: qsTr("Añadir &marcador") + "\t" + keys.text("marker"); onTriggered: project.addMarker() }
             MenuItem { text: qsTr("Quitar los marcadores"); enabled: project.markers.length > 0; onTriggered: project.clearMarkers() }
             MenuSeparator {}
@@ -679,7 +681,23 @@ ApplicationWindow {
             recordDialog.reopen()
         }
     }
-    RecordBar { project: project }
+    RecordBar {
+        project: project
+        onAnnotateRequested: annotations.toggle()
+        onTeleprompterRequested: teleprompter.open()
+    }
+    AnnotationTools { id: annotations; project: project }
+    Teleprompter {
+        id: teleprompter
+        recorder: project.recorder
+        visible: false
+        // El atajo global solo mientras está abierto.
+        onVisibleChanged: project.recorder.setTeleprompterHotkey(visible)
+    }
+    Connections {
+        target: project.recorder
+        function onTeleprompterRequested() { if (teleprompter.visible) teleprompter.toggle() }
+    }
     Connections {
         target: project.recorder
         // Minimizada mientras se graba, y de vuelta al terminar.

@@ -8,6 +8,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
 
@@ -23,7 +24,8 @@ using namespace movix::core;
 
 namespace {
 
-constexpr int kStopKey = 0x4D01, kMarkerKey = 0x4D02; // identificadores de los atajos globales
+// Identificadores de los atajos globales.
+constexpr int kStopKey = 0x4D01, kMarkerKey = 0x4D02, kAnnotateKey = 0x4D03, kClearKey = 0x4D04, kPromptKey = 0x4D05;
 
 QStringList audioNames(const std::vector<playback::AudioRecorder::Device>& devices)
 {
@@ -48,6 +50,8 @@ RecordController::~RecordController()
     ++m_generation;
     joinStarter();
     setHotkeys(false);
+    setAnnotationHotkeys(false);
+    setTeleprompterHotkey(false);
     if (m_recorder && m_recorder->isRecording())
         m_recorder->stop(); // los archivos se conservan
 }
@@ -373,41 +377,100 @@ void RecordController::excludeFromCapture(QWindow* window)
 #endif
 }
 
-void RecordController::setHotkeys(bool on)
+bool RecordController::setHotkey(int id, unsigned key, bool on)
 {
 #ifdef _WIN32
     if (m_test || !QCoreApplication::instance())
-        return;
-    if (on && !m_hotkeys) {
-        constexpr UINT modifiers = MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT;
-        const bool stop = RegisterHotKey(nullptr, kStopKey, modifiers, VK_F9);
-        const bool marker = RegisterHotKey(nullptr, kMarkerKey, modifiers, VK_F10);
-        m_hotkeys = stop && marker;
-        if (!m_hotkeys) { // otra aplicación los tiene
-            UnregisterHotKey(nullptr, kStopKey);
-            UnregisterHotKey(nullptr, kMarkerKey);
-            return;
-        }
-        QCoreApplication::instance()->installNativeEventFilter(this);
-    } else if (!on && m_hotkeys) {
-        UnregisterHotKey(nullptr, kStopKey);
-        UnregisterHotKey(nullptr, kMarkerKey);
-        QCoreApplication::instance()->removeNativeEventFilter(this);
-        m_hotkeys = false;
+        return false;
+    if (on && !m_registered.contains(id)) {
+        if (!RegisterHotKey(nullptr, id, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, key))
+            return false; // otra aplicación lo tiene
+        if (m_registered.isEmpty())
+            QCoreApplication::instance()->installNativeEventFilter(this);
+        m_registered.insert(id);
+    } else if (!on && m_registered.remove(id)) {
+        UnregisterHotKey(nullptr, id);
+        if (m_registered.isEmpty())
+            QCoreApplication::instance()->removeNativeEventFilter(this);
     }
+    return true;
+#else
+    Q_UNUSED(id)
+    Q_UNUSED(key)
+    Q_UNUSED(on)
+    return false;
+#endif
+}
+
+void RecordController::setHotkeys(bool on)
+{
+#ifdef _WIN32
+    const bool stop = setHotkey(kStopKey, VK_F9, on);
+    const bool marker = setHotkey(kMarkerKey, VK_F10, on);
+    m_hotkeys = on && stop && marker;
 #else
     Q_UNUSED(on)
 #endif
+}
+
+bool RecordController::setAnnotationHotkeys(bool on)
+{
+#ifdef _WIN32
+    const bool toggle = setHotkey(kAnnotateKey, VK_F7, on);
+    const bool clear = setHotkey(kClearKey, VK_F6, on);
+    return toggle && clear;
+#else
+    Q_UNUSED(on)
+    return false;
+#endif
+}
+
+bool RecordController::setTeleprompterHotkey(bool on)
+{
+#ifdef _WIN32
+    return setHotkey(kPromptKey, VK_F8, on);
+#else
+    Q_UNUSED(on)
+    return false;
+#endif
+}
+
+QString RecordController::readTextFile(const QUrl& url) const
+{
+    QFile file(url.toLocalFile());
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 200 * 1024) {
+        emit m_project->errorOccurred(tr("No se pudo abrir el guion (texto de hasta 200 KB)."));
+        return {};
+    }
+    QByteArray data = file.readAll();
+    if (data.startsWith("\xEF\xBB\xBF"))
+        data.remove(0, 3);
+    QString text = QString::fromUtf8(data);
+    // Un archivo que no es UTF-8 (el Bloc de notas antiguo): la página de códigos del sistema.
+    if (text.contains(QChar::ReplacementCharacter))
+        text = QString::fromLocal8Bit(data);
+    return text.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
 }
 
 bool RecordController::nativeEventFilter(const QByteArray&, void* message, qintptr*)
 {
 #ifdef _WIN32
     const MSG* m = static_cast<const MSG*>(message);
-    if (m->message == WM_HOTKEY && (m->wParam == kStopKey || m->wParam == kMarkerKey)) {
+    if (m->message == WM_HOTKEY && m->wParam >= kStopKey && m->wParam <= kPromptKey) {
         // Fuera del filtro: detener cambia la interfaz.
-        const bool stopping = m->wParam == kStopKey;
-        QMetaObject::invokeMethod(this, [this, stopping] { stopping ? stop() : addMarker(); }, Qt::QueuedConnection);
+        const int id = int(m->wParam);
+        QMetaObject::invokeMethod(
+            this,
+            [this, id] {
+                switch (id) {
+                case kStopKey: stop(); break;
+                case kMarkerKey: addMarker(); break;
+                case kAnnotateKey: emit annotationRequested(QStringLiteral("toggle")); break;
+                case kClearKey: emit annotationRequested(QStringLiteral("clear")); break;
+                case kPromptKey: emit teleprompterRequested(); break;
+                }
+            },
+            Qt::QueuedConnection);
         return true;
     }
 #else

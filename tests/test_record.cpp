@@ -11,6 +11,13 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QDir>
+#include <QFile>
+#include <QGuiApplication>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickWindow>
+#include <QScreen>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -99,7 +106,7 @@ int videoFrames(const std::string& path, int* width = nullptr, int* height = nul
 // Una ventana propia de 320 × 240 de un color liso, con su hilo de mensajes.
 class TestWindow {
 public:
-    TestWindow()
+    explicit TestWindow(bool topmost = false) : m_topmost(topmost)
     {
         m_thread = std::thread([this] { run(); });
         while (!m_handle)
@@ -125,7 +132,7 @@ private:
         wc.lpszClassName = L"MovixPruebaGrabar";
         wc.hbrBackground = CreateSolidBrush(RGB(220, 40, 90));
         RegisterClassW(&wc);
-        HWND window = CreateWindowExW(WS_EX_NOACTIVATE, wc.lpszClassName, L"Prueba de grabación", WS_POPUP, 40, 40, 320, 240,
+        HWND window = CreateWindowExW(WS_EX_NOACTIVATE | (m_topmost ? WS_EX_TOPMOST : 0), wc.lpszClassName, L"Prueba de grabación", WS_POPUP, 40, 40, 320, 240,
                                       nullptr, nullptr, wc.hInstance, nullptr);
         ShowWindow(window, SW_SHOWNOACTIVATE);
         UpdateWindow(window);
@@ -146,12 +153,42 @@ private:
         UnregisterClassW(wc.lpszClassName, wc.hInstance);
     }
 
+    bool m_topmost = false;
     std::thread m_thread;
     std::atomic<HWND> m_handle = nullptr;
     std::atomic<bool> m_close = false;
     std::atomic<bool> m_shrink = false;
 };
 #endif
+
+// Carga un componente QML del código de la aplicación.
+std::unique_ptr<QObject> loadQml(QQmlEngine& engine, const char* file, const QVariantMap& properties = {})
+{
+    const QString path = QStringLiteral(MOVIX_TEST_DATA_DIR "/../../src/app/qml/") + QLatin1String(file);
+    QQmlComponent component(&engine, QUrl::fromLocalFile(path));
+    std::unique_ptr<QObject> object(component.createWithInitialProperties(properties));
+    INFO(component.errorString().toStdString());
+    REQUIRE(object);
+    return object;
+}
+
+QVariant call(QObject* object, const char* method, const QVariantList& args = {})
+{
+    QVariant result;
+    bool ok = false;
+    if (args.isEmpty())
+        ok = QMetaObject::invokeMethod(object, method, Q_RETURN_ARG(QVariant, result));
+    else if (args.size() == 1)
+        ok = QMetaObject::invokeMethod(object, method, Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, args[0]));
+    else
+        ok = QMetaObject::invokeMethod(object, method, Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, args[0]),
+                                       Q_ARG(QVariant, args[1]));
+    if (!ok) // sin valor de retorno
+        ok = args.isEmpty() ? QMetaObject::invokeMethod(object, method)
+                            : QMetaObject::invokeMethod(object, method, Q_ARG(QVariant, args[0]));
+    REQUIRE(ok);
+    return result;
+}
 
 } // namespace
 
@@ -394,6 +431,164 @@ TEST_CASE("F9: grabar desde la aplicación y colocar en la línea de tiempo", "[
     qunsetenv("MOVIX_RECORDINGS_DIR");
 }
 
+TEST_CASE("F9: teleprompter", "[app][f9][grabar]")
+{
+    QSettings().remove(QStringLiteral("teleprompter"));
+    QQmlEngine engine;
+    QQmlComponent fakeComponent(&engine);
+    fakeComponent.setData("import QtQml\nQtObject { property string state: 'idle'\n"
+                          "function excludeFromCapture(w) {}\nfunction readTextFile(u) { return '' } }",
+                          QUrl());
+    std::unique_ptr<QObject> recorder(fakeComponent.create());
+    REQUIRE(recorder);
+    const auto prompter = loadQml(engine, "Teleprompter.qml", {{"recorder", QVariant::fromValue(recorder.get())}});
+    QObject* t = prompter.get();
+    t->setProperty("text", QString("Una línea del guion\n").repeated(60));
+    call(t, "open");
+    QTest::qWait(300);
+    CHECK_FALSE(t->property("editing").toBool());
+    const double end = t->property("end").toDouble();
+    REQUIRE(end > 1000);
+    auto position = [&] { return t->property("position").toDouble(); };
+    // La velocidad va en líneas por minuto.
+    t->setProperty("speed", 60.0);
+    const double perSecond = t->property("pixelsPerSecond").toDouble();
+    CHECK(perSecond > 30);
+    call(t, "advance", {1.0});
+    CHECK(position() == 0); // en pausa no avanza
+    call(t, "toggle");
+    t->setProperty("playing", false); // se detiene la animación: avanza solo lo que se le pide
+    t->setProperty("playing", true);
+    const double from = position();
+    for (int i = 0; i < 60; ++i)
+        call(t, "advance", {1.0 / 60});
+    CHECK(position() - from == Approx(perSecond).margin(perSecond * 0.15 + 1));
+    // Moverlo a mano mientras avanza se respeta.
+    t->setProperty("position", 500.0);
+    call(t, "advance", {0.5});
+    CHECK(position() == Approx(500 + perSecond / 2).margin(perSecond * 0.1 + 1));
+    // Al llegar al final se para; volver a empezar lo lleva al principio.
+    call(t, "advance", {10000.0});
+    CHECK(position() == Approx(end));
+    CHECK_FALSE(t->property("playing").toBool());
+    call(t, "toggle");
+    CHECK(position() < 5);
+    CHECK(t->property("playing").toBool());
+    call(t, "toggle");
+    // Sigue a la grabación.
+    recorder->setProperty("state", "recording");
+    CHECK(t->property("playing").toBool());
+    recorder->setProperty("state", "idle");
+    CHECK_FALSE(t->property("playing").toBool());
+    t->setProperty("followRecording", false);
+    recorder->setProperty("state", "recording");
+    CHECK_FALSE(t->property("playing").toBool());
+    // Se cierra: no sigue avanzando.
+    call(t, "toggle");
+    QMetaObject::invokeMethod(t, "close");
+    QTest::qWait(100);
+    CHECK_FALSE(t->property("playing").toBool());
+    QSettings().remove(QStringLiteral("teleprompter"));
+}
+
+TEST_CASE("F9: anotaciones en vivo", "[app][f9][grabar]")
+{
+    QQmlEngine engine;
+    const auto overlay = loadQml(engine, "AnnotationOverlay.qml");
+    auto* window = qobject_cast<QQuickWindow*>(overlay.get());
+    REQUIRE(window);
+    call(window, "cover", {QRectF(0, 0, 400, 300)});
+    QTest::qWait(300);
+    CHECK(window->height() == 299);
+    auto strokes = [&] { return window->property("strokes").toList(); };
+    auto drag = [&](QPoint a, QPoint b) {
+        QTest::mousePress(window, Qt::LeftButton, {}, a);
+        QTest::mouseMove(window, (a + b) / 2);
+        QTest::mouseMove(window, b);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, b);
+        QTest::qWait(20);
+    };
+    drag({20, 20}, {120, 80});
+    REQUIRE(strokes().size() == 1);
+    CHECK(strokes()[0].toMap()["tool"].toString() == "pen");
+    CHECK(strokes()[0].toMap()["points"].toList().size() >= 4);
+    for (const char* tool : {"marker", "arrow", "rect", "ellipse"}) {
+        INFO(tool);
+        window->setProperty("tool", tool);
+        drag({30, 100}, {200, 200});
+        const QVariantMap s = strokes().last().toMap();
+        CHECK(s["tool"].toString() == tool);
+        CHECK(call(window, "path", {s}).toString().startsWith("M "));
+        if (QString(tool) != "marker")
+            CHECK(s["points"].toList().size() == 4); // las figuras, sus dos extremos
+    }
+    CHECK(strokes().size() == 5);
+    drag({50, 50}, {50, 50}); // un clic suelto no es una figura
+    CHECK(strokes().size() == 5);
+    call(window, "undo");
+    CHECK(strokes().size() == 4);
+    QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+    CHECK(strokes().size() == 3);
+    QTest::keyClick(window, Qt::Key_Delete);
+    CHECK(strokes().isEmpty());
+    // De paso: no recoge el ratón.
+    CHECK_FALSE(window->flags().testFlag(Qt::WindowTransparentForInput));
+    QTest::keyClick(window, Qt::Key_Escape);
+    CHECK_FALSE(window->property("drawing").toBool());
+    CHECK(window->flags().testFlag(Qt::WindowTransparentForInput));
+    drag({20, 20}, {120, 80});
+    CHECK(strokes().isEmpty());
+    // Los trazos que se desvanecen.
+    window->setProperty("drawing", true);
+    window->setProperty("fadeAfter", 400);
+    window->setProperty("fading", true);
+    window->setProperty("tool", "pen");
+    QTest::qWait(100);
+    drag({20, 20}, {120, 80});
+    CHECK(strokes().size() == 1);
+    CHECK(QTest::qWaitFor([&] { return strokes().isEmpty(); }, 3000));
+}
+
+TEST_CASE("F9: atajos globales y guiones", "[app][f9][grabar]")
+{
+    ProjectController project;
+    RecordController& recorder = *project.recorder();
+    recorder.setTestSources(true);
+    CHECK_FALSE(recorder.setAnnotationHotkeys(true)); // en las pruebas no se registran
+    int prompts = 0;
+    QStringList annotations;
+    QObject::connect(&recorder, &RecordController::teleprompterRequested, [&] { ++prompts; });
+    QObject::connect(&recorder, &RecordController::annotationRequested, [&](const QString& a) { annotations << a; });
+#ifdef _WIN32
+    auto press = [&](WPARAM id) {
+        MSG m{};
+        m.message = WM_HOTKEY;
+        m.wParam = id;
+        qintptr result = 0;
+        return recorder.nativeEventFilter("windows_generic_MSG", &m, &result);
+    };
+    CHECK(press(0x4D03));
+    CHECK(press(0x4D04));
+    CHECK(press(0x4D05));
+    CHECK_FALSE(press(0x1234)); // de otra cosa
+    QTest::qWait(50);
+    CHECK(prompts == 1);
+    CHECK(annotations == QStringList{"toggle", "clear"});
+#endif
+    QTemporaryDir dir;
+    auto write = [&](const QByteArray& data) {
+        QFile f(dir.filePath("guion.txt"));
+        REQUIRE(f.open(QIODevice::WriteOnly));
+        f.write(data);
+        f.close();
+        return recorder.readTextFile(QUrl::fromLocalFile(f.fileName()));
+    };
+    CHECK(write("\xEF\xBB\xBFHola, se\xC3\xB1or\r\nAdi\xC3\xB3s") == QString::fromUtf8("Hola, se\xC3\xB1or\nAdi\xC3\xB3s"));
+    CHECK(write("sin acentos") == "sin acentos");
+    CHECK(write(QByteArray(300 * 1024, 'a')).isEmpty());
+    CHECK(recorder.readTextFile(QUrl::fromLocalFile(dir.filePath("no.txt"))).isEmpty());
+}
+
 #ifdef _WIN32
 // Necesita un escritorio: se ejecuta aparte («movix_tests [.pantalla]»). Solo capta la ventana que
 // crea, que aparece unos segundos en la esquina de la pantalla.
@@ -508,5 +703,60 @@ TEST_CASE("F9: pantalla y cámara en la línea de tiempo", "[.pantalla]")
     CHECK(camera.transform.x.value * 320 + 320 * 0.28 / 2 == Approx(160 - 0.03 * 240));
     CHECK(camera.transform.y.value * 240 + 180 * 0.28 / 2 == Approx(120 - 0.03 * 240));
     qunsetenv("MOVIX_RECORDINGS_DIR");
+}
+// Necesita la plataforma de Windows (QT_QPA_PLATFORM=windows). Solo lee puntos de la pantalla que
+// cubren ventanas creadas por la propia prueba (se comprueba antes de leer cada uno).
+TEST_CASE("F9: la hoja de anotaciones es transparente y deja pasar los clics", "[.anotar]")
+{
+    REQUIRE(QGuiApplication::platformName() == "windows");
+    TestWindow background(true); // 320 × 240 en (40, 40), siempre encima
+    QQmlEngine engine;
+    const auto overlay = loadQml(engine, "AnnotationOverlay.qml");
+    auto* window = qobject_cast<QQuickWindow*>(overlay.get());
+    REQUIRE(window);
+    const double dpr = QGuiApplication::primaryScreen()->devicePixelRatio();
+    window->setProperty("ink", QColor(0, 255, 0));
+    window->setProperty("thickness", 24.0 / dpr);
+    call(window, "cover", {QRectF(40 / dpr, 40 / dpr, 320 / dpr, 241 / dpr)});
+    call(window, "begin", {20 / dpr, 120 / dpr});
+    call(window, "extend", {300 / dpr, 120 / dpr});
+    call(window, "finish");
+    QTest::qWait(1000);
+    const HWND sheet = reinterpret_cast<HWND>(window->winId());
+    const HWND below = reinterpret_cast<HWND>(background.id());
+    auto colorAt = [&](int x, int y) {
+        const HWND at = WindowFromPoint(POINT{x, y});
+        REQUIRE((at == sheet || at == below)); // nunca se lee lo que no sea de la prueba
+        HDC screen = GetDC(nullptr);
+        const COLORREF c = GetPixel(screen, x, y);
+        ReleaseDC(nullptr, screen);
+        return QColor(GetRValue(c), GetGValue(c), GetBValue(c));
+    };
+    const QColor stroke = colorAt(200, 160), clear = colorAt(200, 80);
+    INFO(stroke.name().toStdString() << " " << clear.name().toStdString());
+    CHECK(stroke.green() > 230);
+    CHECK(stroke.red() < 40);
+    CHECK(clear.red() > 205); // se ve la ventana de debajo
+    CHECK(clear.green() < 60);
+    CHECK(clear.blue() == Approx(90).margin(8));
+    CHECK(WindowFromPoint(POINT{200, 80}) == sheet); // dibujando, el ratón es de la hoja
+    window->setProperty("drawing", false);
+    QTest::qWait(600);
+    CHECK(WindowFromPoint(POINT{200, 80}) == below); // de paso, de lo que hay debajo
+    CHECK(WindowFromPoint(POINT{200, 160}) == below);
+    CHECK(colorAt(200, 160).green() > 230); // y el trazo sigue a la vista
+
+    // El teleprompter no sale en las capturas.
+    ProjectController project;
+    const auto prompter = loadQml(engine, "Teleprompter.qml",
+                                  {{"recorder", QVariant::fromValue(static_cast<QObject*>(project.recorder()))}});
+    auto* promptWindow = qobject_cast<QQuickWindow*>(prompter.get());
+    REQUIRE(promptWindow);
+    call(promptWindow, "open");
+    QTest::qWait(500);
+    DWORD affinity = 0;
+    REQUIRE(GetWindowDisplayAffinity(reinterpret_cast<HWND>(promptWindow->winId()), &affinity));
+    CHECK(affinity == 0x00000011); // WDA_EXCLUDEFROMCAPTURE
+    QSettings().remove(QStringLiteral("teleprompter"));
 }
 #endif

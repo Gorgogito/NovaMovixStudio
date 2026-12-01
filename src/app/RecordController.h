@@ -5,7 +5,9 @@
 
 #include <QAbstractNativeEventFilter>
 #include <QObject>
+#include <QSet>
 #include <QString>
+#include <QUrl>
 #include <QTimer>
 #include <QVariantMap>
 #include <QWindow>
@@ -32,6 +34,10 @@ class RecordController : public QObject, public QAbstractNativeEventFilter {
     Q_PROPERTY(int markerCount READ markerCount NOTIFY tick)
     // Si los atajos globales (Ctrl+Mayús+F9 detener, Ctrl+Mayús+F10 marcador) están activos.
     Q_PROPERTY(bool hotkeys READ hotkeys NOTIFY stateChanged)
+    // De la grabación en curso: la pantalla (índice de sources().monitors; −1 = ninguna) y si es
+    // una sola ventana.
+    Q_PROPERTY(int recordingMonitor READ recordingMonitor NOTIFY stateChanged)
+    Q_PROPERTY(bool recordingWindow READ recordingWindow NOTIFY stateChanged)
 
 public:
     explicit RecordController(ProjectController* project);
@@ -44,6 +50,15 @@ public:
     double systemLevel() const;
     int markerCount() const { return m_markers; }
     bool hotkeys() const { return m_hotkeys; }
+    int recordingMonitor() const
+    {
+        return m_state != QLatin1String("idle") && m_settings.screen && m_settings.screen->window == 0 ? m_settings.screen->monitor
+                                                                                                          : -1;
+    }
+    bool recordingWindow() const
+    {
+        return m_state != QLatin1String("idle") && m_settings.screen && m_settings.screen->window != 0;
+    }
 
     // Lo que se puede grabar: {monitors: [{index, name, x, y, width, height, primary}],
     // windows: [{id, title}], cameras: [{id, name}], microphones: [nombres], outputs: [nombres]}
@@ -61,6 +76,13 @@ public:
     // La ventana (los controles de la grabación) no sale en las capturas de pantalla.
     Q_INVOKABLE void excludeFromCapture(QWindow* window);
     Q_INVOKABLE QString recordingsFolder() const;
+    // Atajos globales de las anotaciones (Ctrl+Mayús+F7 abre o deja pasar los clics,
+    // Ctrl+Mayús+F6 borra) y del teleprompter (Ctrl+Mayús+F8 avanza o pausa), mientras están
+    // abiertos. false si otra aplicación los tiene.
+    Q_INVOKABLE bool setAnnotationHotkeys(bool on);
+    Q_INVOKABLE bool setTeleprompterHotkey(bool on);
+    // Un guion de texto (UTF-8, hasta 200 KB); "" si no se puede leer.
+    Q_INVOKABLE QString readTextFile(const QUrl& file) const;
 
     // Dispositivos de audio virtuales y cámara sintética de FFmpeg (pruebas).
     void setTestSources(bool on) { m_test = on; }
@@ -71,6 +93,8 @@ signals:
     void stateChanged();
     void tick();
     void finished(bool placed); // acabó una grabación (detenida, descartada o fallida)
+    void annotationRequested(const QString& action); // "toggle" o "clear" (atajo global)
+    void teleprompterRequested();                    // avanzar o pausar (atajo global)
 
 private:
     void setState(const QString& state);
@@ -78,7 +102,9 @@ private:
     void started(bool ok, const QString& error);
     void poll();
     void joinStarter();
-    void setHotkeys(bool on);
+    void setHotkeys(bool on); // los de la grabación
+    // Registra o libera el atajo Ctrl+Mayús+`key` con ese identificador.
+    bool setHotkey(int id, unsigned key, bool on);
     void place(const movix::record::Recording& recording);
 
     ProjectController* m_project;
@@ -92,5 +118,6 @@ private:
     int m_markers = 0;
     int m_generation = 0; // distingue el arranque en curso de uno cancelado
     bool m_hotkeys = false;
+    QSet<int> m_registered; // identificadores de los atajos globales activos
     bool m_test = false;
 };

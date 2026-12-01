@@ -663,10 +663,16 @@ arrastre (las pruebas componen en la GPU sin ventana y la interfaz se revisó co
       la diferencia queda por debajo de 25 ms
 - [x] Cuenta regresiva, minimizar la aplicación, controles flotantes que no salen en la captura,
       marcadores durante la grabación y atajos globales (Ctrl+Mayús+F9 detiene, Ctrl+Mayús+F10 marca)
-- [ ] Teleprompter
-- [ ] Anotaciones en vivo
+- [x] Teleprompter (menú «Archivo» o la barra de grabación): el guion avanza solo, con velocidad en
+      líneas por minuto, tamaño de letra, modo espejo, abrir un archivo de texto y seguir a la
+      grabación; Ctrl+Mayús+F8 avanza o pausa. Siempre encima y fuera de las capturas
+- [x] Anotaciones en vivo: lápiz, resaltador, flecha, rectángulo y elipse sobre la pantalla que se
+      graba, con colores, grosor, deshacer, trazos que se desvanecen y modo «Usar el equipo», en el
+      que los clics llegan a los programas (Ctrl+Mayús+F7; Ctrl+Mayús+F6 borra). Salen al grabar la
+      pantalla o una región, no al grabar una sola ventana
 - [ ] Comprobar en el equipo real: grabar la pantalla, una cámara, el micrófono y el audio del
-      sistema, y la sincronía de una grabación de 30 minutos
+      sistema, los atajos globales, las anotaciones dentro de una grabación de pantalla y la
+      sincronía de una grabación de 30 minutos
 
 Límites conocidos: la conversión de color se hace en la CPU (con una imagen sintética, 1440p a 60 y
 4K a 30 se graban sin atraso en este equipo; falta medirlo con la pantalla real); no se compensa la

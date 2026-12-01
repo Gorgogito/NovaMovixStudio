@@ -6,11 +6,25 @@ import MovixStudio
 import "Format.js" as Format
 
 // Controles flotantes de la grabación: siempre encima y fuera de las capturas de pantalla.
-Window {
+ApplicationWindow {
     id: bar
+
+    palette {
+        window: Theme.surface
+        windowText: Theme.text
+        button: Theme.surfaceRaised
+        buttonText: Theme.text
+        highlight: Theme.accent
+        highlightedText: "#FFFFFF"
+        mid: Theme.border
+        dark: Theme.background
+        light: Theme.surfaceHover
+    }
 
     required property ProjectController project
     readonly property var recorder: project.recorder
+    signal annotateRequested()
+    signal teleprompterRequested()
 
     // Sin ventana madre: no se minimiza con la principal.
     transientParent: null
@@ -61,6 +75,18 @@ Window {
         }
         Level { value: bar.recorder.microphoneLevel }
         Level { value: bar.recorder.systemLevel }
+        Button {
+            text: qsTr("Anotar")
+            focusPolicy: Qt.NoFocus
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("Dibujar sobre la pantalla")
+            onClicked: bar.annotateRequested()
+        }
+        Button {
+            text: qsTr("Teleprompter")
+            focusPolicy: Qt.NoFocus
+            onClicked: bar.teleprompterRequested()
+        }
         Button {
             enabled: bar.recorder.state === "recording"
             text: bar.recorder.markerCount > 0 ? qsTr("Marcador (%1)").arg(bar.recorder.markerCount) : qsTr("Marcador")

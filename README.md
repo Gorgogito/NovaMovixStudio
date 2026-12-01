@@ -14,6 +14,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 **En desarrollo (aún sin publicar)**
 - **Grabación** de pantalla (entera, región o ventana), cámara, micrófono y audio del sistema,
   sincronizados y colocados en la línea de tiempo, con marcadores y atajos globales.
+- **Teleprompter** y **anotaciones en vivo** sobre la pantalla mientras se graba.
 
 **Novedades de la 0.7.0**
 - Títulos con **degradado**, **brillo**, **texto en curva** y separación de letras, y **30
