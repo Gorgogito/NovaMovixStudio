@@ -15,6 +15,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QKeyEvent>
 #include <QLibrary>
 #include <QString>
@@ -474,7 +475,11 @@ TEST_CASE("OpenFX: un efecto que no está instalado", "[ofx]")
 
 TEST_CASE("OpenFX: plugins de terceros de una carpeta", "[ofx][externos]")
 {
-    // Fuera de la batería: MOVIX_OFX_EXTERNAL=<carpeta con paquetes .ofx.bundle>.
+    // Fuera de la batería: MOVIX_OFX_EXTERNAL=<carpeta con paquetes .ofx.bundle>. Opcionales:
+    // MOVIX_OFX_REPORT=<archivo> (una línea por plugin, escrita al momento: si uno cierra el
+    // proceso, se sabe cuál), MOVIX_OFX_SKIP=<identificadores separados por comas> y
+    // MOVIX_OFX_SIZE=<ancho>x<alto> (por defecto 320x180). Con MOVIX_OFX_PROBE, a los filtros que
+    // con sus valores iniciales no cambian la imagen se les mueven los parámetros de uno en uno.
     const std::string dir = qEnvironmentVariable("MOVIX_OFX_EXTERNAL").toStdString();
     if (dir.empty())
         SKIP("Sin MOVIX_OFX_EXTERNAL");
@@ -482,50 +487,121 @@ TEST_CASE("OpenFX: plugins de terceros de una carpeta", "[ofx][externos]")
     ofx::Registry::instance().rescan();
     for (const auto& e : ofx::Registry::instance().errors())
         WARN("No se cargó: " << e);
-    constexpr int W = 64, H = 32;
+    const QStringList size = qEnvironmentVariable("MOVIX_OFX_SIZE", "320x180").split(QLatin1Char('x'));
+    const int W = std::max(16, size.value(0).toInt()), H = std::max(16, size.value(1).toInt());
+    const QStringList skip = qEnvironmentVariable("MOVIX_OFX_SKIP").split(QLatin1Char(','), Qt::SkipEmptyParts);
+    QFile report(qEnvironmentVariable("MOVIX_OFX_REPORT"));
+    if (!report.fileName().isEmpty())
+        REQUIRE(report.open(QIODevice::WriteOnly | QIODevice::Append));
+    auto write = [&](const QString& line) {
+        if (report.isOpen()) {
+            report.write(line.toUtf8() + '\n');
+            report.flush();
+        }
+    };
     const auto in = testImage(W, H);
     std::vector<uint8_t> other(in.size());
     for (size_t i = 0; i < other.size(); ++i)
         other[i] = i % 4 == 3 ? 255 : uint8_t(255 - in[i]);
     int rendered = 0;
+    std::vector<std::string> failed;
     for (const ofx::Role role : {ofx::Role::Filter, ofx::Role::Generator, ofx::Role::Transition}) {
         for (const auto& p : ofx::Registry::instance().plugins(role)) {
             if (p.binary.find(dir.substr(dir.find_last_of("/\\") + 1)) == std::string::npos)
                 continue; // solo los de esa carpeta
+            if (skip.contains(QString::fromStdString(p.id)))
+                continue;
+            const QString name = QStringLiteral("%1\t%2\t%3\t%4")
+                                     .arg(QString::fromStdString(p.id), QString::fromStdString(p.context),
+                                          QString::fromStdString(p.group), QString::fromStdString(p.label));
+            write("INICIO\t" + name);
             std::string error;
+            auto fail = [&](const char* step) {
+                failed.push_back(p.id + " (" + p.context + ") " + step + ": " + error);
+                write("FALLO\t" + name + "\t" + step + ": " + QString::fromStdString(error));
+            };
             auto effect = ofx::Effect::create(p.id, W, H, 25.0, &error, role);
-            INFO(p.id << " (" << p.context << "): " << error);
-            REQUIRE(effect);
+            if (!effect) {
+                fail("crear");
+                continue;
+            }
             std::vector<uint8_t> out(in.size(), 0);
             const auto values = ofx::withDefaults(p, {});
-            if (role == ofx::Role::Filter)
-                REQUIRE(effect->render(values, 0, in.data(), out.data(), &error));
-            else if (role == ofx::Role::Generator)
-                REQUIRE(effect->generate(values, 0, out.data(), &error));
-            else
-                REQUIRE(effect->transition(values, 0, 0.5, in.data(), other.data(), out.data(), &error));
+            auto render = [&] {
+                if (role == ofx::Role::Filter)
+                    return effect->render(values, 0, in.data(), out.data(), &error);
+                if (role == ofx::Role::Generator)
+                    return effect->generate(values, 0, out.data(), &error);
+                return effect->transition(values, 0, 0.5, in.data(), other.data(), out.data(), &error);
+            };
+            if (!render()) {
+                fail("dibujar");
+                continue;
+            }
+            const auto start = std::chrono::steady_clock::now();
+            if (!render()) { // el segundo, ya preparado: su tiempo es el de cada fotograma
+                fail("dibujar otra vez");
+                continue;
+            }
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
             size_t changed = 0;
             for (size_t i = 0; i < out.size(); ++i)
                 changed += out[i] != in[i] ? 1 : 0;
+            // ¿Algún parámetro hace que se note?
+            QString probe;
+            if (qEnvironmentVariableIsSet("MOVIX_OFX_PROBE") && role == ofx::Role::Filter && changed == 0) {
+                probe = QStringLiteral("\tsin efecto al mover un parámetro");
+                for (const ofx::ParamDef& d : p.params) {
+                    const bool integer = d.type == ofx::ParamType::Int || d.type == ofx::ParamType::Int2D;
+                    const bool real = d.type == ofx::ParamType::Double || d.type == ofx::ParamType::Double2D
+                                      || d.type == ofx::ParamType::Rgb || d.type == ofx::ParamType::Rgba;
+                    if (d.secret || d.defaults.empty() || (!integer && !real))
+                        continue;
+                    // Un valor algo distinto, dentro de sus límites (los tamaños y radios, mayores).
+                    ofx::ParamValues moved = values;
+                    auto& components = moved[d.name];
+                    for (size_t i = 0; i < components.size() && i < d.defaults.size(); ++i) {
+                        double v = integer ? d.defaults[i] + 5.0 : d.defaults[i] * 0.5 + 0.3;
+                        if (d.max > 50) // tamaños y distancias en píxeles
+                            v = d.defaults[i] + 25.0;
+                        components[i] = std::clamp(v, d.min, d.max);
+                    }
+                    std::vector<uint8_t> result(in.size(), 0);
+                    if (effect->render(moved, 0, in.data(), result.data(), &error) && result != in) {
+                        probe = QStringLiteral("\tcambia al mover «%1»").arg(QString::fromStdString(d.label));
+                        break;
+                    }
+                }
+            }
+            size_t drawn = 0;
             if (p.hasOverlay) { // su interfaz sobre el visor, a doble tamaño
                 auto overlay = ofx::Overlay::create(*effect, &error);
-                REQUIRE(overlay);
                 std::vector<uint8_t> view;
-                REQUIRE(overlay->draw(values, 0, W * 2, H * 2, view));
-                size_t drawn = 0;
+                if (!overlay || !overlay->draw(values, 0, W * 2, H * 2, view)) {
+                    fail("interfaz sobre el visor");
+                    continue;
+                }
                 for (size_t i = 3; i < view.size(); i += 4)
                     drawn += view[i] > 0 ? 1 : 0;
                 ofx::ParamValues after = values;
                 overlay->pen(ofx::Overlay::Pen::Down, W, H, 0, W * 2, H * 2, after);
                 overlay->pen(ofx::Overlay::Pen::Up, W, H, 0, W * 2, H * 2, after);
-                WARN(p.label << ": interfaz sobre el visor con " << drawn << " píxeles dibujados");
             }
-            WARN(p.label << " (" << p.id << ", " << p.context << ", " << p.params.size() << " parámetros, "
-                         << (p.floatImages ? "float" : "8 bits") << "): " << changed << " valores distintos de la entrada; píxel (0,0) = "
-                         << int(out[0]) << "," << int(out[1]) << "," << int(out[2]) << "," << int(out[3]));
+            write(QStringLiteral("BIEN\t%1\t%2 parámetros\t%3\t%4 ms\tcambia %5 %\tinterfaz %6%7")
+                      .arg(name)
+                      .arg(p.params.size())
+                      .arg(p.floatImages ? "float" : "8 bits")
+                      .arg(ms, 0, 'f', 1)
+                      .arg(100.0 * double(changed) / double(out.size()), 0, 'f', 0)
+                      .arg(p.hasOverlay ? QString::number(drawn) : QStringLiteral("no"))
+                      .arg(p.needsOpenGL ? "\tsolo OpenGL" : "")
+                  + probe);
             ++rendered;
         }
     }
+    for (const std::string& f : failed)
+        WARN("Falló " << f);
+    WARN(rendered << " plugins dibujan; " << failed.size() << " fallan");
     CHECK(rendered > 0);
 }
 

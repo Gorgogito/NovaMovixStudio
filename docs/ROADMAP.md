@@ -560,7 +560,7 @@ ya no envía el fin de flujo: empuja silencio hasta recuperar toda la salida ret
 (12 pasadas idénticas al bit y sin NaN con una longitud que no es múltiplo de 480): fallaba 15 de
 15 veces con el código anterior; las pruebas `[denoise]` pasan 40 de 40.
 
-## F8 — Efectos, transiciones, títulos y biblioteca (en curso)
+## F8 — Efectos, transiciones, títulos y biblioteca
 
 - [x] Efectos propios en la GPU: pila por clip (hasta 16) en la pestaña «Efectos», con keyframes,
       activar, reordenar y restablecer. Se aplican después de la corrección de color y el croma, y
@@ -631,7 +631,17 @@ ya no envía el fin de flujo: empuja silencio hasta recuperar toda la salida ret
       centrado y se ajusta después en las propiedades
 - [x] Mover un clip o una máscara arrastrando en el visor se deshace de una vez (antes quedaba un
       paso por cada movimiento del ratón)
-- [ ] Probar efectos OpenFX libres (p. ej. openfx-misc)
+- [x] Probar efectos OpenFX libres:
+      [openfx-misc](https://github.com/NatronGitHub/openfx-misc) (GPL-2.0 o posterior; CImg,
+      CeCILL-C), compilación oficial de pruebas para Windows del commit `35c8791`. De 161 usos de
+      plugins (148 como filtro, 12 como generador y 1 como transición) 159 dibujan y ninguno cerró
+      el programa; fallan PIK (exige una segunda imagen) y la interfaz en el visor de NoOp. A 1080p
+      en este equipo, 96 tardan 33 ms o menos por fotograma, 36 entre 33 y 100 ms y 27 más (algunos
+      suavizados de CImg, varios segundos). Límites del anfitrión: solo conecta una imagen (los de
+      mezcla no tienen con qué mezclar) y entrega siempre el fotograma actual (los que usan otros
+      instantes, como desenfoque temporal, no hacen nada). No se incluyen en el instalador: se
+      copian sus carpetas `.ofx.bundle` a la carpeta de plugins. Para repetir la prueba:
+      `movix_tests [externos]` con `MOVIX_OFX_EXTERNAL` (ver `tests/test_ofx.cpp`)
 
 Pendiente de comprobar en la aplicación real: los efectos, transiciones, animaciones, capas de
 ajuste, mates, curvas, desenfoque de movimiento, títulos, formas, stickers y pantalla dividida en el
