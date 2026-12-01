@@ -887,6 +887,17 @@ Rectangle {
                         ]
                         function set(change) { inspector.project.setAudioEffects(inspector.info.clipId, change) }
 
+                        Button {
+                            Layout.fillWidth: true
+                            text: inspector.project.normalizing ? qsTr("Midiendo…") : qsTr("Mejorar la voz")
+                            enabled: !inspector.project.normalizing
+                            focusPolicy: Qt.NoFocus
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 600
+                            ToolTip.text: qsTr("Reduce el ruido, ecualiza para la voz, comprime un poco y lleva la sonoridad a −16 LUFS. Cambia el ruido, el ecualizador, el compresor y la sonoridad de este clip.")
+                            onClicked: inspector.project.enhanceVoice(inspector.info.clipId)
+                        }
+
                         SectionTitle { text: qsTr("Ecualizador") }
                         ComboBox {
                             Layout.fillWidth: true

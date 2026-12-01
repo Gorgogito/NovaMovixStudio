@@ -713,7 +713,12 @@ Windows 10.
       segundo se cuenta como otra; esos clips se decodifican en memoria (sin copia cero); las
       miniaturas y el visor del medio muestran el original; el archivo original no cambia
 - [ ] Traducción a más idiomas y corrección ortográfica
-- [ ] Mejorar la voz
+- [x] Mejorar la voz (propiedades de un clip con audio → «Mejorar la voz»): con un solo botón sube la
+      reducción de ruido al menos a la mitad, aplica un ecualizador para voz (menos graves, más
+      dicción), un compresor 3:1 y lleva la sonoridad a −16 LUFS sin pasar de −1 dBFS de pico. Son
+      dos pasos de deshacer (los ajustes y la sonoridad, que se mide aparte). Sustituye los ajustes
+      de ecualizador, compresor y ganancia del clip. Límite: no separa la voz de la música ni quita
+      ecos
 - [x] Igualar color y corrección automática (panel Color: «Automático» e «Igualar»): sin modelo de IA,
       con tres fotogramas del clip y la misma matemática de color que usa la GPU. Automático: balance
       de blancos por «mundo gris» en los tonos medios (solo en parte), exposición hacia una luminancia

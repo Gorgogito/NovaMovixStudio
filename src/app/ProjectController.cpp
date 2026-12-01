@@ -2098,6 +2098,25 @@ void ProjectController::setAudioEffects(qint64 clipId, const QVariantMap& settin
           QStringLiteral("audiofx:%1").arg(clipId));
 }
 
+void ProjectController::enhanceVoice(qint64 clipId, double targetLufs)
+{
+    const Clip* c = project().findClip(Id(clipId));
+    if (m_normalizing || !c || !edit::acceptsAudioEffects(project(), Id(clipId)))
+        return;
+    AudioEffectParams fx = c->audioFx;
+    fx.eq = {-6.0, -2.0, 0.0, 3.0, 1.5}; // quita retumbos y resalta la dicción
+    fx.threshold = -22.0;
+    fx.ratio = 3.0;
+    fx.gainDb = 0.0; // se vuelve a medir
+    const double denoise = std::max(c->denoise, 0.5);
+    apply(tr("Mejorar la voz"), [&](Project& p) {
+        const bool a = edit::setDenoise(p, Id(clipId), denoise);
+        const bool b = edit::setAudioEffects(p, Id(clipId), fx);
+        return a || b;
+    });
+    normalizeLoudness(clipId, targetLufs);
+}
+
 void ProjectController::normalizeLoudness(qint64 clipId, double targetLufs)
 {
     if (m_normalizing || !edit::acceptsAudioEffects(project(), Id(clipId)))

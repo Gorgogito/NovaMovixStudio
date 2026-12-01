@@ -391,3 +391,39 @@ TEST_CASE("F7: atenuar la música bajo la voz con la detección real", "[ai][app
     project.undo();
     CHECK_FALSE(project.project().findClip(musicClip)->ducking.isAnimated());
 }
+
+TEST_CASE("Mejorar la voz: un gesto con ruido, ecualizador, compresor y sonoridad", "[audio][app][voz]")
+{
+    ProjectController project;
+    project.newProject();
+    project.importFiles({QUrl::fromLocalFile(QString::fromStdString(test::mediaPath("speech_noisy.wav")))});
+    REQUIRE(QTest::qWaitFor([&] { return project.importing() == 0 && !project.project().media.empty(); }, 40000));
+    REQUIRE(project.appendToTimeline(qint64(project.project().media[0].id)));
+    const Id clip = project.project().audioTracks[0].clips[0].id;
+    QSignalSpy errors(&project, &ProjectController::errorOccurred);
+
+    project.enhanceVoice(qint64(clip));
+    REQUIRE(QTest::qWaitFor([&] { return !project.isNormalizing(); }, 60000));
+    REQUIRE(errors.isEmpty());
+    const Clip* c = project.project().findClip(clip);
+    CHECK(c->denoise >= 0.5);
+    CHECK(c->audioFx.ratio == Approx(3.0));
+    CHECK(c->audioFx.eq[0] < 0.0);
+    CHECK(c->audioFx.eq[3] > 0.0);
+    engine::AudioMixer mixer;
+    const double seconds = double(project.project().media[0].duration) / 1e6;
+    const auto out = mixed(mixer, project.project(), 0.0, seconds);
+    REQUIRE(loudness(out));
+    // Si los picos no dejan subir más, la ganancia se limita (y se avisa): queda entre −21 y −15.
+    CHECK(*loudness(out) > -21.0);
+    CHECK(*loudness(out) < -15.0);
+    CHECK(c->audioFx.gainDb != 0.0);
+
+    // Dos pasos de deshacer: la sonoridad y el resto.
+    project.undo();
+    CHECK(project.project().findClip(clip)->audioFx.gainDb == 0.0);
+    CHECK(project.project().findClip(clip)->audioFx.ratio == Approx(3.0));
+    project.undo();
+    CHECK(project.project().findClip(clip)->audioFx == AudioEffectParams{});
+    CHECK(project.project().findClip(clip)->denoise == 0.0);
+}

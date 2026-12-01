@@ -193,6 +193,9 @@ public:
     Q_PROPERTY(bool normalizing READ isNormalizing NOTIFY normalizingChanged)
     bool isNormalizing() const { return m_normalizing; }
     Q_INVOKABLE void normalizeLoudness(qint64 clipId, double targetLufs);
+    // Un solo gesto para la voz: reduce el ruido, ecualiza para que se entienda, comprime un poco y
+    // lleva la sonoridad a `targetLufs`. Lo último se mide aparte (otro paso de deshacer).
+    Q_INVOKABLE void enhanceVoice(qint64 clipId, double targetLufs = -16.0);
     Q_INVOKABLE void removeDucking(const QVariantList& clipIds);
 
     // --- Reparar video ---

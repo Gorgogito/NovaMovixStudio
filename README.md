@@ -24,6 +24,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
   blancos y el contraste de un clip, y otro acerca su aspecto al de otro clip.
 - **Buscar y etiquetar medios**: la biblioteca se filtra por nombre, etiquetas (puestas a mano o
   automáticas) y lo que se dice en el audio transcrito.
+- **Mejorar la voz** con un botón: menos ruido, ecualizador y compresor para voz, y sonoridad de −16 LUFS.
 
 **Novedades de la 0.7.0**
 - Títulos con **degradado**, **brillo**, **texto en curva** y separación de letras, y **30
