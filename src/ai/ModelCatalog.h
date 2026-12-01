@@ -23,6 +23,7 @@ enum class ModelTask {
     Interpolation, // fotogramas intermedios: RIFE (ONNX)
     Segmentation,  // objetos con un clic: SAM 2.1 (ONNX)
     Faces,         // detección de caras: YuNet (ONNX)
+    Inpainting,    // relleno de huecos para borrar objetos: LaMa (ONNX)
 };
 
 struct ModelFile {
@@ -57,6 +58,7 @@ QString upscaleModel();
 QString interpolationModel();
 QString segmentationModel();
 QString faceModel();
+QString inpaintModel();
 // Modelo de traducción de `from` a `to` ("es", "en"); vacío si no hay.
 QString translationModel(const QString& from, const QString& to);
 

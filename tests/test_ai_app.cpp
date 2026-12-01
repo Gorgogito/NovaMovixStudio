@@ -176,6 +176,20 @@ TEST_CASE("Aplicación: pulsos, escenas, subtítulos y silencios con el proceso 
         project.undo();
         CHECK(p().findClip(copyId) == nullptr);
 
+        // Borrar un objeto: el clip pasa a usar un video nuevo, de la misma duración; deshacer lo devuelve.
+        {
+            const core::Id before = p().findClip(clip)->mediaId;
+            project.player()->seekFrame(0);
+            run([&] { ai.eraseObject(0.5, 0.5); });
+            const core::Clip* erased = p().findClip(clip);
+            REQUIRE(erased);
+            CHECK(erased->mediaId != before);
+            CHECK(erased->sourceIn == 0);
+            CHECK(p().findMedia(erased->mediaId)->path.find("sin objeto") != std::string::npos);
+            project.undo();
+            CHECK(p().findClip(clip)->mediaId == before);
+        }
+
         // Objeto con un clic (cabezal a mitad del clip, clic en el centro de la bola): el mate cubre
         // todo el clip, también lo anterior al cabezal.
         project.player()->seekFrame(p().settings.timeToFrame(fromSeconds(0.5)));

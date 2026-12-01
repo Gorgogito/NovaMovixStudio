@@ -7,6 +7,7 @@ add_executable(movix_tests
     main.cpp
     TestMedia.h
     test_autocolor.cpp
+    test_inpaint.cpp
     test_shorts.cpp
     test_mediasearch.cpp
     test_color_matrix.cpp

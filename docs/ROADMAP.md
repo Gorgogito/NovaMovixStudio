@@ -744,7 +744,16 @@ Windows 10.
       transcrito, en uso, sin usar); botones de filtro rápido con las etiquetas más usadas.
       `.mxproj` v24. Límite: no reconoce lo que se ve en la imagen (personas, lugares...); eso
       necesitaría un modelo de IA de imágenes
-- [ ] Borrar objetos
+- [x] Borrar objetos (propiedades de un clip de video → Efectos → «Borrar un objeto con un clic»; el
+      cabezal sobre el clip y clic en el objeto): SAM 2.1 lo sigue en todo el clip y LaMa (Apache 2.0,
+      208 MB, ONNX) rellena cada fotograma: solo una ventana alrededor del objeto, a la resolución del
+      video, con la máscara ensanchada para cubrir bordes y sombras suaves y el borde del relleno
+      difuminado; las ventanas de fotogramas vecinos se unen para que el relleno tiemble menos. El
+      clip pasa a usar el video nuevo (sin audio: el original se separa antes a su pista), en un solo
+      paso de deshacer. Límites: tarda (LaMa trabaja a 512 × 512 por fotograma, del orden de segundos
+      en CPU); el relleno es una estimación y puede notarse o variar entre fotogramas, sobre todo con
+      cámara en movimiento o fondos con detalle: conviene revisarlo; no admite clips al revés ni con
+      rampa de velocidad; si el objeto sale del encuadre o cambia de aspecto, la máscara puede perderlo
 - [ ] Retoque, reiluminación y visión nocturna
 - [x] Clips cortos automáticos («IA → Clips cortos automáticos…», con un clip largo con audio
       seleccionado): busca los mejores tramos de 15 a 90 s (hasta 10) según lo que suena (cuánto se

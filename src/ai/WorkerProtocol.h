@@ -61,6 +61,7 @@ inline constexpr const char* kTrack = "track";
 inline constexpr const char* kSubjectCenters = "subjectCenters";
 inline constexpr const char* kSegmentObject = "segmentObject";
 inline constexpr const char* kDetectFaces = "detectFaces";
+inline constexpr const char* kEraseObject = "eraseObject";
 inline constexpr const char* kCancel = "cancel";
 
 } // namespace movix::ai::protocol

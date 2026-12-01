@@ -480,7 +480,11 @@ ApplicationWindow {
                 onKeyPicked: inspector.pickingKey = false
                 onObjectPicked: (u, v) => {
                     inspector.pickingObject = false
-                    ai.segmentObject(u, v)
+                    if (inspector.erasing)
+                        ai.eraseObject(u, v)
+                    else
+                        ai.segmentObject(u, v)
+                    inspector.erasing = false
                 }
             }
             Inspector {

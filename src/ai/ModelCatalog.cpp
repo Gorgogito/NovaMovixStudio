@@ -214,6 +214,19 @@ const std::vector<ModelInfo>& modelCatalog()
                             "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0", 229738)};
         list.push_back(yunet);
 
+        ModelInfo lama;
+        lama.id = QStringLiteral("lama");
+        lama.task = ModelTask::Inpainting;
+        lama.name = QStringLiteral("LaMa");
+        lama.description = QCoreApplication::translate("ModelCatalog", "Rellena el hueco de un objeto borrado.");
+        lama.license = QStringLiteral("Apache-2.0");
+        lama.folder = lama.id;
+        lama.files = {file("model.onnx",
+                           QStringLiteral("https://huggingface.co/Carve/LaMa-ONNX/resolve/c3c0c9e468934d62e79c329e35d82dd09ff8c444/"
+                                          "lama_fp32.onnx"),
+                           "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6", 208044816)};
+        list.push_back(lama);
+
         ModelInfo sam;
         sam.id = QStringLiteral("sam2-tiny");
         sam.task = ModelTask::Segmentation;
@@ -276,6 +289,11 @@ QString separationModel()
 QString faceModel()
 {
     return QStringLiteral("yunet");
+}
+
+QString inpaintModel()
+{
+    return QStringLiteral("lama");
 }
 
 QString portraitMatteModel()

@@ -93,6 +93,10 @@ public:
     QVariantList shorts() const { return m_shortsList; }
     // Divide los clips seleccionados en los cambios de escena del primero de video.
     Q_INVOKABLE void splitScenes();
+    // Borra de todo el clip seleccionado el objeto que hay en (u, v) (fracciones del fotograma del
+    // cabezal): lo sigue con SAM 2 y rellena el hueco con LaMa. El clip pasa a usar el video nuevo
+    // (sin audio: el original se separa antes a su pista).
+    Q_INVOKABLE void eraseObject(double u, double v);
     // Color local: recorta con IA a las personas (`kind` "portrait") o al sujeto ("general") del clip
     // seleccionado y deja encima una copia recortada para darle color solo a esa parte; con
     // `background`, la copia es el fondo en lugar del sujeto. La copia queda seleccionada.
@@ -153,7 +157,7 @@ signals:
 private:
     enum class Task {
         None, Download, Transcribe, Silences, Duck, Beats, Scenes, Speak, Translate, Separate, Matte, Upscale, SlowMotion, Track,
-        Reframe, Faces
+        Reframe, Faces, Erase
     };
     // Clip sobre el que se analiza (pulsos, escenas) y cómo se lleva su tiempo a la línea de tiempo.
     struct ClipContext {

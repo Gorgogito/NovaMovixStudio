@@ -3,6 +3,7 @@
 
 #include "ai/Beats.h"
 #include "ai/Faces.h"
+#include "ai/Inpaint.h"
 #include "ai/Onnx.h"
 #include "ai/Scenes.h"
 #include "ai/Separation.h"
@@ -248,6 +249,20 @@ void runJob(Queue& queue, const QJsonObject& job)
         e["output"] = QString::fromStdString(matte.output);
         e["start"] = qint64(matte.start);
         e["frames"] = matte.frames;
+        send(e);
+    } else if (type == QLatin1String(ai::protocol::kEraseObject)) {
+        ai::VideoResult video;
+        if (!ai::eraseObject(modelPath, job["segmenter"].toString().toStdString(), mediaPath, job["from"].toInteger(),
+                             job["to"].toInteger(), job["at"].toInteger(job["from"].toInteger()), job["x"].toDouble(0.5),
+                             job["y"].toDouble(0.5), job["output"].toString().toStdString(), video, &error,
+                             progressIn(0.0, 1.0, "erase"), canceled))
+            return fail(error);
+        QJsonObject e = event(id, "result");
+        e["output"] = QString::fromStdString(video.output);
+        e["width"] = video.width;
+        e["height"] = video.height;
+        e["fps"] = video.fps;
+        e["frames"] = video.frames;
         send(e);
     } else if (type == QLatin1String(ai::protocol::kUpscale) || type == QLatin1String(ai::protocol::kInterpolate)) {
         ai::VideoResult video;

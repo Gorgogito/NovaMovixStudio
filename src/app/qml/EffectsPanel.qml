@@ -14,6 +14,8 @@ ColumnLayout {
     property AiController ai: null
     property bool pickingObject: false
     signal pickObjectToggled(bool on)
+    signal eraseToggled(bool on)
+    property bool erasing: false
     property bool picking: false        // cuentagotas activo sobre el visor
     signal pickToggled(bool on)
 
@@ -108,6 +110,19 @@ ColumnLayout {
             text: panel.pickingObject ? qsTr("Haz clic en el objeto del visor…") : qsTr("Señalar un objeto con un clic")
             focusPolicy: Qt.NoFocus
             onClicked: panel.pickObjectToggled(checked)
+        }
+        Button {
+            Layout.fillWidth: true
+            visible: !panel.info.hasMatte
+            checkable: true
+            checked: panel.pickingObject && panel.erasing
+            enabled: panel.ai !== null && !panel.ai.busy
+            text: panel.pickingObject && panel.erasing ? qsTr("Haz clic en el objeto que se borrará…") : qsTr("Borrar un objeto con un clic")
+            focusPolicy: Qt.NoFocus
+            ToolTip.visible: hovered
+            ToolTip.delay: 600
+            ToolTip.text: qsTr("Sigue el objeto en todo el clip y rellena el hueco con IA (LaMa, 208 MB la primera vez). Tarda: unos segundos por fotograma. El clip pasa a usar el video nuevo.")
+            onClicked: panel.eraseToggled(checked)
         }
         RowLayout {
             Layout.fillWidth: true

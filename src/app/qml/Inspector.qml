@@ -26,6 +26,7 @@ Rectangle {
     property int multiTab: 0      // con varios clips: propiedades comunes o animación
     readonly property bool adjustment: info.isAdjustment === true
     property bool pickingKey: false
+    property bool erasing: false       // el clic sobre el objeto lo borrará en lugar de recortarlo
     property bool pickingObject: false // esperando el clic sobre el objeto que se recortará (SAM 2)
     property int maskIndex: 0
     property bool editingPoints: false // los puntos de un trazado, en el visor
@@ -162,7 +163,9 @@ Rectangle {
                 ai: inspector.ai
                 info: inspector.info
                 pickingObject: inspector.pickingObject
-                onPickObjectToggled: (on) => inspector.pickingObject = on
+                erasing: inspector.erasing
+                onPickObjectToggled: (on) => { inspector.erasing = false; inspector.pickingObject = on }
+                onEraseToggled: (on) => { inspector.erasing = on; inspector.pickingObject = on }
                 picking: inspector.pickingKey
                 onPickToggled: (on) => inspector.pickingKey = on
                 maskIndex: inspector.maskIndex

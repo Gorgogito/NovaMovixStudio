@@ -262,7 +262,7 @@ std::vector<AiController::MediaJob> AiController::audibleMedia(bool onlyUntransc
 
 bool AiController::startTask(Task task, std::vector<MediaJob> media, QStringList models)
 {
-    if (task != Task::Separate && task != Task::Matte && task != Task::Upscale && task != Task::SlowMotion && task != Task::Track
+    if (task != Task::Separate && task != Task::Matte && task != Task::Upscale && task != Task::SlowMotion && task != Task::Erase && task != Task::Track
         && task != Task::Reframe)
         m_current = {};
     m_queue.assign(media.begin(), media.end());
@@ -332,7 +332,7 @@ void AiController::continueTask()
     }
     // 3. Trabajos que no recorren medios (texto a voz, traducción, separación): una sola petición.
     if ((m_task == Task::Speak || m_task == Task::Translate || m_task == Task::Separate || m_task == Task::Matte
-         || m_task == Task::Upscale || m_task == Task::SlowMotion || m_task == Task::Track || m_task == Task::Reframe)
+         || m_task == Task::Upscale || m_task == Task::SlowMotion || m_task == Task::Erase || m_task == Task::Track || m_task == Task::Reframe)
         && !m_request.isEmpty()) {
         m_currentJob = m_worker.submit(m_request);
         m_request = {};
@@ -340,6 +340,7 @@ void AiController::continueTask()
                          : m_task == Task::Translate ? tr("Traduciendo los subtítulos…")
                          : m_task == Task::Matte     ? tr("Recortando el fondo de «%1»…").arg(m_current.name)
                          : m_task == Task::Upscale   ? tr("Aumentando la resolución de «%1»…").arg(m_current.name)
+                         : m_task == Task::Erase     ? tr("Borrando el objeto de «%1»…").arg(m_current.name)
                          : m_task == Task::SlowMotion ? tr("Creando fotogramas intermedios de «%1»…").arg(m_current.name)
                          : m_task == Task::Track      ? tr("Siguiendo el movimiento en «%1»…").arg(m_current.name)
                          : m_task == Task::Reframe    ? tr("Buscando el sujeto de «%1»…").arg(m_current.name)
@@ -589,10 +590,12 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
         else
             emit errorOccurred(tr("No se pudo reencuadrar el clip."));
         return;
-    } else if ((m_task == Task::Upscale || m_task == Task::SlowMotion) && sameMedia) {
+    } else if ((m_task == Task::Upscale || m_task == Task::SlowMotion || m_task == Task::Erase) && sameMedia) {
         const QString path = result["output"].toString();
         bool ok = false;
-        m_project->applyEdit(m_task == Task::Upscale ? tr("Aumentar la resolución") : tr("Cámara lenta suave"), [&](Project& p) {
+        m_project->applyEdit(m_task == Task::Upscale ? tr("Aumentar la resolución")
+                             : m_task == Task::Erase ? tr("Borrar un objeto") : tr("Cámara lenta suave"),
+                             [&](Project& p) {
             std::string err;
             const auto item = engine::probeMediaItem(QDir::toNativeSeparators(path).toStdString(), &err);
             if (!item)
@@ -616,6 +619,9 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
         finishTask();
         if (!ok)
             emit errorOccurred(tr("No se pudo usar el video generado."));
+        else if (task == Task::Erase)
+            emit notice(tr("Objeto borrado (%n fotogramas). Revisa el resultado: el relleno es una estimación.", nullptr,
+                           result["frames"].toInt()));
         else if (task == Task::Upscale)
             emit notice(tr("Resolución aumentada a %1 × %2.").arg(result["width"].toInt()).arg(result["height"].toInt()));
         else
@@ -1291,6 +1297,50 @@ void AiController::segmentObject(double u, double v)
     };
     m_current = {media->id, QString::fromStdString(media->path), QString::fromStdString(media->name)};
     startTask(Task::Matte, {}, {model->id});
+}
+
+void AiController::eraseObject(double u, double v)
+{
+    if (busy() || !m_project)
+        return;
+    const FramePos playhead = m_project->player()->positionFrame();
+    const auto ctx = selectedClip([&](const Clip& c, const MediaItem& m) {
+        return m.hasVideo && !m.isStill && playhead >= c.start && playhead < c.end();
+    });
+    if (!ctx) {
+        emit errorOccurred(tr("Selecciona un clip de video y pon el cabezal sobre él."));
+        return;
+    }
+    const Project& p = m_project->project();
+    const Clip* c = p.findClip(ctx->clipId);
+    if (c->reverse || c->hasRamp()) {
+        emit errorOccurred(tr("Este clip va al revés o tiene una rampa de velocidad: use uno a velocidad constante."));
+        return;
+    }
+    m_clip = *ctx;
+    const MediaItem* media = p.findMedia(c->mediaId);
+    const ai::ModelInfo* lama = ai::findModel(ai::inpaintModel());
+    const ai::ModelInfo* sam = ai::findModel(ai::segmentationModel());
+    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+    // Como al escalar: el tramo del medio que se ve, a su velocidad. El clic va en el instante del cabezal.
+    const TimeUs from = ctx->sourceIn;
+    const TimeUs to = ctx->sourceIn + TimeUs(double(p.settings.frameToTime(ctx->duration)) * ctx->speed);
+    m_request = QJsonObject{
+        {"type", QLatin1String(ai::protocol::kEraseObject)},
+        {"model", ai::modelPath(*lama)},
+        {"segmenter", ai::modelFolder(*sam)},
+        {"media", QString::fromStdString(media->path)},
+        {"from", qint64(from)},
+        {"to", qint64(to)},
+        {"at", qint64(std::clamp(sourceTimeAt(p.settings, *c, playhead), from, to))},
+        {"x", std::clamp(u, 0.0, 1.0)},
+        {"y", std::clamp(v, 0.0, 1.0)},
+        {"output", QDir::toNativeSeparators(generatedFolder() + QLatin1Char('/')
+                                            + QFileInfo(QString::fromStdString(media->path)).completeBaseName()
+                                            + QStringLiteral(" - sin objeto %1.mp4").arg(stamp))},
+    };
+    m_current = {media->id, QString::fromStdString(media->path), QString::fromStdString(media->name)};
+    startTask(Task::Erase, {}, {lama->id, sam->id});
 }
 
 // --- Escalado y cámara lenta ---
