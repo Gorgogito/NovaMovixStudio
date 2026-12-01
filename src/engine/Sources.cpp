@@ -156,17 +156,17 @@ std::shared_ptr<const media::VideoFrame> VideoSources::still(const std::string& 
     return frame;
 }
 
-std::shared_ptr<const media::VideoFrame> VideoSources::title(const core::TitleStyle& style, int w, int h, int chars)
+std::shared_ptr<const media::VideoFrame> VideoSources::title(const core::TitleStyle& style, int w, int h, int chars, int word)
 {
     if (!m_graphics)
         return nullptr;
     for (const CachedTitle& c : m_titleCache)
-        if (c.width == w && c.height == h && c.chars == chars && c.style == style)
+        if (c.width == w && c.height == h && c.chars == chars && c.word == word && c.style == style)
             return c.frame;
-    auto frame = m_graphics->render(style, w, h, chars);
+    auto frame = m_graphics->render(style, w, h, chars, word);
     if (m_titleCache.size() > 32)
         m_titleCache.erase(m_titleCache.begin());
-    m_titleCache.push_back({style, w, h, chars, frame});
+    m_titleCache.push_back({style, w, h, chars, frame, word});
     return frame;
 }
 
@@ -187,7 +187,7 @@ std::shared_ptr<const media::VideoFrame> VideoSources::shape(const core::ShapeSt
 std::shared_ptr<const media::VideoFrame> VideoSources::frame(const core::VideoLayer& layer, int canvasWidth, int canvasHeight)
 {
     if (layer.title)
-        return title(*layer.title, canvasWidth, canvasHeight, layer.titleChars);
+        return title(*layer.title, canvasWidth, canvasHeight, layer.titleChars, layer.titleWord);
     if (layer.shape)
         return shape(*layer.shape, canvasWidth, canvasHeight, layer.shapeProgress);
     if (layer.sticker) // el renderizador guarda sus animaciones y el último dibujo de cada una

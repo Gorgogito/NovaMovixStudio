@@ -1,5 +1,7 @@
 #include "core/Transcript.h"
 
+#include "core/Subtitles.h"
+
 #include "core/Timeline.h"
 
 #include <algorithm>
@@ -163,10 +165,12 @@ std::vector<Cue> makeCues(const std::vector<TimedWord>& words, const CueOptions&
     std::string text;
     TimeUs start = 0, end = 0;
     bool open = false;
+    std::vector<double> times; // el comienzo de cada palabra del subtítulo en curso
     auto flush = [&] {
         if (open && !text.empty())
-            cues.push_back({start, end, balanceLines(text, o.maxCharsPerLine, o.maxLines)});
+            cues.push_back({start, end, balanceLines(text, o.maxCharsPerLine, o.maxLines), times});
         text.clear();
+        times.clear();
         open = false;
     };
 
@@ -187,6 +191,9 @@ std::vector<Cue> makeCues(const std::vector<TimedWord>& words, const CueOptions&
             open = true;
         }
         text += (text.empty() ? "" : " ") + word;
+        // Una «palabra» del transcriptor con espacios dentro cuenta como varias.
+        for (int k = 0, n = countWords(word); k < n; ++k)
+            times.push_back(toSeconds(std::max<TimeUs>(0, w.start - start)));
         end = std::max(end, w.end);
         if (o.breakAtSentences && endsSentence(word))
             flush();

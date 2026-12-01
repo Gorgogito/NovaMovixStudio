@@ -26,6 +26,8 @@ const char* const kBlendNames[] = {"normal",    "multiply",  "screen",    "overl
                                    "colorBurn", "hardLight", "softLight", "difference", "exclusion", "add",     "subtract"};
 const char* const kMaskNames[] = {"none", "rectangle", "ellipse", "linear", "path"};
 const char* const kMaskModeNames[] = {"add", "subtract", "intersect"};
+const char* const kWordEffectNames[] = {"none", "color", "box", "karaoke", "reveal", "pop"};
+static_assert(std::size(kWordEffectNames) == kWordEffectCount);
 const char* const kShapeNames[] = {"rectangle", "ellipse", "polygon", "star", "line", "arrow", "bubble", "heart", "path"};
 static_assert(std::size(kShapeNames) == kShapeKindCount);
 const char* const kColorModeNames[] = {"sdr", "pq", "hlg"};
@@ -108,7 +110,7 @@ std::uint32_t argbFromJson(const QJsonValue& v, std::uint32_t fallback)
 
 QJsonObject titleToJson(const TitleStyle& s)
 {
-    return QJsonObject{
+    QJsonObject o{
         {"text", QString::fromStdString(s.text)},
         {"font", QString::fromStdString(s.font)},
         {"size", s.size},
@@ -130,6 +132,15 @@ QJsonObject titleToJson(const TitleStyle& s)
         {"curve", s.curve},
         {"spacing", s.spacing},
     };
+    if (s.wordEffect != WordEffect::None || !s.wordTimes.empty()) {
+        o["wordEffect"] = QLatin1String(kWordEffectNames[int(s.wordEffect)]);
+        o["highlightColor"] = argb(s.highlightColor);
+        QJsonArray times;
+        for (double t : s.wordTimes)
+            times.append(t);
+        o["wordTimes"] = times;
+    }
+    return o;
 }
 
 TitleStyle titleFromJson(const QJsonObject& o)
@@ -155,6 +166,11 @@ TitleStyle titleFromJson(const QJsonObject& o)
     s.glowColor = argbFromJson(o["glowColor"], s.glowColor);
     s.curve = std::clamp(o["curve"].toDouble(s.curve), -360.0, 360.0);
     s.spacing = std::clamp(o["spacing"].toDouble(s.spacing), -0.1, 1.0);
+    s.wordEffect = enumFromName(o["wordEffect"].toString(), kWordEffectNames, WordEffect::None);
+    s.highlightColor = argbFromJson(o["highlightColor"], s.highlightColor);
+    for (const QJsonValue& v : o["wordTimes"].toArray())
+        if (s.wordTimes.size() < 2000)
+            s.wordTimes.push_back(v.toDouble());
     return s;
 }
 

@@ -78,6 +78,7 @@ qt_add_qml_module(MovixStudio
         qml/RecordBar.qml
         qml/RegionPicker.qml
         qml/Teleprompter.qml
+        qml/MontageDialog.qml
         qml/AnnotationOverlay.qml
         qml/AnnotationTools.qml
         qml/ScopesPanel.qml

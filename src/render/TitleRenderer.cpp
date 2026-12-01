@@ -46,7 +46,16 @@ struct TextShape {
     QPainterPath shown; // lo que se dibuja (con la máquina de escribir, solo lo ya escrito)
     QRectF ink;         // lo que ocupan las letras del texto completo
     QRectF box;         // donde va el recuadro de fondo
+    // Cada palabra por separado (subtítulos dinámicos): sus letras y el hueco que ocupan.
+    std::vector<QPainterPath> words;
+    std::vector<QRectF> wordBoxes;
 };
+
+// Como core::countWords: separan los espacios, tabuladores y saltos de línea.
+bool isWordSeparator(QChar c)
+{
+    return c == u' ' || c == u'\n' || c == u'\t' || c == u'\r';
+}
 
 // Bloque de líneas centrado en el lienzo, recto o en arco; cada línea alineada dentro del bloque.
 // La posición de cada letra es la que tiene en el texto completo: con la máquina de escribir los
@@ -87,6 +96,25 @@ TextShape layoutText(const core::TitleStyle& s, const QFont& font, double spacin
         const double baseline = top + double(i) * lineHeight + metrics.ascent();
         if (!curved) {
             full.addText(QPointF(left + offset, baseline), font, line);
+            for (qsizetype from = 0; from < line.size();) {
+                if (isWordSeparator(line[from])) {
+                    ++from;
+                    continue;
+                }
+                qsizetype to = from;
+                while (to < line.size() && !isWordSeparator(line[to]))
+                    ++to;
+                const double x = left + offset + metrics.horizontalAdvance(line.left(from));
+                const double width = metrics.horizontalAdvance(line.mid(from, to - from)) - spacing;
+                QPainterPath word;
+                word.setFillRule(Qt::WindingFill);
+                word.addText(QPointF(x, baseline), font, line.mid(from, to - from));
+                shape.words.push_back(word);
+                // Ceñido a las letras (el ascenso de la fuente deja mucho aire arriba).
+                const double rise = metrics.ascent() * 0.84;
+                shape.wordBoxes.push_back(QRectF(x, baseline - rise, width, rise + metrics.descent() * 0.85));
+                from = to;
+            }
             int used = 0;
             const QString shown = leftCodePoints(line, std::max(0, remaining), used);
             if (remaining > 0)
@@ -96,6 +124,7 @@ TextShape layoutText(const core::TitleStyle& s, const QFont& font, double spacin
         }
         const double r = std::max(radius - side * double(i) * lineHeight, lineHeight * 0.5);
         QTextBoundaryFinder graphemes(QTextBoundaryFinder::Grapheme, line);
+        bool inWord = false;
         for (qsizetype from = 0, to = graphemes.toNextBoundary(); to > from; from = to, to = graphemes.toNextBoundary()) {
             const QString letter = line.mid(from, to - from);
             const double a = metrics.horizontalAdvance(line.left(from)), b = metrics.horizontalAdvance(line.left(to));
@@ -108,6 +137,16 @@ TextShape layoutText(const core::TitleStyle& s, const QFont& font, double spacin
             place.rotateRadians(side * angle);
             const QPainterPath placed = place.map(glyph);
             full.addPath(placed);
+            if (isWordSeparator(letter.front())) {
+                inWord = false;
+            } else {
+                if (!inWord) {
+                    shape.words.emplace_back();
+                    shape.words.back().setFillRule(Qt::WindingFill);
+                    inWord = true;
+                }
+                shape.words.back().addPath(placed);
+            }
             const int count = codePointCount(letter);
             if (remaining >= count)
                 shape.shown.addPath(placed);
@@ -126,6 +165,10 @@ TextShape layoutText(const core::TitleStyle& s, const QFont& font, double spacin
         shape.shown.translate(delta);
         shape.ink = full.boundingRect();
         shape.box = shape.ink;
+        for (QPainterPath& word : shape.words) {
+            word.translate(delta);
+            shape.wordBoxes.push_back(word.boundingRect());
+        }
     } else {
         shape.ink = full.boundingRect();
         shape.box = QRectF(left, top, blockWidth, blockHeight);
@@ -135,7 +178,8 @@ TextShape layoutText(const core::TitleStyle& s, const QFont& font, double spacin
 
 } // namespace
 
-std::shared_ptr<const media::VideoFrame> QtGraphicsRenderer::render(const core::TitleStyle& s, int w, int h, int visibleChars)
+std::shared_ptr<const media::VideoFrame> QtGraphicsRenderer::render(const core::TitleStyle& s, int w, int h, int visibleChars,
+                                                                    int activeWord)
 {
     QImage image(w, h, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
@@ -151,7 +195,21 @@ std::shared_ptr<const media::VideoFrame> QtGraphicsRenderer::render(const core::
         const double spacing = s.spacing * pixelSize;
         if (spacing != 0.0)
             font.setLetterSpacing(QFont::AbsoluteSpacing, spacing);
-        const TextShape shape = layoutText(s, font, spacing, QSizeF(w, h), visibleChars);
+        TextShape shape = layoutText(s, font, spacing, QSizeF(w, h), visibleChars);
+        const core::WordEffect effect = s.wordEffect;
+        const int words = int(shape.words.size());
+        const int active = activeWord >= 0 && activeWord < words ? activeWord : -1;
+        // La palabra agrandada se dibuja aparte, encima del resto.
+        const bool popped = effect == core::WordEffect::Pop && active >= 0;
+        if (effect == core::WordEffect::Reveal || popped) {
+            QPainterPath visible;
+            visible.setFillRule(Qt::WindingFill);
+            const int last = effect == core::WordEffect::Reveal ? activeWord : words - 1;
+            for (int i = 0; i < words && i <= last; ++i)
+                if (!popped || i != active)
+                    visible.addPath(shape.words[size_t(i)]);
+            shape.shown = visible;
+        }
 
         if ((s.background >> 24) != 0) {
             const double pad = pixelSize * 0.3;
@@ -162,6 +220,12 @@ std::shared_ptr<const media::VideoFrame> QtGraphicsRenderer::render(const core::
         if (s.glow > 0 && (s.glowColor >> 24) != 0) {
             const double reach = s.glow * pixelSize;
             drawGlow(painter, shape.shown, reach, s.outline * pixelSize + reach * 0.12, fromArgb(s.glowColor), image.size());
+        }
+        if (effect == core::WordEffect::Box && active >= 0) {
+            const double pad = pixelSize * 0.12;
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(fromArgb(s.highlightColor));
+            painter.drawRoundedRect(shape.wordBoxes[size_t(active)].adjusted(-pad, -pad * 0.4, pad, pad * 0.4), pad * 1.4, pad * 1.4);
         }
         if (s.shadow) {
             const double offset = std::max(1.0, pixelSize * 0.05);
@@ -176,6 +240,27 @@ std::shared_ptr<const media::VideoFrame> QtGraphicsRenderer::render(const core::
         painter.setPen(Qt::NoPen);
         painter.setBrush(gradientBrush(s.color, s.color2, s.gradientAngle, shape.ink));
         painter.drawPath(shape.shown);
+        if (active >= 0 && (effect == core::WordEffect::Color || effect == core::WordEffect::Karaoke)) {
+            painter.setBrush(fromArgb(s.highlightColor));
+            for (int i = effect == core::WordEffect::Color ? active : 0; i <= active; ++i)
+                painter.drawPath(shape.words[size_t(i)]);
+        }
+        if (popped) {
+            const QRectF area = shape.wordBoxes[size_t(active)];
+            const QPointF center = area.center();
+            // Crece según el hueco que la separa de sus vecinas: una palabra larga, menos.
+            const double room = QFontMetricsF(font).horizontalAdvance(QLatin1Char(' ')) + spacing;
+            const double factor = std::clamp(1.0 + 0.9 * room / std::max(1.0, area.width()), 1.06, 1.16);
+            QTransform grow;
+            grow.translate(center.x(), center.y());
+            grow.scale(factor, factor);
+            grow.translate(-center.x(), -center.y());
+            const QPainterPath word = grow.map(shape.words[size_t(active)]);
+            if (s.outline > 0)
+                painter.strokePath(word, QPen(fromArgb(s.outlineColor), 2.0 * s.outline * pixelSize, Qt::SolidLine, Qt::RoundCap,
+                                              Qt::RoundJoin));
+            painter.fillPath(word, fromArgb(s.highlightColor));
+        }
     }
 
     return toFrame(image);

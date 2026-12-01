@@ -15,6 +15,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 - **Grabación** de pantalla (entera, región o ventana), cámara, micrófono y audio del sistema,
   sincronizados y colocados en la línea de tiempo, con marcadores y atajos globales.
 - **Teleprompter** y **anotaciones en vivo** sobre la pantalla mientras se graba.
+- **Subtítulos dinámicos** (la palabra que se dice resaltada, con varios estilos) y **montaje
+  automático al ritmo** de la música.
 
 **Novedades de la 0.7.0**
 - Títulos con **degradado**, **brillo**, **texto en curva** y separación de letras, y **30

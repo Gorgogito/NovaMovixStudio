@@ -125,6 +125,12 @@ struct Transform {
 // Animación de entrada o de salida de un título.
 enum class TextAnimation { None, Fade, SlideUp, SlideDown, SlideLeft, SlideRight, Zoom, Typewriter };
 
+// Cómo se resalta la palabra que se está diciendo en un título (subtítulos dinámicos): con otro
+// color, con un recuadro, coloreando lo ya dicho, mostrando las palabras según se dicen o
+// agrandándola.
+enum class WordEffect { None, Color, Box, Karaoke, Reveal, Pop };
+inline constexpr int kWordEffectCount = 6;
+
 // Estilo de un clip de título (texto generado).
 struct TitleStyle {
     std::string text = "Título";
@@ -147,6 +153,11 @@ struct TitleStyle {
     std::uint32_t glowColor = 0xFF7C6CFF;
     double curve = 0.0;              // arco que sigue el texto en grados (−360..360; + hacia arriba)
     double spacing = 0.0;            // separación añadida entre letras en fracción de `size`
+    WordEffect wordEffect = WordEffect::None;
+    std::uint32_t highlightColor = 0xFFFFD23F;
+    // Segundos desde el inicio del clip en que empieza cada palabra (de la transcripción). Si no hay
+    // uno por palabra, se reparten en la duración del clip (ver core/Subtitles.h).
+    std::vector<double> wordTimes;
     bool operator==(const TitleStyle&) const = default;
 };
 

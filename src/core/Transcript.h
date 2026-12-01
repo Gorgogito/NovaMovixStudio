@@ -27,6 +27,8 @@ struct Cue {
     TimeUs start = 0;
     TimeUs end = 0;
     std::string text; // las líneas separadas por '\n'
+    // Segundos desde `start` en que empieza cada palabra (vacío si no se sabe: SRT).
+    std::vector<double> wordTimes{};
     bool operator==(const Cue&) const = default;
 };
 

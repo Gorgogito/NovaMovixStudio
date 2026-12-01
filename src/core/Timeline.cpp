@@ -2,6 +2,7 @@
 
 #include "core/Animations.h"
 #include "core/Edits.h"
+#include "core/Subtitles.h"
 #include "core/Transitions.h"
 
 #include <algorithm>
@@ -121,6 +122,9 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
         l.adjustment = true;
     } else if (c.title) {
         l.title = &*c.title;
+        if (c.title->wordEffect != WordEffect::None)
+            l.titleWord = activeWord(*c.title, toSeconds(p.settings.frameToTime(std::max<FramePos>(0, f - c.start))),
+                                     toSeconds(p.settings.frameToTime(c.duration)));
     } else if (c.generator) {
         l.generator = &*c.generator;
     } else if (c.shape) {

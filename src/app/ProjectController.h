@@ -428,8 +428,18 @@ public:
     // Añade un archivo Lottie a «Mis stickers» (false si no se puede leer).
     Q_INVOKABLE bool importSticker(const QUrl& file);
     Q_INVOKABLE void removeUserSticker(const QString& source);
+    // Montaje al ritmo (edit::beatMontage) con los clips de video seleccionados y los marcadores
+    // «Pulso» (o, si no hay, todos). montageInfo(): {beats, clips}.
+    Q_INVOKABLE QVariantMap montageInfo() const;
+    Q_INVOKABLE bool beatMontage(int beatsPerCut, bool repeat, bool muteClips);
+    // Da a todos los títulos de la pista del clip su misma apariencia.
+    Q_INVOKABLE void applyTitleStyleToTrack(qint64 clipId);
     // Coloca los clips de video seleccionados en la disposición; gap: fracción del alto del lienzo.
     Q_INVOKABLE bool applyLayout(const QString& layoutId, double gap = 0.0);
+private:
+    std::vector<movix::core::FramePos> beatFrames() const;
+    std::vector<movix::core::Id> selectedVideoClips() const;
+public:
 
     // Mate de pista del clip (core::TrackMatte).
     Q_INVOKABLE void setTrackMatte(qint64 clipId, int matte);

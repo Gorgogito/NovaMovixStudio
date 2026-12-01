@@ -77,6 +77,7 @@ struct VideoLayer {
     const StickerStyle* sticker = nullptr; // solo en stickers
     double stickerSeconds = 0.0;           // instante de su animación
     int titleChars = -1;               // máquina de escribir: caracteres visibles (−1 = todos)
+    int titleWord = -1;                // subtítulos dinámicos: la palabra que se dice (−1 = ninguna)
     int trackIndex = 0;                // 0 = V1 (capa inferior)
     TimeUs sourceTime = 0;             // instante del medio que corresponde al fotograma
     LayerTransform transform;

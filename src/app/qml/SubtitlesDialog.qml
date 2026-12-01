@@ -43,7 +43,8 @@ Dialog {
         Button { text: qsTr("Cancelar"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
     }
     onAccepted: ai.transcribe(modelId, ai.languages()[languageCombo.currentIndex].code, retranscribe.checked, createTrack,
-                              charsBox.value, linesBox.value)
+                              charsBox.value, linesBox.value, styles[styleCombo.currentIndex].id)
+    readonly property var styles: ai.subtitleStyles()
 
     GridLayout {
         anchors.fill: parent
@@ -89,8 +90,22 @@ Dialog {
             textRole: "name"
         }
 
+        Label { text: qsTr("Estilo"); visible: dlg.createTrack }
+        ComboBox {
+            id: styleCombo
+            Layout.fillWidth: true
+            visible: dlg.createTrack
+            model: dlg.styles
+            textRole: "name"
+            // Cada estilo propone cómo repartir el texto.
+            onActivated: (i) => {
+                charsBox.value = dlg.styles[i].maxCharsPerLine
+                linesBox.value = dlg.styles[i].maxLines
+            }
+        }
+
         Label { text: qsTr("Caracteres por línea"); visible: dlg.createTrack }
-        SpinBox { id: charsBox; from: 16; to: 80; value: 42; editable: true; visible: dlg.createTrack }
+        SpinBox { id: charsBox; from: 8; to: 80; value: 42; editable: true; visible: dlg.createTrack }
 
         Label { text: qsTr("Líneas"); visible: dlg.createTrack }
         SpinBox { id: linesBox; from: 1; to: 3; value: 2; visible: dlg.createTrack }

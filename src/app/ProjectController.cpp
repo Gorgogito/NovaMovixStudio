@@ -450,6 +450,7 @@ bool ProjectController::saveTitleTemplate(qint64 clipId, const QString& name)
     TemplateStore::Title t;
     t.name = name;
     t.style = *c->title;
+    t.style.wordTimes.clear(); // son los de lo que se dijo en este clip
     t.x = c->transform.x.at(0);
     t.y = c->transform.y.at(0);
     t.scale = c->transform.scale.at(0);
@@ -1822,6 +1823,8 @@ void ProjectController::setTitleStyle(qint64 clipId, const QVariantMap& v)
     if (v.contains("glowColor")) s.glowColor = colorValue(v["glowColor"], s.glowColor);
     if (v.contains("curve")) s.curve = std::clamp(v["curve"].toDouble(), -360.0, 360.0);
     if (v.contains("spacing")) s.spacing = std::clamp(v["spacing"].toDouble(), -0.1, 1.0);
+    if (v.contains("wordEffect")) s.wordEffect = WordEffect(std::clamp(v["wordEffect"].toInt(), 0, kWordEffectCount - 1));
+    if (v.contains("highlightColor")) s.highlightColor = colorValue(v["highlightColor"], s.highlightColor);
     apply(tr("Editar título"), [&](Project& p) { return edit::setTitleStyle(p, Id(clipId), s); }, QStringLiteral("title:%1").arg(clipId));
 }
 
@@ -2261,6 +2264,7 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
             {"animIn", int(ts.animIn)}, {"animOut", int(ts.animOut)}, {"animSeconds", ts.animSeconds},
             {"color2", ts.color2 ? colorName(ts.color2) : QString()}, {"gradientAngle", ts.gradientAngle},
             {"glow", ts.glow}, {"glowColor", colorName(ts.glowColor)}, {"curve", ts.curve}, {"spacing", ts.spacing},
+            {"wordEffect", int(ts.wordEffect)}, {"highlightColor", colorName(ts.highlightColor)},
         };
     }
     if (c->isMulticam())

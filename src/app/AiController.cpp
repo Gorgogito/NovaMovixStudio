@@ -3,6 +3,7 @@
 #include "ai/Tracking.h"
 #include "ai/WorkerProtocol.h"
 #include "core/Edits.h"
+#include "core/Subtitles.h"
 #include "core/ProjectFile.h"
 #include "core/Timeline.h"
 #include "engine/MediaImport.h"
@@ -681,8 +682,17 @@ void AiController::onJobFailed(int job, const QString& error, bool canceled)
 
 // --- Transcripción y subtítulos ---
 
+QVariantList AiController::subtitleStyles() const
+{
+    QVariantList list;
+    for (const SubtitleStylePreset& p : movix::core::subtitleStyles())
+        list.append(QVariantMap{{"id", QString::fromStdString(p.id)}, {"name", QString::fromStdString(p.name)},
+                                {"maxCharsPerLine", p.maxCharsPerLine}, {"maxLines", p.maxLines}});
+    return list;
+}
+
 void AiController::transcribe(const QString& modelId, const QString& language, bool retranscribe, bool createTrack,
-                              int maxCharsPerLine, int maxLines)
+                              int maxCharsPerLine, int maxLines, const QString& style)
 {
     if (busy() || !m_project)
         return;
@@ -698,7 +708,8 @@ void AiController::transcribe(const QString& modelId, const QString& language, b
     m_modelId = modelId;
     m_language = language.isEmpty() ? QStringLiteral("auto") : language;
     m_createTrack = createTrack;
-    m_maxChars = std::clamp(maxCharsPerLine, 16, 80);
+    m_subtitleStyle = style;
+    m_maxChars = std::clamp(maxCharsPerLine, 8, 80);
     m_maxLines = std::clamp(maxLines, 1, 3);
     startTask(Task::Transcribe, audibleMedia(!retranscribe), {modelId, ai::defaultVadModel()});
 }
@@ -714,15 +725,21 @@ void AiController::completeTranscription()
     CueOptions options;
     options.maxCharsPerLine = m_maxChars;
     options.maxLines = m_maxLines;
-    const auto cues = makeCues(timelineWords(m_project->project()), options);
+    auto cues = makeCues(timelineWords(m_project->project()), options);
     finishTask();
     if (cues.empty()) {
         emit notice(tr("No se reconoció voz en la línea de tiempo."));
         return;
     }
+    const SubtitleStylePreset* preset = findSubtitleStyle(m_subtitleStyle.toStdString());
+    if (preset && preset->uppercase)
+        for (Cue& cue : cues)
+            cue.text = QString::fromStdString(cue.text).toUpper().toStdString();
     const std::string name = tr("Subtítulos").toStdString();
     m_project->applyEdit(tr("Generar subtítulos"), [&](Project& p) {
-        return edit::addSubtitleTrack(p, cues, subtitleStyle(), name) != kNoId;
+        return edit::addSubtitleTrack(p, cues, preset ? preset->style : subtitleStyle(), name,
+                                      preset ? preset->y : kSubtitleOffsetY)
+               != kNoId;
     });
     emit notice(tr("Se crearon %n subtítulos.", nullptr, int(cues.size())));
 }

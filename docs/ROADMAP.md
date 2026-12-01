@@ -679,3 +679,26 @@ Límites conocidos: la conversión de color se hace en la CPU (con una imagen si
 diferencia de latencia entre dispositivos (unas centésimas de segundo); no hay pausa; la cámara se
 pide a 1280 × 720 y, si no los ofrece, usa su tamaño; el borde amarillo de captura puede verse en
 Windows 10.
+
+## F10 — IA de edición (en curso)
+
+- [x] Subtítulos dinámicos: la palabra que se dice se resalta con color, recuadro, karaoke,
+      apareciendo o agrandada, con los tiempos de la transcripción. Cinco estilos preparados además
+      del clásico al generar los subtítulos, y en las propiedades de cualquier título («Resaltar
+      palabras», con «Aplicar esta apariencia a toda la pista»). Los tiempos se conservan al dividir
+      y recortar; si se cambia el número de palabras, se reparten según su longitud. `.mxproj` v21;
+      en OTIO viajan solo entre copias de Nova MovixStudio (otros editores reciben una imagen fija)
+- [x] Montaje automático al ritmo («IA → Montaje al ritmo…»): reparte los clips seleccionados
+      entre los pulsos marcados, con un corte cada 1, 2, 4 u 8, repitiéndolos por turnos hasta el
+      último pulso o usando cada uno una vez, sin su audio si se prefiere. Elige los tramos en
+      orden, sin analizar qué se ve
+- [ ] Pixelar caras (requiere un modelo de detección: pendiente de aprobar su licencia)
+- [ ] Traducción a más idiomas y corrección ortográfica
+- [ ] Mejorar la voz
+- [ ] Igualar color y corrección automática
+- [ ] Color local por máscara de IA
+- [ ] Buscar y etiquetar medios
+- [ ] Borrar objetos
+- [ ] Retoque, reiluminación y visión nocturna
+- [ ] Clips cortos automáticos
+- [ ] Seguimiento planar

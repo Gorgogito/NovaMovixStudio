@@ -107,6 +107,17 @@ void clampFades(Clip& c)
 }
 
 // Parte izquierda (hasta `at`) y derecha (desde `at`) de un clip, con su contenido intacto.
+// Los tiempos de las palabras de un subtítulo van desde el inicio del clip: al moverlo `frames`
+// fotogramas se corrigen. `keep`: cuántas palabras habría que decir en un reparto automático.
+void shiftWords(const Project& p, Clip& c, FramePos frames)
+{
+    if (!c.title || c.title->wordTimes.empty() || frames == 0)
+        return;
+    const double seconds = toSeconds(p.settings.frameToTime(std::abs(frames))) * (frames < 0 ? -1 : 1);
+    for (double& t : c.title->wordTimes)
+        t -= seconds;
+}
+
 Clip leftPart(const Project& p, const Clip& c, FramePos at)
 {
     Clip left = c;
@@ -132,6 +143,7 @@ Clip rightPart(const Project& p, const Clip& c, FramePos at, Id newId)
     right.transitionIn = {};
     right.animation(AnimationSlot::In) = {};
     shiftKeys(right, -(at - c.start));
+    shiftWords(p, right, at - c.start);
     clampFades(right);
     return right;
 }
@@ -1494,7 +1506,117 @@ bool setTranscript(Project& p, Id mediaId, TranscriptRef transcript)
     return true;
 }
 
-Id addSubtitleTrack(Project& p, const std::vector<Cue>& cues, const TitleStyle& style, const std::string& name)
+int beatMontage(Project& p, const std::vector<Id>& clipIds, std::vector<FramePos> beats, const MontageOptions& options)
+{
+    std::sort(beats.begin(), beats.end());
+    beats.erase(std::unique(beats.begin(), beats.end()), beats.end());
+    std::erase_if(beats, [](FramePos f) { return f < 0; });
+    const std::set<Id> wanted(clipIds.begin(), clipIds.end());
+    std::vector<Clip> sources;
+    for (const Track& t : p.videoTracks)
+        for (const Clip& c : t.clips)
+            if (wanted.contains(c.id) && !c.adjustment && !t.locked)
+                sources.push_back(c);
+    if (sources.empty() || beats.size() < 2)
+        return 0;
+    std::stable_sort(sources.begin(), sources.end(), [](const Clip& a, const Clip& b) { return a.start < b.start; });
+
+    // Los cortes: un pulso de cada `beatsPerCut` y el último.
+    const size_t step = size_t(std::max(1, options.beatsPerCut));
+    std::vector<FramePos> cuts;
+    for (size_t i = 0; i < beats.size(); i += step)
+        cuts.push_back(beats[i]);
+    if (cuts.back() != beats.back())
+        cuts.push_back(beats.back());
+    size_t segments = cuts.size() - 1;
+    if (!options.repeat)
+        segments = std::min(segments, sources.size());
+    if (segments == 0)
+        return 0;
+
+    // Imágenes, títulos y fotogramas congelados duran lo que haga falta.
+    auto endless = [&](const Clip& c) {
+        const MediaItem* m = c.isGenerated() ? nullptr : p.findMedia(c.mediaId);
+        return c.isSynthetic() || c.freeze || (m && m->isStill);
+    };
+    std::vector<bool> unlimited;
+    for (const Clip& c : sources)
+        unlimited.push_back(endless(c));
+    std::vector<FramePos> cursor(sources.size(), 0);
+    std::vector<Clip> pieces;
+    for (size_t i = 0; i < segments; ++i) {
+        const FramePos length = cuts[i + 1] - cuts[i];
+        // El que toca por turno; si es demasiado corto para el tramo, el siguiente que llegue.
+        size_t s = i % sources.size();
+        for (size_t k = 0; k < sources.size(); ++k) {
+            const size_t other = (i + k) % sources.size();
+            if (unlimited[other] || sources[other].duration >= length) {
+                s = other;
+                break;
+            }
+        }
+        const Clip& source = sources[s];
+        Clip piece = source;
+        FramePos take = length;
+        if (!unlimited[s]) {
+            take = std::min(length, source.duration); // todos cortos: queda un hueco
+            if (cursor[s] + take > source.duration)
+                cursor[s] = 0; // se acabó: vuelta a empezar
+            if (cursor[s] > 0)
+                piece = rightPart(p, piece, piece.start + cursor[s], piece.id);
+            if (piece.duration > take)
+                piece = leftPart(p, piece, piece.start + take);
+            cursor[s] += take;
+        }
+        piece.id = p.newId();
+        piece.start = cuts[i];
+        piece.duration = take;
+        piece.transitionIn = {};
+        piece.fadeIn = piece.fadeOut = piece.audioFadeIn = piece.audioFadeOut = 0;
+        if (options.muteClips)
+            piece.volume = Animated(0.0);
+        pieces.push_back(std::move(piece));
+    }
+
+    for (Track& t : p.videoTracks)
+        std::erase_if(t.clips, [&](const Clip& c) { return wanted.contains(c.id) && !c.adjustment && !t.locked; });
+    const FramePos from = cuts.front(), to = cuts[segments];
+    Id target = kNoId;
+    for (const Track& t : p.videoTracks)
+        if (!t.locked && rangeFree(t, from, to)) {
+            target = t.id;
+            break;
+        }
+    if (target == kNoId)
+        target = addTrack(p, TrackKind::Video);
+    Track* track = p.findTrack(target);
+    for (Clip& piece : pieces)
+        insertSorted(*track, std::move(piece));
+    normalize(p);
+    return int(segments);
+}
+
+int applySubtitleStyle(Project& p, Id trackId, const TitleStyle& style)
+{
+    Track* t = p.findTrack(trackId);
+    if (!t || t->locked || t->kind != TrackKind::Video)
+        return 0;
+    int changed = 0;
+    for (Clip& c : t->clips) {
+        if (!c.title)
+            continue;
+        TitleStyle s = style;
+        s.text = c.title->text;
+        s.wordTimes = c.title->wordTimes;
+        if (s != *c.title) {
+            c.title = std::move(s);
+            ++changed;
+        }
+    }
+    return changed;
+}
+
+Id addSubtitleTrack(Project& p, const std::vector<Cue>& cues, const TitleStyle& style, const std::string& name, double offsetY)
 {
     const Id trackId = addTrack(p, TrackKind::Video);
     if (!name.empty())
@@ -1506,9 +1628,13 @@ Id addSubtitleTrack(Project& p, const std::vector<Cue>& cues, const TitleStyle& 
         const FramePos end = std::max(start + 1, p.settings.timeToFrame(cue.end + half));
         TitleStyle s = style;
         s.text = cue.text;
+        // Los tiempos de las palabras, desde el fotograma en que empieza el clip.
+        s.wordTimes = cue.wordTimes;
+        for (double& t : s.wordTimes)
+            t += toSeconds(cue.start) - toSeconds(p.settings.frameToTime(start));
         const Id clipId = placeTitle(p, trackId, start, end - start, s);
         if (Clip* c = p.findClip(clipId))
-            c->transform.y = Animated(kSubtitleOffsetY);
+            c->transform.y = Animated(offsetY);
         previousEnd = end;
     }
     return trackId;
@@ -1645,6 +1771,7 @@ std::optional<FramePos> trimClip(Project& p, Id clipId, Edge edge, FramePos posi
         if (!unlimited)
             c.sourceIn = advanceSource(p, c, shift);
         shiftKeys(c, -shift);
+        shiftWords(p, c, shift);
         c.start = newStart;
         c.duration -= shift;
         normalize(p);

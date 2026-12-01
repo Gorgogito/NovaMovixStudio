@@ -20,7 +20,7 @@ public:
 
     // Texto (varias líneas) centrado en el lienzo, con contorno, sombra, brillo y recuadro de fondo.
     std::shared_ptr<const media::VideoFrame> render(const core::TitleStyle& style, int canvasWidth, int canvasHeight,
-                                                    int visibleChars = -1) override;
+                                                    int visibleChars = -1, int activeWord = -1) override;
     // Forma centrada en el lienzo, con `progress` (0..1) de su trazo dibujado.
     std::shared_ptr<const media::VideoFrame> shape(const core::ShapeStyle& style, int canvasWidth, int canvasHeight,
                                                    double progress = 1.0) override;

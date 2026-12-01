@@ -35,7 +35,8 @@ namespace movix::core {
 // Versión 18 (F8): curvas Bézier en los keyframes y desenfoque de movimiento.
 // Versión 19 (F8): degradado, brillo, curva y separación de letras en los títulos.
 // Versión 20 (F8): formas vectoriales y stickers animados.
-inline constexpr int kProjectFormatVersion = 20;
+// Versión 21 (F10): subtítulos dinámicos (resaltado y tiempos de las palabras).
+inline constexpr int kProjectFormatVersion = 21;
 inline constexpr const char* kProjectExtension = "mxproj";
 
 struct LoadResult {

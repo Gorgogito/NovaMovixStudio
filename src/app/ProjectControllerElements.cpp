@@ -299,6 +299,79 @@ void ProjectController::setStickerStyle(qint64 clipId, const QVariantMap& v)
           QStringLiteral("sticker:%1:%2").arg(clipId).arg(v.keys().join(QLatin1Char(','))));
 }
 
+// --- Montaje al ritmo ---
+
+std::vector<FramePos> ProjectController::beatFrames() const
+{
+    std::vector<FramePos> beats, all;
+    const std::string label = tr("Pulso").toStdString();
+    for (const Marker& m : project().markers) {
+        all.push_back(m.frame);
+        if (m.label == label)
+            beats.push_back(m.frame);
+    }
+    return beats.size() >= 2 ? beats : all;
+}
+
+std::vector<Id> ProjectController::selectedVideoClips() const
+{
+    std::vector<Id> ids;
+    for (const Id id : m_selection) {
+        const Track* t = project().trackOfClip(id);
+        const Clip* c = project().findClip(id);
+        if (t && c && t->kind == TrackKind::Video && !t->locked && !c->adjustment)
+            ids.push_back(id);
+    }
+    return ids;
+}
+
+QVariantMap ProjectController::montageInfo() const
+{
+    return {{"beats", int(beatFrames().size())}, {"clips", int(selectedVideoClips().size())}};
+}
+
+bool ProjectController::beatMontage(int beatsPerCut, bool repeat, bool muteClips)
+{
+    const std::vector<FramePos> beats = beatFrames();
+    const std::vector<Id> clips = selectedVideoClips();
+    if (beats.size() < 2) {
+        emit notice(tr("Marca primero los pulsos de la música (IA → Marcar pulsos)."));
+        return false;
+    }
+    if (clips.empty()) {
+        emit notice(tr("Selecciona los clips de video que quieres montar."));
+        return false;
+    }
+    int placed = 0;
+    const bool ok = apply(tr("Montaje al ritmo"), [&](Project& p) {
+        edit::MontageOptions options;
+        options.beatsPerCut = beatsPerCut;
+        options.repeat = repeat;
+        options.muteClips = muteClips;
+        placed = edit::beatMontage(p, clips, beats, options);
+        return placed > 0;
+    });
+    if (ok) {
+        clearSelection();
+        emit notice(tr("Montaje al ritmo: %n tramos.", nullptr, placed));
+    }
+    return ok;
+}
+
+void ProjectController::applyTitleStyleToTrack(qint64 clipId)
+{
+    const Clip* c = project().findClip(Id(clipId));
+    const Track* t = project().trackOfClip(Id(clipId));
+    if (!c || !c->title || !t)
+        return;
+    const TitleStyle style = *c->title;
+    const Id track = t->id;
+    int changed = 0;
+    apply(tr("Apariencia para toda la pista"), [&](Project& p) { return (changed = edit::applySubtitleStyle(p, track, style)) > 0; });
+    emit notice(changed > 0 ? tr("Apariencia aplicada a %n títulos.", nullptr, changed)
+                            : tr("Los demás títulos de la pista ya tienen esa apariencia."));
+}
+
 // --- Pantalla dividida ---
 
 bool ProjectController::applyLayout(const QString& layoutId, double gap)

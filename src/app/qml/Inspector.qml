@@ -443,6 +443,32 @@ Rectangle {
                         onMoved: (v) => inspector.setTitle("spacing", v)
                         onReleased: inspector.project.endInteraction()
                     }
+                    // Subtítulos dinámicos.
+                    RowLayout {
+                        Layout.fillWidth: true
+                        SmallLabel { text: qsTr("Resaltar palabras") }
+                        ComboBox {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            focusPolicy: Qt.NoFocus
+                            model: [qsTr("No"), qsTr("Color"), qsTr("Recuadro"), qsTr("Karaoke"), qsTr("Aparecen"), qsTr("Agrandar")]
+                            currentIndex: inspector.title.wordEffect ?? 0
+                            onActivated: (i) => inspector.setTitle("wordEffect", i)
+                        }
+                        Rectangle {
+                            visible: (inspector.title.wordEffect ?? 0) !== 0 && (inspector.title.wordEffect ?? 0) !== 4
+                            width: 22; height: 22; radius: 4
+                            color: inspector.title.highlightColor || "transparent"
+                            border.color: Theme.border
+                            MouseArea { anchors.fill: parent; onClicked: { colorDialog.key = "highlightColor"; colorDialog.selectedColor = parent.color; colorDialog.open() } }
+                        }
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        text: qsTr("Aplicar esta apariencia a toda la pista")
+                        focusPolicy: Qt.NoFocus
+                        onClicked: inspector.project.applyTitleStyleToTrack(inspector.info.clipId)
+                    }
                     // Animaciones de entrada y salida.
                     GridLayout {
                         Layout.fillWidth: true

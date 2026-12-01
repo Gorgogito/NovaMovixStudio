@@ -277,7 +277,24 @@ Id switchAngle(Project& p, Id clipId, FramePos at, int angle);
 bool setTranscript(Project& p, Id mediaId, TranscriptRef transcript); // nullptr la quita
 // Crea una pista de video encima de todas con un título por subtítulo (redondeados a fotogramas,
 // sin solaparse) colocados en el tercio inferior. Devuelve el id de la pista.
-Id addSubtitleTrack(Project& p, const std::vector<Cue>& cues, const TitleStyle& style, const std::string& name);
+Id addSubtitleTrack(Project& p, const std::vector<Cue>& cues, const TitleStyle& style, const std::string& name,
+                    double offsetY = kSubtitleOffsetY);
+// Montaje al ritmo: reparte los clips de video (o imágenes, títulos…) de `clipIds` en los tramos
+// que dejan los pulsos `beats` (fotogramas), con un corte cada `beatsPerCut` pulsos. Cada clip se
+// usa por trozos consecutivos de lo que tenga recortado; con `repeat` se repiten por turnos hasta
+// el último pulso, y sin él cada uno sale una vez. Los originales se sustituyen por el montaje, en
+// la pista de video más baja que esté libre en ese tramo (o una nueva). Devuelve cuántos tramos
+// se colocaron (0 = no hubo cambio).
+struct MontageOptions {
+    int beatsPerCut = 2;
+    bool repeat = true;
+    bool muteClips = true; // sin el audio propio de los clips
+};
+int beatMontage(Project& p, const std::vector<Id>& clipIds, std::vector<FramePos> beats, const MontageOptions& options = {});
+
+// Da a todos los títulos de la pista la apariencia de `style` (cada uno conserva su texto y los
+// tiempos de sus palabras). Devuelve cuántos cambiaron.
+int applySubtitleStyle(Project& p, Id trackId, const TitleStyle& style);
 
 // Elimina tramos de la línea de tiempo en todas las pistas desbloqueadas y cierra los huecos (lo
 // posterior se adelanta, de modo que video y audio siguen sincronizados). Los tramos se ordenan

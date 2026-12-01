@@ -93,8 +93,9 @@ class GraphicsRenderer {
 public:
     virtual ~GraphicsRenderer() = default;
     // `visibleChars`: solo los primeros caracteres (máquina de escribir), sin mover los demás; −1 = todos.
+    // `activeWord`: la palabra que se resalta según TitleStyle::wordEffect (−1 = ninguna).
     virtual std::shared_ptr<const media::VideoFrame> render(const core::TitleStyle& style, int canvasWidth, int canvasHeight,
-                                                            int visibleChars = -1) = 0;
+                                                            int visibleChars = -1, int activeWord = -1) = 0;
     // Forma con `progress` (0..1) de su trazo dibujado.
     virtual std::shared_ptr<const media::VideoFrame> shape(const core::ShapeStyle& style, int canvasWidth, int canvasHeight,
                                                            double progress = 1.0) = 0;
@@ -139,7 +140,7 @@ public:
 
 private:
     std::shared_ptr<const media::VideoFrame> still(const std::string& path);
-    std::shared_ptr<const media::VideoFrame> title(const core::TitleStyle& style, int w, int h, int chars = -1);
+    std::shared_ptr<const media::VideoFrame> title(const core::TitleStyle& style, int w, int h, int chars = -1, int word = -1);
     std::shared_ptr<const media::VideoFrame> shape(const core::ShapeStyle& style, int w, int h, double progress);
     std::shared_ptr<const color::Lut3D> lut(const core::ColorGrade& grade);
     std::shared_ptr<const MaskImage> maskImage(const std::vector<core::LayerMask>& masks, int layerWidth, int layerHeight);
@@ -180,6 +181,7 @@ private:
         int width = 0, height = 0;
         int chars = -1;
         std::shared_ptr<const media::VideoFrame> frame;
+        int word = -1;
     };
     std::vector<CachedTitle> m_titleCache; // pocos títulos: búsqueda lineal
     struct CachedShape {

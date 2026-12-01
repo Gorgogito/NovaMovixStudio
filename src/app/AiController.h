@@ -64,8 +64,10 @@ public:
     // Transcribe los medios que se oyen en la línea de tiempo (los que aún no tienen transcripción,
     // o todos con `retranscribe`) y, con `createTrack`, crea una pista de subtítulos. Descarga los
     // modelos que falten.
+    // Estilos de subtítulos: {id, name, maxCharsPerLine, maxLines}. transcribe() usa el de `style`.
+    Q_INVOKABLE QVariantList subtitleStyles() const;
     Q_INVOKABLE void transcribe(const QString& modelId, const QString& language, bool retranscribe, bool createTrack,
-                                int maxCharsPerLine = 42, int maxLines = 2);
+                                int maxCharsPerLine = 42, int maxLines = 2, const QString& style = QString());
     // Detecta la voz de los medios audibles y elimina los silencios de la línea de tiempo (en todas
     // las pistas desbloqueadas, cerrando huecos).
     Q_INVOKABLE void removeSilences(double threshold, int minSilenceMs, int paddingMs);
@@ -189,6 +191,7 @@ private:
     bool m_createTrack = false;
     int m_maxChars = 42;
     int m_maxLines = 2;
+    QString m_subtitleStyle; // estilo preparado de los subtítulos que se van a crear
     double m_vadThreshold = 0.5;
     int m_minSilenceMs = 500;
     int m_paddingMs = 150;
