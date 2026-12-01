@@ -256,6 +256,11 @@ public:
     Q_INVOKABLE QVariantMap colorGrade(qint64 clipId) const;
     // key: "exposure", "contrast"..., "lift.r", "gamma.master", "hsl.3.saturation", "lutIntensity".
     Q_INVOKABLE void setColorValue(qint64 clipId, const QString& key, double value);
+    // Corrige automáticamente exposición, balance de blancos, negro/blanco e intensidad del clip
+    // según su imagen. Devuelve false (y avisa) si no se puede.
+    Q_INVOKABLE bool autoColor(qint64 clipId);
+    // Acerca el aspecto del clip al de otro (luminancia, color, contraste y saturación medios).
+    Q_INVOKABLE bool matchColor(qint64 clipId, qint64 referenceClipId);
     // Mueve una rueda ("lift", "gamma", "gain") de una vez (r, g, b sin tocar su master).
     Q_INVOKABLE void setColorWheel(qint64 clipId, const QString& wheel, double r, double g, double b);
     // channel: "master", "red", "green", "blue"; points: [[x, y], ...].

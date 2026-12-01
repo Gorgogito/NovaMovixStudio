@@ -714,7 +714,15 @@ Windows 10.
       miniaturas y el visor del medio muestran el original; el archivo original no cambia
 - [ ] Traducción a más idiomas y corrección ortográfica
 - [ ] Mejorar la voz
-- [ ] Igualar color y corrección automática
+- [x] Igualar color y corrección automática (panel Color: «Automático» e «Igualar»): sin modelo de IA,
+      con tres fotogramas del clip y la misma matemática de color que usa la GPU. Automático: balance
+      de blancos por «mundo gris» en los tonos medios (solo en parte), exposición hacia una luminancia
+      media, negro y blanco estirados sin recortar canales, y algo de intensidad si la imagen es
+      apagada. Igualar: con dos clips seleccionados, acerca el primero al aspecto del otro (luminancia,
+      balance, contraste y saturación medios). Ambos sustituyen la sección «Básica» y conservan ruedas,
+      curvas, HSL y LUT; un solo paso de deshacer. Límites: no actúan sobre clips con color animado ni
+      tienen en cuenta el espacio de entrada de cámara; el «mundo gris» falla en escenas de un solo
+      color dominante, así que conviene revisar el resultado
 - [ ] Color local por máscara de IA
 - [ ] Buscar y etiquetar medios
 - [ ] Borrar objetos

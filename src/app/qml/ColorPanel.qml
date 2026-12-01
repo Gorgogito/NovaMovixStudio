@@ -69,6 +69,33 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         spacing: 4
+        // El otro clip seleccionado, si hay exactamente dos.
+        readonly property var other: panel.project.selection.length === 2
+                                     ? panel.project.selection.find(id => id !== panel.clipId) : undefined
+        Button {
+            text: qsTr("Automático")
+            focusPolicy: Qt.NoFocus
+            Layout.fillWidth: true
+            ToolTip.visible: hovered
+            ToolTip.delay: 600
+            ToolTip.text: qsTr("Corrige la exposición, el balance de blancos, el negro y el blanco según la imagen. Sustituye los ajustes de la sección Básica.")
+            onClicked: panel.project.autoColor(panel.clipId)
+        }
+        Button {
+            text: qsTr("Igualar")
+            enabled: parent.other !== undefined
+            focusPolicy: Qt.NoFocus
+            Layout.fillWidth: true
+            ToolTip.visible: hovered
+            ToolTip.delay: 600
+            ToolTip.text: qsTr("Acerca el aspecto de este clip al del otro clip seleccionado (selecciónelos los dos). Sustituye los ajustes de la sección Básica.")
+            onClicked: panel.project.matchColor(panel.clipId, parent.other)
+        }
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 4
         Button {
             text: qsTr("Copiar")
             focusPolicy: Qt.NoFocus

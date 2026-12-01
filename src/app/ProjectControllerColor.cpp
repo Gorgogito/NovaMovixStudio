@@ -3,11 +3,14 @@
 
 #include "EasingNames.h"
 #include "EffectNames.h"
+#include "color/AutoColor.h"
 #include "color/ColorMath.h"
 #include "color/Ocio.h"
 #include "media/ColorMatrix.h"
 #include "media/FrameConvert.h"
 #include "media/GpuFrames.h"
+#include "media/ImageDecoder.h"
+#include "media/VideoDecoder.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -151,7 +154,88 @@ std::optional<std::uint32_t> sampleFrame(const media::VideoFrame& f, double u, d
     return 0xFF000000u | (ch(0) << 16) | (ch(1) << 8) | ch(2);
 }
 
+// Píxeles de la imagen sin corregir de un clip: tres fotogramas repartidos por el tramo que se ve.
+// Vacío si el clip no tiene imagen de un medio.
+std::vector<movix::color::Rgb> clipSamples(const Project& project, const Clip& clip)
+{
+    const MediaItem* m = project.findMedia(clip.mediaId);
+    const Track* t = project.trackOfClip(clip.id);
+    if (!m || !t || !m->hasVideo)
+        return {};
+    constexpr int kWidth = 96;
+    auto rgba = [&](const media::VideoFrame& f) {
+        const int h = std::clamp(int(std::lround(double(kWidth) * f.height / std::max(1, f.width))), 8, 216);
+        std::vector<std::uint8_t> out;
+        return media::frameToRgba(f, kWidth, h, out) ? out : std::vector<std::uint8_t>{};
+    };
+    std::vector<movix::color::Rgb> samples;
+    auto add = [&](const media::VideoFrame& f) {
+        const auto more = movix::color::samplesFromRgba(rgba(f), 1500);
+        samples.insert(samples.end(), more.begin(), more.end());
+    };
+    if (m->isStill) {
+        if (const auto frame = media::decodeImageRgba(m->path))
+            add(*frame);
+        return samples;
+    }
+    const auto [from, to] = shownSourceRange(project.settings, *t, clip, m->duration);
+    media::VideoDecoder decoder;
+    if (!decoder.open(m->path, {false, false}))
+        return {};
+    for (const double at : {0.2, 0.5, 0.8}) {
+        if (!decoder.seek(from + TimeUs(double(std::max<TimeUs>(0, to - from)) * at)))
+            continue;
+        if (const auto frame = decoder.decodeNext(); frame && !frame->onGpu())
+            add(*frame);
+    }
+    return samples;
+}
+
 } // namespace
+
+bool ProjectController::autoColor(qint64 clipId)
+{
+    const Clip* c = project().findClip(Id(clipId));
+    if (!c || c->isGenerated()) {
+        emit errorOccurred(tr("Seleccione un clip de video o una imagen."));
+        return false;
+    }
+    if (c->color.isAnimated()) {
+        emit errorOccurred(tr("Este clip tiene el color animado: quite los keyframes de color antes de corregirlo automáticamente."));
+        return false;
+    }
+    const auto samples = clipSamples(project(), *c);
+    if (samples.size() < 16) {
+        emit errorOccurred(tr("No se pudo leer la imagen del clip."));
+        return false;
+    }
+    const FramePos rel = std::clamp<FramePos>(playheadRel(*c), 0, c->duration - 1);
+    const ColorGrade grade = movix::color::autoGrade(samples, c->color.valueAt(rel));
+    return apply(tr("Corrección automática"), [&](Project& p) { return edit::setColorGrade(p, Id(clipId), grade, rel); });
+}
+
+bool ProjectController::matchColor(qint64 clipId, qint64 referenceClipId)
+{
+    const Clip* c = project().findClip(Id(clipId));
+    const Clip* ref = project().findClip(Id(referenceClipId));
+    if (!c || !ref || c == ref || c->isGenerated() || ref->isGenerated()) {
+        emit errorOccurred(tr("Seleccione dos clips de video o imágenes: el que se corrige y el que sirve de modelo."));
+        return false;
+    }
+    if (c->color.isAnimated()) {
+        emit errorOccurred(tr("Este clip tiene el color animado: quite los keyframes de color antes de igualarlo."));
+        return false;
+    }
+    const auto source = clipSamples(project(), *c);
+    const auto model = clipSamples(project(), *ref);
+    if (source.size() < 16 || model.size() < 16) {
+        emit errorOccurred(tr("No se pudo leer la imagen de los clips."));
+        return false;
+    }
+    const FramePos rel = std::clamp<FramePos>(playheadRel(*c), 0, c->duration - 1);
+    const ColorGrade grade = movix::color::matchGrade(source, model, c->color.valueAt(rel));
+    return apply(tr("Igualar color"), [&](Project& p) { return edit::setColorGrade(p, Id(clipId), grade, rel); });
+}
 
 QVariantMap ProjectController::colorGrade(qint64 clipId) const
 {

@@ -6,6 +6,7 @@ set(MOVIX_TEST_MEDIA_DIR "${CMAKE_CURRENT_BINARY_DIR}/media")
 add_executable(movix_tests
     main.cpp
     TestMedia.h
+    test_autocolor.cpp
     test_color_matrix.cpp
     test_probe.cpp
     test_video_decoder.cpp
