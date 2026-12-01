@@ -8,6 +8,7 @@
 #include "engine/Proxy.h"
 #include "engine/Sources.h"
 #include "export/Exporter.h"
+#include "media/ImageDecoder.h"
 #include "media/MediaInfo.h"
 #include "media/Orientation.h"
 #include "media/VideoDecoder.h"
@@ -251,6 +252,56 @@ TEST_CASE("Orientación: un proyecto anterior corrige las medidas y avisa", "[ap
     write(core::kOrientationFormatVersion);
     REQUIRE(project.openProject(QUrl::fromLocalFile(file)));
     CHECK(messages.isEmpty());
+}
+
+TEST_CASE("Orientación: fotos con orientación EXIF", "[media][engine][orientacion]")
+{
+    QTemporaryDir dir;
+    // Una foto de 40×20 con el borde izquierdo rojo, guardada con Orientation = 6 (girar 90° a la derecha).
+    QImage source(40, 20, QImage::Format_RGB32);
+    source.fill(Qt::blue);
+    for (int y = 0; y < 20; ++y)
+        for (int x = 0; x < 6; ++x)
+            source.setPixelColor(x, y, Qt::red);
+    const QString plain = dir.filePath("plana.jpg");
+    REQUIRE(source.save(plain, "JPG", 100));
+    QFile in(plain);
+    REQUIRE(in.open(QIODevice::ReadOnly));
+    QByteArray jpeg = in.readAll();
+    in.close();
+    const unsigned char tiffBytes[26] = {'M', 'M', 0, 0x2a, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0};
+    QByteArray body("Exif", 4);
+    body.append(2, char(0)).append(reinterpret_cast<const char*>(tiffBytes), 26);
+    QByteArray segment;
+    segment.append(char(0xff)).append(char(0xe1));
+    segment.append(char((body.size() + 2) >> 8)).append(char((body.size() + 2) & 0xff)).append(body);
+    jpeg.insert(2, segment);
+    const QString exif = dir.filePath("movil.jpg");
+    QFile out(exif);
+    REQUIRE(out.open(QIODevice::WriteOnly));
+    out.write(jpeg);
+    out.close();
+
+    CHECK(media::imageOrientation(plain.toStdString()).identity());
+    CHECK(media::imageOrientation(exif.toStdString()) == media::Orientation{0, 1, -1, 0});
+
+    std::string error;
+    const auto frame = media::decodeImageRgba(exif.toStdString(), &error);
+    REQUIRE(frame);
+    CHECK(frame->width == 20);
+    CHECK(frame->height == 40);
+    // El borde izquierdo pasa a ser el superior.
+    auto red = [&](int x, int y) { return frame->rgba[(size_t(y) * 20 + size_t(x)) * 4] > 200; };
+    CHECK(red(10, 1));
+    CHECK_FALSE(red(10, 30));
+
+    const auto item = engine::probeMediaItem(exif.toStdString(), &error);
+    REQUIRE(item);
+    CHECK(item->width == 20);
+    CHECK(item->height == 40);
+    const auto flat = engine::probeMediaItem(plain.toStdString(), &error);
+    REQUIRE(flat);
+    CHECK(flat->width == 40);
 }
 
 TEST_CASE("Orientación: tiempo de girar un fotograma", "[.orientacion-tiempo]")

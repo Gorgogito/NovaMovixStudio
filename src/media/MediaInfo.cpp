@@ -1,6 +1,7 @@
 #include "media/MediaInfo.h"
 
 #include "media/FFmpegUtils.h"
+#include "media/ImageDecoder.h"
 #include "media/Orientation.h"
 
 extern "C" {
@@ -38,8 +39,8 @@ std::optional<MediaInfo> probe(const std::string& path, std::string* error)
         AVRational sar = av_guess_sample_aspect_ratio(fmt.get(), const_cast<AVStream*>(st), nullptr);
         v.sampleAspect = sar.num && sar.den ? av_q2d(sar) : 1.0;
         v.bitRate = par->bit_rate;
-        // Las imágenes fijas se leen tal como están guardadas (ver ImageDecoder).
-        if (const Orientation o = orientationOf(st); !info.isStill && !o.identity()) {
+        // En las fotos la orientación (EXIF) está en el fotograma, no en el flujo.
+        if (const Orientation o = info.isStill ? imageOrientation(path) : orientationOf(st); !o.identity()) {
             v.reoriented = true;
             if (o.swapsAxes()) {
                 std::swap(v.width, v.height);

@@ -688,7 +688,7 @@ Windows 10.
       y se avisa (quien los hubiera girado a mano debe quitar ese giro; máscaras, seguimientos y
       recortes hechos sobre ellos hay que revisarlos). Los proxies se vuelven a crear. Límites: esos
       videos se giran en memoria (sin copia cero; unos 2 ms por fotograma en 1080p y 7 ms en 4K);
-      las fotos con orientación EXIF todavía se ven como están guardadas
+      las fotos con orientación EXIF también se giran
 
 ## F10 — IA de edición (en curso)
 

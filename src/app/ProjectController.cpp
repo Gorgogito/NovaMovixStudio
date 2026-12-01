@@ -218,7 +218,7 @@ QStringList ProjectController::adoptOrientation(LoadResult& result)
     if (!result.project || result.version >= kOrientationFormatVersion)
         return names;
     for (MediaItem& m : result.project->media) {
-        if (!m.hasVideo || m.isStill)
+        if (!m.hasVideo)
             continue;
         if (const auto info = media::probe(m.path); info && info->video && info->video->reoriented) {
             m.width = info->video->width;
@@ -237,7 +237,7 @@ void ProjectController::reportLoad(const LoadResult& result, const QStringList& 
         problems.append(tr("No se encontraron %n archivos de medios:\n%1", nullptr, int(result.missingMedia.size()))
                             .arg(result.missingMedia.join(QLatin1Char('\n'))));
     if (!reoriented.isEmpty())
-        problems.append(tr("Estos videos se ven ahora con la orientación con que se grabaron:\n%1\n"
+        problems.append(tr("Estos medios se ven ahora con la orientación con que se grabaron:\n%1\n"
                            "Si en este proyecto había girado sus clips a mano, quite ese giro. Revise también las máscaras, "
                            "los seguimientos y los recortes hechos sobre ellos.")
                             .arg(reoriented.join(QLatin1Char('\n'))));
