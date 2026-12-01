@@ -270,6 +270,8 @@ private:
                 meta["animations"] = animations;
             if (c.trackMatte != TrackMatte::None)
                 meta["trackMatte"] = int(c.trackMatte);
+            if (c.motionBlur > 0)
+                meta["motionBlur"] = c.motionBlur;
         }
         if (c.audioFadeIn)
             meta["audioFadeIn"] = qint64(c.audioFadeIn);
@@ -756,6 +758,7 @@ private:
         if (kind == TrackKind::Video) {
             c.animations = animationsFromJson(meta["animations"].toObject());
             c.trackMatte = TrackMatte(std::clamp<int>(meta["trackMatte"].toInt(), 0, kTrackMatteCount - 1));
+            c.motionBlur = std::clamp(meta["motionBlur"].toDouble(), 0.0, kMaxMotionBlur);
         }
         if (!readSpeed(o, c))
             return std::nullopt;

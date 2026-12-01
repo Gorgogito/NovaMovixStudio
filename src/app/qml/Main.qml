@@ -638,6 +638,11 @@ ApplicationWindow {
 
     ExportDialog { id: exportDialog; project: project }
     ProjectSettingsDialog { id: settingsDialog; project: project }
+    EasingDialog { id: easingDialog; project: project }
+    Connections {
+        target: project
+        function onKeyCurveRequested(target) { easingDialog.open_(target) }
+    }
     SubtitlesDialog { id: subtitlesDialog; ai: ai }
     ModelsDialog { id: modelsDialog; ai: ai }
     SilenceDialog { id: silenceDialog; ai: ai }

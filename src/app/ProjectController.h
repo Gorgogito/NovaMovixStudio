@@ -140,7 +140,11 @@ public:
     Q_INVOKABLE void resetClipProperty(qint64 clipId, const QString& prop);
     // Cómo se llega desde el keyframe del cabezal al siguiente: "linear", "hold" o "smooth".
     // `prop` es una propiedad animable o "color" (keyframes de color).
+    // `interp`: "linear", "hold", "smooth", "bezier" o "bezier(x1,y1,x2,y2)" (ver EasingNames.h).
     Q_INVOKABLE void setKeyInterpolation(qint64 clipId, const QString& prop, const QString& interp);
+    // Abre el editor de la curva Bézier de un keyframe (lo muestra la ventana principal). `target` lo
+    // describe: {kind: "prop" | "color" | "effect" | "ofx", clipId, prop o index y key, interp}.
+    Q_INVOKABLE void requestKeyCurve(const QVariantMap& target);
     // {value, animated, keyHere, interp, hasPrev, hasNext} de la propiedad en el cabezal.
     Q_INVOKABLE QVariantMap propertyState(qint64 clipId, const QString& prop) const;
     // Lleva el cabezal al keyframe anterior/siguiente de cualquier propiedad del clip.
@@ -395,6 +399,8 @@ public:
     Q_INVOKABLE bool addAdjustmentLayer(qint64 trackId = -1, qint64 frame = -1);
     // Mate de pista del clip (core::TrackMatte).
     Q_INVOKABLE void setTrackMatte(qint64 clipId, int matte);
+    // Desenfoque de movimiento: ángulo de obturador en grados (0 = sin él).
+    Q_INVOKABLE void setMotionBlur(qint64 clipId, double angle);
     Q_INVOKABLE void rescanOfx();
     Q_INVOKABLE void openOfxFolder();
     QString ofxFolder() const;
@@ -464,6 +470,7 @@ signals:
     void scriptsChanged();
     void ofxPluginsChanged();
     void ofxOverlayChanged();
+    void keyCurveRequested(const QVariantMap& target);
     void proxiesChanged();
 
 private:

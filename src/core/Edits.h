@@ -99,7 +99,10 @@ const Animated* property(const Clip& c, Property prop, int maskIndex = 0);
 bool setProperty(Project& p, Id clipId, Property prop, FramePos rel, double value, int maskIndex = 0);
 // Crea un keyframe en `rel` con el valor actual o, si ya existe, lo quita.
 bool toggleKeyframe(Project& p, Id clipId, Property prop, FramePos rel, int maskIndex = 0);
-bool setKeyframeInterpolation(Project& p, Id clipId, Property prop, FramePos rel, Interpolation interp, int maskIndex = 0);
+// Las funciones de interpolación cambian cómo se llega al keyframe siguiente desde el de `rel`; con
+// `bezier`, también la curva que se usa en Interpolation::Bezier.
+bool setKeyframeInterpolation(Project& p, Id clipId, Property prop, FramePos rel, Interpolation interp, int maskIndex = 0,
+                              std::optional<BezierEase> bezier = {});
 // Devuelve la propiedad a su valor por defecto y sin keyframes.
 bool resetProperty(Project& p, Id clipId, Property prop, int maskIndex = 0);
 
@@ -143,7 +146,7 @@ ColorGrade sanitized(ColorGrade grade);
 // Con keyframes de color, cambia (o crea) el de `rel`; sin ellos, la corrección de todo el clip.
 bool setColorGrade(Project& p, Id clipId, const ColorGrade& grade, FramePos rel = 0);
 bool toggleColorKeyframe(Project& p, Id clipId, FramePos rel);
-bool setColorKeyInterpolation(Project& p, Id clipId, FramePos rel, Interpolation interp);
+bool setColorKeyInterpolation(Project& p, Id clipId, FramePos rel, Interpolation interp, std::optional<BezierEase> bezier = {});
 bool setAnimatedGrade(Project& p, Id clipId, const AnimatedGrade& grade); // pegar la corrección completa
 bool setChromaKey(Project& p, Id clipId, const ChromaKey& key);
 // Máscaras (hasta kMaxMasks; sus valores animables se editan como propiedades con su índice).
@@ -156,8 +159,11 @@ bool setMaskOptions(Project& p, Id clipId, int index, MaskMode mode, bool invert
 bool setMaskPoints(Project& p, Id clipId, int index, std::vector<PathPoint> points, FramePos rel = 0);
 // Añade un keyframe con la forma en `rel` o lo quita si ya existe.
 bool toggleMaskPathKey(Project& p, Id clipId, int index, FramePos rel);
-bool setMaskPathKeyInterpolation(Project& p, Id clipId, int index, FramePos rel, Interpolation interp);
+bool setMaskPathKeyInterpolation(Project& p, Id clipId, int index, FramePos rel, Interpolation interp,
+                                 std::optional<BezierEase> bezier = {});
 bool setBlendMode(Project& p, Id clipId, BlendMode mode);
+// Desenfoque de movimiento: ángulo de obturador en grados (0 = sin él). No en capas de ajuste.
+bool setMotionBlur(Project& p, Id clipId, double angle);
 // Mate de pista de un clip de video (las capas de ajuste no lo admiten).
 bool setTrackMatte(Project& p, Id clipId, TrackMatte matte);
 // Sustituye el medio de un clip conservando su posición y duración (p. ej. por una versión
@@ -180,7 +186,8 @@ bool setOfxParam(Project& p, Id clipId, int index, const std::string& name, std:
 // defecto) o, si ya existe, lo quita. Al quitar el último, el parámetro queda fijo en ese valor.
 bool toggleOfxKey(Project& p, Id clipId, int index, const std::string& name, FramePos rel, const std::vector<double>& current,
                   Interpolation interp = Interpolation::Linear);
-bool setOfxKeyInterpolation(Project& p, Id clipId, int index, const std::string& name, FramePos rel, Interpolation interp);
+bool setOfxKeyInterpolation(Project& p, Id clipId, int index, const std::string& name, FramePos rel, Interpolation interp,
+                            std::optional<BezierEase> bezier = {});
 bool moveOfxEffect(Project& p, Id clipId, int from, int to);
 
 // Efectos propios de los clips de video (ver core/ClipEffects.h). Devuelven si hubo cambio.
@@ -192,7 +199,8 @@ bool moveEffect(Project& p, Id clipId, int from, int to);
 bool setEffectParam(Project& p, Id clipId, int index, const std::string& key, double value, FramePos rel = 0);
 // Crea un keyframe en `rel` con el valor actual o, si ya existe, lo quita. Los colores no se animan.
 bool toggleEffectKey(Project& p, Id clipId, int index, const std::string& key, FramePos rel);
-bool setEffectKeyInterpolation(Project& p, Id clipId, int index, const std::string& key, FramePos rel, Interpolation interp);
+bool setEffectKeyInterpolation(Project& p, Id clipId, int index, const std::string& key, FramePos rel, Interpolation interp,
+                               std::optional<BezierEase> bezier = {});
 // Devuelve todos los parámetros a su valor por defecto y quita sus keyframes.
 bool resetEffect(Project& p, Id clipId, int index);
 // Separa el audio de un clip de video a una pista de audio libre (o nueva). Devuelve el clip de audio.

@@ -207,6 +207,8 @@ ColumnLayout {
                                 interp: param.p.interp || "linear"
                                 onKeyToggled: section.project.toggleOfxKeyframe(section.clipId, card.fxIndex, param.p.name)
                                 onInterpolationChosen: (mode) => section.project.setOfxKeyInterpolation(section.clipId, card.fxIndex, param.p.name, mode)
+                                onCurveRequested: section.project.requestKeyCurve({ kind: "ofx", clipId: section.clipId, index: card.fxIndex,
+                                                                                    key: param.p.name, interp: interp })
                             }
                             IconButton {
                                 visible: param.p.animates === true

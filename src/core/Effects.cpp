@@ -22,16 +22,6 @@ namespace movix::core {
 
 namespace {
 
-double easeFor(Interpolation interp, double t)
-{
-    switch (interp) {
-    case Interpolation::Hold: return 0.0;
-    case Interpolation::Smooth: return t * t * (3.0 - 2.0 * t);
-    case Interpolation::Linear: break;
-    }
-    return t;
-}
-
 double mixd(double a, double b, double t)
 {
     return a + (b - a) * t;
@@ -99,7 +89,9 @@ AnimatedGrade::Sample AnimatedGrade::at(std::int64_t rel) const
         return {&keys.back().grade, nullptr, 0.0};
     auto next = std::upper_bound(keys.begin(), keys.end(), rel, [](std::int64_t f, const GradeKey& k) { return f < k.frame; });
     auto prev = next - 1;
-    const double t = easeFor(prev->interp, double(rel - prev->frame) / double(next->frame - prev->frame));
+    // Dos correcciones solo se mezclan entre ellas: una curva Bézier no puede pasarse de largo.
+    const double t = std::min(
+        1.0, easeValue(prev->interp, prev->bezier, double(rel - prev->frame) / double(next->frame - prev->frame)));
     if (t <= 0.0)
         return {&prev->grade, nullptr, 0.0};
     return {&prev->grade, &next->grade, t};
@@ -120,6 +112,17 @@ void AnimatedGrade::setKey(std::int64_t rel, const ColorGrade& g, Interpolation 
     } else {
         keys.insert(it, GradeKey{rel, g, interp});
     }
+}
+
+void AnimatedGrade::insertKey(std::int64_t rel, const ColorGrade& g)
+{
+    auto it = std::lower_bound(keys.begin(), keys.end(), rel, [](const GradeKey& k, std::int64_t f) { return k.frame < f; });
+    if (it != keys.end() && it->frame == rel) {
+        it->grade = g;
+        return;
+    }
+    it = keys.insert(it, GradeKey{rel, g, Interpolation::Linear});
+    splitSegmentAt(keys, size_t(it - keys.begin()));
 }
 
 bool AnimatedGrade::removeKey(std::int64_t rel)
@@ -147,8 +150,7 @@ void AnimatedGrade::set(std::int64_t rel, const ColorGrade& g)
         value = g;
         return;
     }
-    const GradeKey* existing = keyAt(rel);
-    setKey(rel, g, existing ? existing->interp : Interpolation::Linear);
+    insertKey(rel, g);
 }
 
 std::vector<PathPoint> Mask::pathAt(std::int64_t rel) const
@@ -161,8 +163,8 @@ std::vector<PathPoint> Mask::pathAt(std::int64_t rel) const
         return pathKeys.back().points;
     auto next = std::upper_bound(pathKeys.begin(), pathKeys.end(), rel, [](std::int64_t f, const PathKey& k) { return f < k.frame; });
     auto prev = next - 1;
-    const double t = easeFor(prev->interp, double(rel - prev->frame) / double(next->frame - prev->frame));
-    if (t <= 0.0 || prev->points.size() != next->points.size())
+    const double t = easeValue(prev->interp, prev->bezier, double(rel - prev->frame) / double(next->frame - prev->frame));
+    if (t == 0.0 || prev->points.size() != next->points.size())
         return prev->points;
     std::vector<PathPoint> out(prev->points.size());
     auto mix = [t](double a, double b) { return a + (b - a) * t; };

@@ -7,6 +7,7 @@
 #include "media/AudioEffectParams.h"
 #include "media/Time.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -162,6 +163,8 @@ struct TransitionIn {
 // tanto no se dibuja. Con el alfa (la forma) o con la luminancia, tal cual o invertidos.
 enum class TrackMatte { None, Alpha, AlphaInverted, Luma, LumaInverted };
 inline constexpr int kTrackMatteCount = 5;
+// Desenfoque de movimiento: ángulo de obturador máximo (360° = abierto todo el fotograma).
+inline constexpr double kMaxMotionBlur = 360.0;
 
 // Huecos de animación de un clip: al entrar, al salir y durante todo el clip.
 enum class AnimationSlot { In, Out, Combo };
@@ -212,6 +215,9 @@ struct Clip {
     // todo lo que hay en las pistas de debajo.
     bool adjustment = false;
     TrackMatte trackMatte = TrackMatte::None;
+    // Desenfoque del movimiento del clip (posición, escala y giro): ángulo de obturador en grados,
+    // 0 = sin él.
+    double motionBlur = 0.0;
     TransitionIn transitionIn;
     AnimatedGrade color;
     ChromaKey chromaKey;
@@ -229,7 +235,8 @@ struct Clip {
     bool isCompound() const { return sequenceId != kNoId; }
     bool isMulticam() const { return isCompound() && angle >= 0; }
     bool hasRamp() const { return speedRamp.isAnimated(); }
-    double speedAt(FramePos rel) const { return hasRamp() ? speedRamp.at(rel) : speed; }
+    // Acotada: una curva Bézier puede pasarse de los valores de sus keyframes.
+    double speedAt(FramePos rel) const { return hasRamp() ? std::clamp(speedRamp.at(rel), 0.01, 100.0) : speed; }
     // Título, generador o capa de ajuste: sin medio ni secuencia.
     bool isSynthetic() const { return title.has_value() || generator.has_value() || adjustment; }
     bool isGenerated() const { return isSynthetic() || isCompound(); }

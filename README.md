@@ -22,6 +22,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
   combinadas, con su duración; también sobre varios clips a la vez.
 - **Capas de ajuste** (color, efectos y máscaras sobre todo lo de debajo) y **mate de pista** (un
   clip recortado por la forma o la luminancia de la pista de encima).
+- **Editor de curvas Bézier** para los keyframes (clic derecho en un keyframe) y **desenfoque de
+  movimiento** por clip, con ángulo de obturador.
 
 **Novedades de la 0.5.0**
 - **Voz en off** grabada sobre la línea de tiempo.

@@ -369,6 +369,7 @@ ColumnLayout {
                 removeTip: qsTr("Quitar el keyframe de la forma en el cabezal")
                 onKeyToggled: panel.project.toggleKeyframe(panel.clipId, pathKeys.prop)
                 onInterpolationChosen: (mode) => panel.project.setKeyInterpolation(panel.clipId, pathKeys.prop, mode)
+                onCurveRequested: panel.project.requestKeyCurve({ kind: "prop", clipId: panel.clipId, prop: pathKeys.prop, interp: interp })
             }
             IconButton {
                 size: 22

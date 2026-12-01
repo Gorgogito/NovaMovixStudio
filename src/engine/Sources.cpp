@@ -305,6 +305,7 @@ void VideoSources::buildLayers(const std::vector<core::VideoLayer>& layers, Fram
         }
         LayerFrame out{layer.clipId, layer.trackIndex, std::move(f), layer.transform, layer.opacity, layer.crop};
         out.nested = std::move(nested);
+        out.motion = layer.motion;
         out.rawSignal = flattened; // ya en la señal del proyecto, como una secuencia anidada
         out.denoise = layer.denoise;
         out.lens = layer.lens;

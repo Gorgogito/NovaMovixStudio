@@ -1,6 +1,8 @@
 // Efectos OpenFX del controlador del proyecto: plugins instalados y efectos de cada clip.
 #include "ProjectController.h"
 
+#include "EasingNames.h"
+
 #include "core/Edits.h"
 #include "core/Timeline.h"
 #include "ofx/OfxHost.h"
@@ -66,10 +68,6 @@ std::vector<double> valuesAt(const std::vector<Animated>& components, FramePos r
     return out;
 }
 
-QString interpolationName(Interpolation i)
-{
-    return i == Interpolation::Hold ? QStringLiteral("hold") : i == Interpolation::Smooth ? QStringLiteral("smooth") : QStringLiteral("linear");
-}
 
 // Fotograma del clip en el cabezal (dentro del clip): el de los keyframes de los efectos.
 FramePos clipRel(const Clip& c, FramePos playhead)
@@ -226,7 +224,7 @@ QVariantList ProjectController::ofxEffects(qint64 clipId, const QString& kind) c
                                           {"animates", d.animates},
                                           {"animated", first.isAnimated()},
                                           {"keyHere", here != nullptr},
-                                          {"interp", here ? interpolationName(here->interp) : QString()},
+                                          {"interp", here ? movix::app::easingName(here->interp, here->bezier) : QString()},
                                           {"hasPrev", prev},
                                           {"hasNext", next}});
             }
@@ -308,12 +306,11 @@ void ProjectController::setOfxKeyInterpolation(qint64 clipId, int index, const Q
     const Clip* c = project().findClip(Id(clipId));
     if (!c)
         return;
-    const Interpolation mode = interp == QLatin1String("hold") ? Interpolation::Hold
-                             : interp == QLatin1String("smooth") ? Interpolation::Smooth
-                                                                 : Interpolation::Linear;
+    const auto easing = movix::app::easingFromName(interp);
     const FramePos rel = effectRel(*c, index, m_player->positionFrame());
-    apply(tr("Interpolación del keyframe"),
-          [&](Project& p) { return edit::setOfxKeyInterpolation(p, Id(clipId), index, name.toStdString(), rel, mode); });
+    apply(tr("Interpolación del keyframe"), [&](Project& p) {
+        return edit::setOfxKeyInterpolation(p, Id(clipId), index, name.toStdString(), rel, easing.interp, easing.bezier);
+    }, easing.bezier ? QStringLiteral("easeofx:%1:%2:%3:%4").arg(clipId).arg(index).arg(name).arg(rel) : QString());
 }
 
 QVariantMap ProjectController::ofxOverlay() const

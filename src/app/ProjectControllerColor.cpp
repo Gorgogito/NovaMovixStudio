@@ -1,6 +1,7 @@
 // Parte de ProjectController dedicada a la corrección de color, el croma, la máscara y la fusión.
 #include "ProjectController.h"
 
+#include "EasingNames.h"
 #include "EffectNames.h"
 #include "color/ColorMath.h"
 #include "color/Ocio.h"
@@ -193,9 +194,7 @@ QVariantMap ProjectController::colorGrade(qint64 clipId) const
         {"inputSpace", QString::fromStdString(g.inputSpace)},
         {"animated", c->color.isAnimated()},
         {"keyHere", c->color.keyAt(rel) != nullptr},
-        {"interp", c->color.keyAt(rel) ? QString(c->color.keyAt(rel)->interp == Interpolation::Hold     ? "hold"
-                                                 : c->color.keyAt(rel)->interp == Interpolation::Smooth ? "smooth"
-                                                                                                      : "linear")
+        {"interp", c->color.keyAt(rel) ? movix::app::easingName(c->color.keyAt(rel)->interp, c->color.keyAt(rel)->bezier)
                                        : QString()},
         {"hasPrev", prev},
         {"hasNext", next},

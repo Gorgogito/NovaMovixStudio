@@ -12,6 +12,7 @@
 
 #include <cmath>
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <map>
 #include <numbers>
@@ -67,6 +68,47 @@ struct FxUniforms {
 static_assert(sizeof(FxUniforms) == 144);
 
 constexpr double kMaxEffectZoom = 4.0; // resolución extra de la imagen de una capa ampliada
+// Desenfoque de movimiento: como mucho estas posiciones por capa, separadas unos píxeles.
+constexpr int kMaxMotionSamples = 64;
+constexpr double kMotionSpacing = 2.0;
+
+// La transformación de la capa a la fracción `t` (0..1) de la apertura del obturador: lo que las
+// muestras de `motion` se apartan de la primera se suma a la del fotograma.
+core::LayerTransform movedTransform(const core::LayerTransform& base, const std::vector<core::LayerTransform>& motion, double t)
+{
+    const double at = std::clamp(t, 0.0, 1.0) * double(motion.size() - 1);
+    const size_t i = std::min(motion.size() - 2, size_t(at));
+    const double f = at - double(i);
+    const core::LayerTransform &first = motion.front(), &a = motion[i], &b = motion[i + 1];
+    core::LayerTransform out = base;
+    for (double core::LayerTransform::*field : {&core::LayerTransform::x, &core::LayerTransform::y, &core::LayerTransform::scale,
+                                                &core::LayerTransform::rotation, &core::LayerTransform::anchorX,
+                                                &core::LayerTransform::anchorY})
+        out.*field = base.*field + (a.*field + (b.*field - a.*field) * f) - first.*field;
+    out.scale = std::max(0.0, out.scale);
+    return out;
+}
+
+// Cuántos píxeles recorre la esquina que más se mueve a lo largo de las muestras.
+double motionTravel(const QRectF& canvas, double aspect, const core::LayerTransform& base,
+                    const std::vector<core::LayerTransform>& motion)
+{
+    std::array<double, 4> travel{};
+    std::array<QPointF, 4> previous{};
+    for (size_t i = 0; i < motion.size(); ++i) {
+        const auto g = Compositor::layerGeometry(canvas, aspect,
+                                                 movedTransform(base, motion, double(i) / double(motion.size() - 1)));
+        const double r = g.rotation * std::numbers::pi / 180.0, c = std::cos(r), s = std::sin(r);
+        for (int k = 0; k < 4; ++k) {
+            const double x = (k & 1 ? 1.0 : -1.0) * g.halfSize.width(), y = (k & 2 ? 1.0 : -1.0) * g.halfSize.height();
+            const QPointF corner = g.center + QPointF(c * x - s * y, s * x + c * y);
+            if (i > 0)
+                travel[size_t(k)] += std::hypot(corner.x() - previous[size_t(k)].x(), corner.y() - previous[size_t(k)].y());
+            previous[size_t(k)] = corner;
+        }
+    }
+    return *std::max_element(travel.begin(), travel.end());
+}
 
 // Lleva el rectángulo unidad a un rectángulo rotado de centro `c` y semiejes `half` en píxeles
 // del destino (origen arriba a la izquierda), y de ahí a coordenadas de recorte.
@@ -148,6 +190,11 @@ struct Compositor::Slot {
     // pasada lee la anterior y la composición usa la última (`fxOutput`) en lugar de la fuente.
     FxImage base;
     FxImage mix; // resultado de la transición
+    // Desenfoque de movimiento: `blur.texture` acumula la capa en cada posición (un tramo del búfer de
+    // uniformes por posición) y la composición usa esa imagen.
+    FxImage blur;
+    QRhiTexture* blurBound[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
+    size_t blurSamples = 0; // 0 = sin desenfoque
     std::vector<std::unique_ptr<FxImage>> passes;
     size_t activePasses = 0;
     QRhiTexture* fxOutput = nullptr; // nullptr = sin efectos
@@ -308,6 +355,7 @@ bool Compositor::ensureCanvas(QSize size)
         // El fondo es una textura nueva que puede reutilizar la dirección de la anterior.
         std::fill(std::begin(slot->bound), std::end(slot->bound), nullptr);
         std::fill(std::begin(slot->base.bound), std::end(slot->base.bound), nullptr);
+        std::fill(std::begin(slot->blurBound), std::end(slot->blurBound), nullptr);
         updateSlotBindings(*slot);
     }
     return true;
@@ -438,6 +486,7 @@ void Compositor::prepareNested(Slot& slot, int index, const engine::FrameBundle&
         std::fill(std::begin(slot.bound), std::end(slot.bound), nullptr);
         std::fill(std::begin(slot.base.bound), std::end(slot.base.bound), nullptr);
         std::fill(std::begin(slot.mix.bound), std::end(slot.mix.bound), nullptr);
+        std::fill(std::begin(slot.blurBound), std::end(slot.blurBound), nullptr);
     }
     if (!side.child) {
         side.child = std::make_unique<Compositor>(m_rhi);
@@ -479,6 +528,7 @@ bool Compositor::ensureImage(Slot& slot, FxImage& image, QSize size, quint32 uni
     for (auto& pass : slot.passes)
         std::fill(std::begin(pass->bound), std::end(pass->bound), nullptr);
     std::fill(std::begin(slot.bound), std::end(slot.bound), nullptr);
+    std::fill(std::begin(slot.blurBound), std::end(slot.blurBound), nullptr);
     return image.target->create();
 }
 
@@ -524,7 +574,25 @@ void Compositor::updateSlotBindings(Slot& slot)
         slot.blends && m_backdrop ? m_backdrop.get() : m_dummy2D.get(),
         slot.useMaskTex ? slot.maskTex.get() : m_dummy2D.get(),
     };
-    bindLayer(slot.srb, slot.bound, slot.ubuf.get(), want);
+    if (slot.blurSamples > 0) {
+        // Las posiciones leen lo que leería la capa (sin fondo: se funde al componer la suma).
+        QRhiTexture* sample[5] = {want[0], want[1], want[2], m_dummy2D.get(), want[4]};
+        if (sample[0]
+            && (!slot.blur.srb || !std::equal(std::begin(sample), std::end(sample), std::begin(slot.blurBound)))) {
+            if (!slot.blur.srb)
+                slot.blur.srb.reset(m_rhi->newShaderResourceBindings());
+            setLayerBindings(*slot.blur.srb,
+                             QRhiShaderResourceBinding::uniformBufferWithDynamicOffset(
+                                 0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
+                                 slot.blur.ubuf.get(), kUniformSize),
+                             sample);
+            std::copy(std::begin(sample), std::end(sample), std::begin(slot.blurBound));
+        }
+        QRhiTexture* sum[5] = {slot.blur.texture.get(), m_dummy2D.get(), m_dummy3D.get(), want[3], m_dummy2D.get()};
+        bindLayer(slot.srb, slot.bound, slot.ubuf.get(), sum);
+    } else {
+        bindLayer(slot.srb, slot.bound, slot.ubuf.get(), want);
+    }
     if (slot.fxOutput) {
         QRhiTexture* base[5] = {source0, source1, lut, m_dummy2D.get(), m_dummy2D.get()};
         bindLayer(slot.base.srb, slot.base.bound, slot.base.ubuf.get(), base);
@@ -538,17 +606,89 @@ void Compositor::bindLayer(std::unique_ptr<QRhiShaderResourceBindings>& srb, QRh
         return;
     if (!srb)
         srb.reset(m_rhi->newShaderResourceBindings());
-    const auto frag = QRhiShaderResourceBinding::FragmentStage;
-    srb->setBindings({
-        QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage | frag, ubuf),
-        QRhiShaderResourceBinding::sampledTexture(1, frag, want[0], m_sampler.get()),
-        QRhiShaderResourceBinding::sampledTexture(2, frag, want[1], m_sampler.get()),
-        QRhiShaderResourceBinding::sampledTexture(3, frag, want[2], m_sampler.get()),
-        QRhiShaderResourceBinding::sampledTexture(4, frag, want[3], m_sampler.get()),
-        QRhiShaderResourceBinding::sampledTexture(5, frag, want[4], m_sampler.get()),
-    });
-    srb->create();
+    setLayerBindings(*srb,
+                     QRhiShaderResourceBinding::uniformBuffer(
+                         0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, ubuf),
+                     want);
     std::copy(std::begin(want), std::end(want), std::begin(bound));
+}
+
+void Compositor::setLayerBindings(QRhiShaderResourceBindings& srb, const QRhiShaderResourceBinding& uniforms,
+                                  QRhiTexture* const (&textures)[5])
+{
+    const auto frag = QRhiShaderResourceBinding::FragmentStage;
+    srb.setBindings({
+        uniforms,
+        QRhiShaderResourceBinding::sampledTexture(1, frag, textures[0], m_sampler.get()),
+        QRhiShaderResourceBinding::sampledTexture(2, frag, textures[1], m_sampler.get()),
+        QRhiShaderResourceBinding::sampledTexture(3, frag, textures[2], m_sampler.get()),
+        QRhiShaderResourceBinding::sampledTexture(4, frag, textures[3], m_sampler.get()),
+        QRhiShaderResourceBinding::sampledTexture(5, frag, textures[4], m_sampler.get()),
+    });
+    srb.create();
+}
+
+bool Compositor::prepareMotionBlur(Slot& slot, const std::vector<QMatrix4x4>& places, const void* layerUniforms,
+                                   QRhiResourceUpdateBatch* updates)
+{
+    // Un tramo de uniformes por posición.
+    const quint32 stride = m_rhi->ubufAligned(kUniformSize);
+    if (!ensureImage(slot, slot.blur, m_canvasRect.size(), stride * kMaxMotionSamples))
+        return false;
+    Uniforms u = *static_cast<const Uniforms*>(layerUniforms);
+    u.params[0] /= float(places.size()); // cada posición aporta su parte
+    u.params[1] = 0.0f;                  // la fusión actúa al componer la suma
+    // La imagen acumulada se guarda como las demás intermedias: la fila 0 es la de arriba.
+    QMatrix4x4 flip;
+    if (m_rhi->isYUpInFramebuffer())
+        flip.scale(1.0f, -1.0f, 1.0f);
+    for (size_t i = 0; i < places.size(); ++i) {
+        const QMatrix4x4 mvp = flip * places[i];
+        std::memcpy(u.mvp, mvp.constData(), sizeof(u.mvp));
+        updates->updateDynamicBuffer(slot.blur.ubuf.get(), quint32(i) * stride, kUniformSize, &u);
+    }
+    slot.blurSamples = places.size();
+    return true;
+}
+
+void Compositor::renderMotionBlur(QRhiCommandBuffer* cb, Slot& slot)
+{
+    if (!slot.blur.srb) // sin imagen de la capa que sumar
+        return;
+    if (!m_motionPipeline) {
+        // Suma de color premultiplicado: la media de las posiciones, sin que el orden importe.
+        QRhiGraphicsPipeline::TargetBlend add;
+        add.enable = true;
+        add.srcColor = QRhiGraphicsPipeline::SrcAlpha;
+        add.dstColor = QRhiGraphicsPipeline::One;
+        add.srcAlpha = QRhiGraphicsPipeline::One;
+        add.dstAlpha = QRhiGraphicsPipeline::One;
+        m_motionPipeline.reset(m_rhi->newGraphicsPipeline());
+        m_motionPipeline->setShaderStages({
+            {QRhiShaderStage::Vertex, loadShader(QStringLiteral("layer.vert.qsb"))},
+            {QRhiShaderStage::Fragment, loadShader(QStringLiteral("layer.frag.qsb"))},
+        });
+        m_motionPipeline->setVertexInputLayout(quadLayout());
+        m_motionPipeline->setTopology(QRhiGraphicsPipeline::TriangleStrip);
+        m_motionPipeline->setTargetBlends({add});
+        m_motionPipeline->setShaderResourceBindings(slot.blur.srb.get());
+        m_motionPipeline->setRenderPassDescriptor(m_fxPass.get());
+        m_motionPipeline->create();
+    }
+    const QSize size = slot.blur.texture->pixelSize();
+    const quint32 stride = m_rhi->ubufAligned(kUniformSize);
+    const QRhiCommandBuffer::VertexInput input(m_vbuf.get(), 0);
+    cb->beginPass(slot.blur.target.get(), QColor(0, 0, 0, 0), {1.0f, 0});
+    cb->setGraphicsPipeline(m_motionPipeline.get());
+    cb->setViewport(QRhiViewport(0, 0, float(size.width()), float(size.height())));
+    cb->setVertexInput(0, 1, &input);
+    for (size_t i = 0; i < slot.blurSamples; ++i) {
+        const QRhiCommandBuffer::DynamicOffset offset(0, quint32(i) * stride);
+        cb->setShaderResources(slot.blur.srb.get(), 1, &offset);
+        cb->draw(4);
+    }
+    cb->endPass();
+    ++m_lastPassCount;
 }
 
 // Prepara las imágenes y los uniformes de los efectos de una capa. `layer` son sus uniformes de
@@ -745,9 +885,13 @@ void Compositor::prepare(const engine::FrameBundle& bundle, QRhiResourceUpdateBa
         }
         slot.fxOutput = nullptr;
         slot.activePasses = 0;
+        slot.blurSamples = 0;
 
-        const LayerGeometry g = layerGeometry(canvas, f.displayAspect(), layer.transform);
-        const QMatrix4x4 mvp = placement(m_rhi, g.center, g.halfSize, g.rotation, canvasSize);
+        auto placeAt = [&](const core::LayerTransform& t) {
+            const LayerGeometry g = layerGeometry(canvas, f.displayAspect(), t);
+            return placement(m_rhi, g.center, g.halfSize, g.rotation, canvasSize);
+        };
+        const QMatrix4x4 mvp = placeAt(layer.transform);
         const auto rowMajor = media::yuvToRgbMatrix(f.colorSpace, f.fullRange, f.format == media::PixelFormat::P016);
         const QMatrix4x4 colorMatrix(rowMajor.data());
         std::memcpy(u.mvp, mvp.constData(), sizeof(u.mvp));
@@ -800,6 +944,35 @@ void Compositor::prepare(const engine::FrameBundle& bundle, QRhiResourceUpdateBa
             composed.signal[3] = 0.0f;
             composed.texel[2] = composed.texel[3] = 0.0f; // ya en señal y derecha
             setVec(composed.repair, 0.0f, 0.0f, 1.0f);
+        }
+        // Desenfoque de movimiento: las posiciones que hagan falta según lo que recorre en pantalla.
+        const double travel = layer.motion.size() > 1 && !slot.adjustment
+                                  ? motionTravel(canvas, f.displayAspect(), layer.transform, layer.motion)
+                                  : 0.0;
+        if (travel >= 1.0) {
+            const int count = std::clamp(int(std::ceil(travel / kMotionSpacing)) + 1, 2, kMaxMotionSamples);
+            std::vector<QMatrix4x4> places;
+            places.reserve(size_t(count));
+            for (int i = 0; i < count; ++i)
+                places.push_back(placeAt(movedTransform(layer.transform, layer.motion, (i + 0.5) / count)));
+            if (prepareMotionBlur(slot, places, &composed, updates)) {
+                // La suma ocupa el lienzo entero, con color premultiplicado y ya recortada,
+                // enmascarada y con su opacidad: solo queda fundirla con lo de debajo.
+                const QMatrix4x4 full = placement(m_rhi, canvas.center(), canvas.size() / 2, 0.0, canvasSize);
+                std::memcpy(composed.mvp, full.constData(), sizeof(composed.mvp));
+                setVec(composed.crop, 0.0f, 0.0f, 1.0f, 1.0f);
+                composed.params[0] = 1.0f; // opacidad
+                composed.params[2] = 0.0f; // sin LUT
+                composed.params[3] = 1.0f; // RGBA
+                composed.key[0] = 0.0f;
+                composed.keyChroma[3] = 1.0f; // color premultiplicado
+                composed.signal[3] = 0.0f;
+                setVec(composed.mask0, 0.0f);
+                setVec(composed.repair, 0.0f, 0.0f, 1.0f);
+                // Se sumó como se compone (en luz lineal, si es el caso) y ya queda derecha.
+                composed.texel[2] = m_linear ? 1.0f : 0.0f;
+                composed.texel[3] = 0.0f;
+            }
         }
         updateSlotBindings(slot);
         updates->updateDynamicBuffer(slot.ubuf.get(), 0, kUniformSize, &composed);
@@ -862,7 +1035,7 @@ void Compositor::render(QRhiCommandBuffer* cb, QRhiRenderTarget* target, const Q
     // de las capas de ajuste necesitan lo de debajo y van entre las pasadas del lienzo).
     for (size_t j = 0; j < m_activeLayers; ++j) {
         Slot& slot = *m_slots[j];
-        if (slot.adjustment || (!slot.fxOutput && !slot.mixing))
+        if (slot.adjustment || (!slot.fxOutput && !slot.mixing && !slot.blurSamples))
             continue;
         if (updates) { // texturas y uniformes tienen que estar subidos antes de la primera pasada
             cb->resourceUpdate(updates);
@@ -877,6 +1050,8 @@ void Compositor::render(QRhiCommandBuffer* cb, QRhiRenderTarget* target, const Q
         }
         if (slot.fxOutput)
             renderEffects(cb, slot);
+        if (slot.blurSamples)
+            renderMotionBlur(cb, slot);
     }
     const QSize canvasSize = m_canvasRect.size();
     // Capas que leen el lienzo que tienen debajo.

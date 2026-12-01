@@ -31,7 +31,7 @@ std::vector<FxDef> buildCatalog()
     using T = FxType;
     std::vector<FxDef> c{
         {T::GaussianBlur, "gaussianBlur", "Desenfoque", blur, {number("radius", "Radio", 25)}},
-        {T::DirectionalBlur, "directionalBlur", "Desenfoque de movimiento", blur,
+        {T::DirectionalBlur, "directionalBlur", "Desenfoque direccional", blur,
          {number("length", "Longitud", 30), number("angle", "Ángulo", 0, -180, 180)}},
         {T::ZoomBlur, "zoomBlur", "Desenfoque de zoom", blur, {amount(35), centerX(), centerY()}},
         {T::SpinBlur, "spinBlur", "Desenfoque giratorio", blur, {amount(30), centerX(), centerY()}},

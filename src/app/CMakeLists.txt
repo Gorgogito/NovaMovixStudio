@@ -75,6 +75,7 @@ qt_add_qml_module(MovixStudio
         qml/ColorPanel.qml
         qml/ColorWheel.qml
         qml/CurveEditor.qml
+        qml/EasingDialog.qml
         qml/EffectsPanel.qml
         qml/ClipEffects.qml
         qml/PreviewCard.qml

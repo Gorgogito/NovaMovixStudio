@@ -21,6 +21,22 @@ bool compatible(const Track& t, const MediaItem& m)
     return t.kind == TrackKind::Video ? m.hasVideo : m.hasAudio;
 }
 
+// Cambia cómo se llega al keyframe siguiente desde el de `rel` (y, si se da, su curva Bézier).
+template <class Key>
+bool setKeyEasing(std::vector<Key>& keys, FramePos rel, Interpolation interp, const std::optional<BezierEase>& bezier)
+{
+    for (Key& k : keys)
+        if (k.frame == rel) {
+            const BezierEase curve = bezier ? clamped(*bezier) : k.bezier;
+            if (k.interp == interp && k.bezier == curve)
+                return false;
+            k.interp = interp;
+            k.bezier = curve;
+            return true;
+        }
+    return false;
+}
+
 void insertSorted(Track& t, Clip clip)
 {
     auto it = std::lower_bound(t.clips.begin(), t.clips.end(), clip.start,
@@ -464,8 +480,10 @@ void remapKeys(std::vector<Key>& keys, const auto& map, bool flip)
     if (!flip)
         return;
     std::reverse(keys.begin(), keys.end());
-    for (size_t i = 0; i + 1 < keys.size(); ++i)
+    for (size_t i = 0; i + 1 < keys.size(); ++i) {
         keys[i].interp = keys[i + 1].interp;
+        keys[i].bezier = mirrored(keys[i + 1].bezier);
+    }
     if (!keys.empty())
         keys.back().interp = Interpolation::Linear;
 }
@@ -1717,25 +1735,24 @@ bool toggleKeyframe(Project& p, Id clipId, Property prop, FramePos rel, int mask
     if (a->keyAt(rel)) {
         a->removeKey(rel);
     } else {
-        a->setKey(rel, a->at(rel));
+        a->insertKey(rel, a->at(rel));
     }
     if (prop == Property::Speed)
         fitRamp(p, *c);
     return true;
 }
 
-bool setKeyframeInterpolation(Project& p, Id clipId, Property prop, FramePos rel, Interpolation interp, int maskIndex)
+bool setKeyframeInterpolation(Project& p, Id clipId, Property prop, FramePos rel, Interpolation interp, int maskIndex,
+                              std::optional<BezierEase> bezier)
 {
     Clip* c = p.findClip(clipId);
     if (!c)
         return false;
     Animated* a = property(*c, prop, maskIndex);
-    if (!a)
+    if (!a || !setKeyEasing(a->keys, rel, interp, bezier))
         return false;
-    const Keyframe* k = a->keyAt(rel);
-    if (!k || k->interp == interp)
-        return false;
-    a->setKey(rel, k->value, interp);
+    if (prop == Property::Speed) // la curva cambia el tramo del medio que se recorre
+        fitRamp(p, *c);
     return true;
 }
 
@@ -1905,20 +1922,14 @@ bool toggleColorKeyframe(Project& p, Id clipId, FramePos rel)
         return false;
     if (c->color.keyAt(rel))
         return c->color.removeKey(rel);
-    c->color.setKey(rel, c->color.valueAt(rel));
+    c->color.insertKey(rel, c->color.valueAt(rel));
     return true;
 }
 
-bool setColorKeyInterpolation(Project& p, Id clipId, FramePos rel, Interpolation interp)
+bool setColorKeyInterpolation(Project& p, Id clipId, FramePos rel, Interpolation interp, std::optional<BezierEase> bezier)
 {
     Clip* c = nullptr;
-    if (!isEditableVideoClip(p, clipId, c))
-        return false;
-    const GradeKey* k = c->color.keyAt(rel);
-    if (!k || k->interp == interp)
-        return false;
-    c->color.setKey(rel, k->grade, interp);
-    return true;
+    return isEditableVideoClip(p, clipId, c) && setKeyEasing(c->color.keys, rel, interp, bezier);
 }
 
 bool setAnimatedGrade(Project& p, Id clipId, const AnimatedGrade& grade)
@@ -2003,14 +2014,15 @@ bool setMaskOptions(Project& p, Id clipId, int index, MaskMode mode, bool invert
 }
 
 namespace {
-void upsertPathKey(Mask& m, FramePos rel, std::vector<PathPoint> points, Interpolation interp)
+// Crea o cambia el keyframe de forma de `rel` (uno nuevo no deforma la curva Bézier en la que caiga).
+void upsertPathKey(Mask& m, FramePos rel, std::vector<PathPoint> points)
 {
     auto it = std::lower_bound(m.pathKeys.begin(), m.pathKeys.end(), rel, [](const PathKey& k, FramePos f) { return k.frame < f; });
     if (it != m.pathKeys.end() && it->frame == rel) {
         it->points = std::move(points);
-        it->interp = interp;
     } else {
-        m.pathKeys.insert(it, PathKey{rel, std::move(points), interp});
+        it = m.pathKeys.insert(it, PathKey{rel, std::move(points), Interpolation::Linear});
+        splitSegmentAt(m.pathKeys, size_t(it - m.pathKeys.begin()));
     }
 }
 
@@ -2060,8 +2072,7 @@ bool setMaskPoints(Project& p, Id clipId, int index, std::vector<PathPoint> poin
             return true;
         }
     }
-    const PathKey* existing = m.pathKeyAt(rel);
-    upsertPathKey(m, rel, std::move(points), existing ? existing->interp : Interpolation::Linear);
+    upsertPathKey(m, rel, std::move(points));
     return true;
 }
 
@@ -2079,24 +2090,30 @@ bool toggleMaskPathKey(Project& p, Id clipId, int index, FramePos rel)
             m.points = it->points;
         m.pathKeys.erase(it);
     } else {
-        upsertPathKey(m, rel, m.pathAt(rel), Interpolation::Linear);
+        upsertPathKey(m, rel, m.pathAt(rel));
     }
     return true;
 }
 
-bool setMaskPathKeyInterpolation(Project& p, Id clipId, int index, FramePos rel, Interpolation interp)
+bool setMaskPathKeyInterpolation(Project& p, Id clipId, int index, FramePos rel, Interpolation interp,
+                                 std::optional<BezierEase> bezier)
 {
     Clip* c = nullptr;
     if (!isEditableVideoClip(p, clipId, c) || index < 0 || size_t(index) >= c->masks.size())
         return false;
-    for (PathKey& k : c->masks[size_t(index)].pathKeys)
-        if (k.frame == rel) {
-            if (k.interp == interp)
-                return false;
-            k.interp = interp;
-            return true;
-        }
-    return false;
+    return setKeyEasing(c->masks[size_t(index)].pathKeys, rel, interp, bezier);
+}
+
+bool setMotionBlur(Project& p, Id clipId, double angle)
+{
+    Clip* c = nullptr;
+    if (!isEditableVideoClip(p, clipId, c) || c->adjustment || !std::isfinite(angle))
+        return false;
+    angle = std::clamp(angle, 0.0, kMaxMotionBlur);
+    if (c->motionBlur == angle)
+        return false;
+    c->motionBlur = angle;
+    return true;
 }
 
 bool setBlendMode(Project& p, Id clipId, BlendMode mode)
@@ -2195,11 +2212,12 @@ bool toggleOfxKey(Project& p, Id clipId, int index, const std::string& name, Fra
     }
     components.resize(current.size());
     for (size_t i = 0; i < current.size(); ++i)
-        components[i].setKey(rel, current[i], interp);
+        components[i].insertKey(rel, current[i], interp);
     return true;
 }
 
-bool setOfxKeyInterpolation(Project& p, Id clipId, int index, const std::string& name, FramePos rel, Interpolation interp)
+bool setOfxKeyInterpolation(Project& p, Id clipId, int index, const std::string& name, FramePos rel, Interpolation interp,
+                            std::optional<BezierEase> bezier)
 {
     OfxEffect* e = ofxTarget(p, clipId, index);
     if (!e)
@@ -2209,10 +2227,7 @@ bool setOfxKeyInterpolation(Project& p, Id clipId, int index, const std::string&
         return false;
     bool changed = false;
     for (Animated& a : it->second)
-        if (const Keyframe* k = a.keyAt(rel); k && k->interp != interp) {
-            a.setKey(rel, k->value, interp);
-            changed = true;
-        }
+        changed = setKeyEasing(a.keys, rel, interp, bezier) || changed;
     return changed;
 }
 
@@ -2337,21 +2352,18 @@ bool toggleEffectKey(Project& p, Id clipId, int index, const std::string& key, F
     if (a.keyAt(rel))
         return a.removeKey(rel);
     // Las casillas no tienen valores intermedios: saltan al llegar al keyframe siguiente.
-    a.setKey(rel, a.at(rel), def->kind == FxParamKind::Toggle ? Interpolation::Hold : Interpolation::Linear);
+    a.insertKey(rel, a.at(rel), def->kind == FxParamKind::Toggle ? Interpolation::Hold : Interpolation::Linear);
     return true;
 }
 
-bool setEffectKeyInterpolation(Project& p, Id clipId, int index, const std::string& key, FramePos rel, Interpolation interp)
+bool setEffectKeyInterpolation(Project& p, Id clipId, int index, const std::string& key, FramePos rel, Interpolation interp,
+                               std::optional<BezierEase> bezier)
 {
     ClipEffect* e = effectTarget(p, clipId, index);
     if (!e)
         return false;
     const auto it = e->params.find(key);
-    const Keyframe* k = it == e->params.end() ? nullptr : it->second.keyAt(rel);
-    if (!k || k->interp == interp)
-        return false;
-    it->second.setKey(rel, k->value, interp);
-    return true;
+    return it != e->params.end() && setKeyEasing(it->second.keys, rel, interp, bezier);
 }
 
 bool resetEffect(Project& p, Id clipId, int index)

@@ -35,7 +35,7 @@ std::uint64_t instanceKey(std::uint64_t outer, Id clip)
 }
 
 std::vector<VideoLayer> layersOf(const Project& p, std::span<const Track> tracks, FramePos frame, std::uint64_t outer, int depth);
-void applyTextAnimation(const ProjectSettings& s, const TitleStyle& style, FramePos rel, FramePos duration, VideoLayer& l);
+void applyTextAnimation(const ProjectSettings& s, const TitleStyle& style, double rel, FramePos duration, VideoLayer& l);
 
 bool contributesVideo(const Project& p, const Clip& c)
 {
@@ -47,9 +47,10 @@ bool contributesVideo(const Project& p, const Clip& c)
     return m && m->hasVideo;
 }
 
-// Animaciones del clip en el fotograma `rel`. `enter` y `leave`: se aplican la de entrada y la de
-// salida (no, si en ese borde manda una transición).
-void applyAnimations(const ProjectSettings& s, const Clip& c, FramePos rel, bool enter, bool leave, VideoLayer& l)
+// Animaciones del clip en el instante `rel` (en fotogramas; entre dos, para el desenfoque de
+// movimiento). `enter` y `leave`: se aplican la de entrada y la de salida (no, si en ese borde manda
+// una transición).
+void applyAnimations(const ProjectSettings& s, const Clip& c, double rel, bool enter, bool leave, VideoLayer& l)
 {
     const size_t effectsBefore = l.effects.size();
     // Frames de la entrada y la salida: como mucho el clip; si entre las dos no caben, se reparten.
@@ -64,20 +65,47 @@ void applyAnimations(const ProjectSettings& s, const Clip& c, FramePos rel, bool
         out = c.duration - in;
     }
     // El primer fotograma ya algo visible y el último aún algo visible.
-    if (in > 0 && rel < in)
-        applyPose(animationPose(*findAnimation(c.animation(AnimationSlot::In).type), double(rel + 1) / double(in), false), l);
-    if (out > 0 && c.duration - rel <= out)
+    if (in > 0 && rel < double(in))
+        applyPose(animationPose(*findAnimation(c.animation(AnimationSlot::In).type), std::min(1.0, (rel + 1.0) / double(in)), false),
+                  l);
+    if (out > 0 && double(c.duration) - rel <= double(out))
         applyPose(animationPose(*findAnimation(c.animation(AnimationSlot::Out).type),
-                                1.0 - double(c.duration - rel) / double(out), true),
+                                std::min(1.0, 1.0 - (double(c.duration) - rel) / double(out)), true),
                   l);
     const ClipAnimation& combo = c.animation(AnimationSlot::Combo);
     if (const AnimationDef* def = combo.active() ? findAnimation(combo.type) : nullptr; def && def->combo) {
-        const double phase = def->timed() ? double(rel) / double(combo.frames)
-                                          : double(rel) / double(std::max<FramePos>(1, c.duration - 1));
+        const double phase = def->timed() ? rel / double(combo.frames) : rel / double(std::max<FramePos>(1, c.duration - 1));
         applyPose(comboPose(*def, phase), l);
     }
     if (l.effects.size() > effectsBefore)
-        l.effectTime = toSeconds(s.frameToTime(rel));
+        l.effectTime = toSeconds(s.frameToTime(FramePos(std::floor(rel))));
+}
+
+constexpr int kMotionSteps = 8; // tramos en que se reparte la apertura del obturador
+
+// Lo que se mueve la capa mientras el obturador está abierto (desde el fotograma `rel`), por sus
+// keyframes y animaciones. Vacío si no se mueve.
+std::vector<LayerTransform> motionSamples(const ProjectSettings& s, const Clip& c, FramePos rel, bool extended, bool enter,
+                                          bool leave)
+{
+    const double open = std::clamp(c.motionBlur / kMaxMotionBlur, 0.0, 1.0);
+    std::vector<LayerTransform> steps;
+    steps.reserve(kMotionSteps + 1);
+    for (int i = 0; i <= kMotionSteps; ++i) {
+        // Siempre antes del fotograma siguiente: un salto (interpolación «Mantener») no deja estela.
+        const double at = double(rel) + std::min(open * i / kMotionSteps, 1.0 - 1e-6);
+        const Transform& t = c.transform;
+        VideoLayer l;
+        l.transform = {t.x.atTime(at),       t.y.atTime(at),       std::max(0.0, t.scale.atTime(at)), t.rotation.atTime(at),
+                       t.anchorX.atTime(at), t.anchorY.atTime(at), t.flipX,                          t.flipY};
+        if (c.title && !extended)
+            applyTextAnimation(s, *c.title, at, c.duration, l);
+        applyAnimations(s, c, at, enter, leave, l);
+        steps.push_back(l.transform);
+    }
+    if (std::all_of(steps.begin(), steps.end(), [&](const LayerTransform& t) { return t == steps.front(); }))
+        steps.clear();
+    return steps;
 }
 
 // Capa de un clip en el fotograma `f`. `extended`: el clip se usa fuera de sus bordes (pierna
@@ -152,8 +180,8 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
     for (const Mask& m : c.masks) {
         if (!m.active())
             continue;
-        LayerMask lm{m.shape, m.invert, m.x.at(rel), m.y.at(rel), m.width.at(rel), m.height.at(rel), m.rotation.at(rel),
-                     std::max(0.0, m.feather.at(rel)), m.mode, {}};
+        LayerMask lm{m.shape, m.invert, m.x.at(rel), m.y.at(rel), std::max(0.0, m.width.at(rel)), std::max(0.0, m.height.at(rel)),
+                     m.rotation.at(rel), std::max(0.0, m.feather.at(rel)), m.mode, {}};
         if (m.shape == MaskShape::Path)
             lm.points = m.pathAt(rel);
         l.masks.push_back(std::move(lm));
@@ -172,8 +200,11 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
         l.opacity *= fadeFactor(c.fadeIn, c.fadeOut, rel, c.duration);
     if (c.title && !extended)
         applyTextAnimation(p.settings, *c.title, rel, c.duration, l);
-    if (!c.adjustment)
-        applyAnimations(p.settings, c, rel, enter, leave, l);
+    if (!c.adjustment) {
+        applyAnimations(p.settings, c, double(rel), enter, leave, l);
+        if (c.motionBlur > 0.0)
+            l.motion = motionSamples(p.settings, c, rel, extended, enter, leave);
+    }
     return l;
 }
 
@@ -184,7 +215,7 @@ int codePoints(const std::string& s)
 }
 
 // Animaciones de entrada y salida de un título en el fotograma `rel` del clip.
-void applyTextAnimation(const ProjectSettings& s, const TitleStyle& style, FramePos rel, FramePos duration, VideoLayer& l)
+void applyTextAnimation(const ProjectSettings& s, const TitleStyle& style, double rel, FramePos duration, VideoLayer& l)
 {
     const FramePos frames = std::clamp<FramePos>(s.framesIn(TimeUs(style.animSeconds * kUsPerSecond)), 1, std::max<FramePos>(1, duration / 2));
     auto apply = [&](TextAnimation anim, double t) { // t: 0 = oculto, 1 = en su sitio
@@ -209,8 +240,8 @@ void applyTextAnimation(const ProjectSettings& s, const TitleStyle& style, Frame
         }
     };
     // Con el fotograma 0 ya algo visible y el último aún algo visible.
-    apply(style.animIn, double(rel + 1) / double(frames));
-    apply(style.animOut, double(duration - rel) / double(frames));
+    apply(style.animIn, (rel + 1.0) / double(frames));
+    apply(style.animOut, (double(duration) - rel) / double(frames));
 }
 
 } // namespace
@@ -314,7 +345,7 @@ int MulticamGrid::angleAt(double x, double y, int angles) const
 LayerTransform layerTransformAt(const Clip& c, FramePos rel, TimeUs sourceTime, double aspect)
 {
     const Transform& t = c.transform;
-    LayerTransform out{t.x.at(rel), t.y.at(rel), t.scale.at(rel), t.rotation.at(rel),
+    LayerTransform out{t.x.at(rel), t.y.at(rel), std::max(0.0, t.scale.at(rel)), t.rotation.at(rel),
                        t.anchorX.at(rel), t.anchorY.at(rel), t.flipX, t.flipY};
     if (c.fix.stabilize > 0) {
         const FixAt fix = fixAt(c.fix, sourceTime, aspect);
@@ -522,7 +553,7 @@ void collectAudio(const Project& p, std::span<const Track> vtracks, std::span<co
             const TimeUs fadeOutStart = ce - s.frameToTime(c.audioFadeOut);
             auto gainAt = [&](TimeUs time) {
                 const FramePos rel = s.timeToFrame(std::clamp(time, cs, ce - 1)) - c.start;
-                double g = t.volume * c.volume.at(rel) * c.ducking.at(rel);
+                double g = t.volume * std::max(0.0, c.volume.at(rel)) * std::max(0.0, c.ducking.at(rel));
                 if (c.audioFx.gainDb != 0.0)
                     g *= std::pow(10.0, c.audioFx.gainDb / 20.0);
                 if (c.audioFadeIn > 0 && time < fadeInEnd)

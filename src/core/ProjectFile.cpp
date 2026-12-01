@@ -19,7 +19,7 @@ const QString kFormatName = QStringLiteral("movixstudio-project");
 
 // Nombres estables de los enumerados en el archivo (no dependen del orden en el código).
 const char* const kTransitionNames[] = {"none", "dissolve", "dipToBlack", "wipeLeft", "wipeRight", "pushLeft", "pushRight", "slideLeft", "ofx", "shader"};
-const char* const kInterpolationNames[] = {"linear", "hold", "smooth"};
+const char* const kInterpolationNames[] = {"linear", "hold", "smooth", "bezier"};
 const char* const kBlendNames[] = {"normal",    "multiply",  "screen",    "overlay",    "darken",    "lighten", "colorDodge",
                                    "colorBurn", "hardLight", "softLight", "difference", "exclusion", "add",     "subtract"};
 const char* const kMaskNames[] = {"none", "rectangle", "ellipse", "linear", "path"};
@@ -31,6 +31,18 @@ static_assert(std::size(kAnimationSlotNames) == kAnimationSlots);
 static_assert(std::size(kBlendNames) == kBlendModeCount);
 const char* const kTrackMatteNames[] = {"none", "alpha", "alphaInverted", "luma", "lumaInverted"};
 static_assert(std::size(kTrackMatteNames) == kTrackMatteCount);
+
+QJsonArray bezierToJson(const BezierEase& b)
+{
+    return QJsonArray{b.x1, b.y1, b.x2, b.y2};
+}
+
+BezierEase bezierFromJson(const QJsonValue& v)
+{
+    const QJsonArray a = v.toArray();
+    const BezierEase def;
+    return clamped({a.at(0).toDouble(def.x1), a.at(1).toDouble(def.y1), a.at(2).toDouble(def.x2), a.at(3).toDouble(def.y2)});
+}
 
 template <typename E, size_t N>
 E enumFromName(const QString& name, const char* const (&names)[N], E fallback)
@@ -47,8 +59,12 @@ QJsonValue animatedToJson(const Animated& a)
     if (!a.isAnimated())
         return a.value;
     QJsonArray keys;
-    for (const Keyframe& k : a.keys)
-        keys.append(QJsonArray{qint64(k.frame), k.value, QLatin1String(kInterpolationNames[int(k.interp)])});
+    for (const Keyframe& k : a.keys) { // [fotograma, valor, interpolación] y, si es Bézier, su curva
+        QJsonArray key{qint64(k.frame), k.value, QLatin1String(kInterpolationNames[int(k.interp)])};
+        if (k.interp == Interpolation::Bezier)
+            key.append(bezierToJson(k.bezier));
+        keys.append(key);
+    }
     return QJsonObject{{"value", a.value}, {"keys", keys}};
 }
 
@@ -65,6 +81,9 @@ Animated animatedFromJson(const QJsonValue& v, double fallback)
         const QJsonArray k = kv.toArray();
         a.setKey(k.at(0).toInteger(), k.at(1).toDouble(),
                  enumFromName(k.at(2).toString(), kInterpolationNames, Interpolation::Linear));
+        for (Keyframe& added : a.keys)
+            if (k.size() > 3 && added.frame == k.at(0).toInteger())
+                added.bezier = bezierFromJson(k.at(3));
     }
     return a;
 }
@@ -288,10 +307,14 @@ QJsonObject animatedGradeToJson(const AnimatedGrade& a, const QDir& projectDir)
     if (!a.isAnimated())
         return gradeToJson(a.value, projectDir);
     QJsonArray keys;
-    for (const GradeKey& k : a.keys)
-        keys.append(QJsonObject{{"frame", qint64(k.frame)},
-                                {"interp", QLatin1String(kInterpolationNames[int(k.interp)])},
-                                {"grade", gradeToJson(k.grade, projectDir)}});
+    for (const GradeKey& k : a.keys) {
+        QJsonObject key{{"frame", qint64(k.frame)},
+                        {"interp", QLatin1String(kInterpolationNames[int(k.interp)])},
+                        {"grade", gradeToJson(k.grade, projectDir)}};
+        if (k.interp == Interpolation::Bezier)
+            key["curve"] = bezierToJson(k.bezier);
+        keys.append(key);
+    }
     return QJsonObject{{"value", gradeToJson(a.value, projectDir)}, {"keys", keys}};
 }
 
@@ -307,6 +330,9 @@ AnimatedGrade animatedGradeFromJson(const QJsonObject& o, const QDir& projectDir
         const QJsonObject k = v.toObject();
         a.setKey(k["frame"].toInteger(), gradeFromJson(k["grade"].toObject(), projectDir, missing),
                  enumFromName(k["interp"].toString(), kInterpolationNames, Interpolation::Linear));
+        for (GradeKey& added : a.keys)
+            if (k.contains("curve") && added.frame == k["frame"].toInteger())
+                added.bezier = bezierFromJson(k["curve"]);
     }
     return a;
 }
@@ -332,10 +358,14 @@ QJsonObject maskToJson(const Mask& m)
         o["points"] = pointsToJson(m.points);
     if (!m.pathKeys.empty()) {
         QJsonArray keys;
-        for (const PathKey& k : m.pathKeys)
-            keys.append(QJsonObject{{"frame", qint64(k.frame)},
-                                    {"interp", QLatin1String(kInterpolationNames[int(k.interp)])},
-                                    {"points", pointsToJson(k.points)}});
+        for (const PathKey& k : m.pathKeys) {
+            QJsonObject key{{"frame", qint64(k.frame)},
+                            {"interp", QLatin1String(kInterpolationNames[int(k.interp)])},
+                            {"points", pointsToJson(k.points)}};
+            if (k.interp == Interpolation::Bezier)
+                key["curve"] = bezierToJson(k.bezier);
+            keys.append(key);
+        }
         o["pathKeys"] = keys;
     }
     return o;
@@ -368,6 +398,8 @@ Mask maskFromJson(const QJsonObject& m)
         const QJsonObject k = v.toObject();
         PathKey key{k["frame"].toInteger(), pointsFromJson(k["points"].toArray()),
                     enumFromName(k["interp"].toString(), kInterpolationNames, Interpolation::Linear)};
+        if (k.contains("curve"))
+            key.bezier = bezierFromJson(k["curve"]);
         // Todos los keyframes con los mismos puntos (como al editarlos).
         if (key.points.size() >= 3 && (mask.pathKeys.empty() || key.points.size() == mask.pathKeys.front().points.size()))
             mask.pathKeys.push_back(std::move(key));
@@ -444,6 +476,8 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
             o["adjustment"] = true;
         if (c.trackMatte != TrackMatte::None)
             o["trackMatte"] = QLatin1String(kTrackMatteNames[int(c.trackMatte)]);
+        if (c.motionBlur > 0)
+            o["motionBlur"] = c.motionBlur;
         if (c.transitionIn.active()) {
             QJsonObject ti{{"type", QLatin1String(kTransitionNames[int(c.transitionIn.type)])}, {"duration", qint64(c.transitionIn.duration)}};
             if (c.transitionIn.type == TransitionType::Ofx)
@@ -602,6 +636,7 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
         else
             clip.adjustment = c["adjustment"].toBool();
         clip.trackMatte = enumFromName(c["trackMatte"].toString(), kTrackMatteNames, TrackMatte::None);
+        clip.motionBlur = std::clamp(c["motionBlur"].toDouble(0.0), 0.0, kMaxMotionBlur);
         if (c.contains("transitionIn")) {
             const QJsonObject ti = c["transitionIn"].toObject();
             clip.transitionIn.type = enumFromName(ti["type"].toString(), kTransitionNames, TransitionType::None);

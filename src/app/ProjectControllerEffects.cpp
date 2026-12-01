@@ -1,6 +1,7 @@
 // Efectos propios del controlador del proyecto: catálogo y efectos de cada clip.
 #include "ProjectController.h"
 
+#include "EasingNames.h"
 #include "EffectNames.h"
 #include "core/Animations.h"
 #include "core/ClipEffects.h"
@@ -11,10 +12,6 @@ using namespace movix::core;
 
 namespace {
 
-QString interpolationName(Interpolation i)
-{
-    return i == Interpolation::Hold ? QStringLiteral("hold") : i == Interpolation::Smooth ? QStringLiteral("smooth") : QStringLiteral("linear");
-}
 
 // Fotograma del clip en el cabezal (dentro del clip).
 FramePos clipRel(const Clip& c, FramePos playhead)
@@ -73,7 +70,7 @@ QVariantList ProjectController::clipEffects(qint64 clipId) const
                     {"decimals", p.decimals},
                     {"animated", a.isAnimated()},
                     {"keyHere", here != nullptr},
-                    {"interp", here ? interpolationName(here->interp) : QString()},
+                    {"interp", here ? app::easingName(here->interp, here->bezier) : QString()},
                     {"hasPrev", prev},
                     {"hasNext", next}});
             }
@@ -144,11 +141,10 @@ void ProjectController::setClipEffectKeyInterpolation(qint64 clipId, int index, 
     if (!c)
         return;
     const FramePos rel = clipRel(*c, m_player->positionFrame());
-    const Interpolation mode = interp == QLatin1String("hold") ? Interpolation::Hold
-                               : interp == QLatin1String("smooth") ? Interpolation::Smooth
-                                                                   : Interpolation::Linear;
-    apply(tr("Interpolación del keyframe"),
-          [&](Project& p) { return edit::setEffectKeyInterpolation(p, Id(clipId), index, key.toStdString(), rel, mode); });
+    const auto easing = app::easingFromName(interp);
+    apply(tr("Interpolación del keyframe"), [&](Project& p) {
+        return edit::setEffectKeyInterpolation(p, Id(clipId), index, key.toStdString(), rel, easing.interp, easing.bezier);
+    }, easing.bezier ? QStringLiteral("easefx:%1:%2:%3:%4").arg(clipId).arg(index).arg(key).arg(rel) : QString());
 }
 
 void ProjectController::resetClipEffect(qint64 clipId, int index)

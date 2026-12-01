@@ -4,6 +4,7 @@
 #include "ofx/OfxHost.h"
 #include "ai/AudioSync.h"
 
+#include "EasingNames.h"
 #include "EffectNames.h"
 #include "LibraryPreviews.h"
 
@@ -1113,10 +1114,6 @@ struct NamedProperty {
     int maskIndex = 0;
 };
 
-QString interpolationName(Interpolation i)
-{
-    return i == Interpolation::Hold ? QStringLiteral("hold") : i == Interpolation::Smooth ? QStringLiteral("smooth") : QStringLiteral("linear");
-}
 
 std::optional<NamedProperty> propertyFromName(const QString& name)
 {
@@ -1221,7 +1218,8 @@ QVariantMap ProjectController::propertyState(qint64 clipId, const QString& prop)
         }
         const PathKey* here = m.pathKeyAt(rel);
         return {{"animated", !m.pathKeys.empty()}, {"keyHere", here != nullptr},
-                {"interp", here ? interpolationName(here->interp) : QString()}, {"hasPrev", prev}, {"hasNext", next}};
+                {"interp", here ? movix::app::easingName(here->interp, here->bezier) : QString()},
+                {"hasPrev", prev}, {"hasNext", next}};
     }
     if (!property || !c)
         return {};
@@ -1237,7 +1235,8 @@ QVariantMap ProjectController::propertyState(qint64 clipId, const QString& prop)
     }
     const Keyframe* here = a.keyAt(rel);
     return {{"value", a.at(rel)},           {"animated", a.isAnimated()}, {"keyHere", here != nullptr},
-            {"interp", here ? interpolationName(here->interp) : QString()}, {"hasPrev", prev}, {"hasNext", next}};
+            {"interp", here ? movix::app::easingName(here->interp, here->bezier) : QString()},
+            {"hasPrev", prev}, {"hasNext", next}};
 }
 
 void ProjectController::setKeyInterpolation(qint64 clipId, const QString& prop, const QString& interp)
@@ -1245,27 +1244,42 @@ void ProjectController::setKeyInterpolation(qint64 clipId, const QString& prop, 
     const Clip* c = project().findClip(Id(clipId));
     if (!c)
         return;
-    const Interpolation mode = interp == QLatin1String("hold") ? Interpolation::Hold
-                             : interp == QLatin1String("smooth") ? Interpolation::Smooth
-                                                                 : Interpolation::Linear;
+    const auto easing = movix::app::easingFromName(interp);
     const FramePos rel = playheadRel(*c);
+    // Arrastrar un tirador de la curva es un solo paso de deshacer.
+    const QString merge = easing.bezier ? QStringLiteral("ease:%1:%2:%3").arg(clipId).arg(prop).arg(rel) : QString();
     if (const auto mask = maskPathFromName(prop)) {
         const FramePos r = std::clamp<FramePos>(rel, 0, c->duration - 1);
-        apply(tr("Interpolación del keyframe"),
-              [&](Project& p) { return edit::setMaskPathKeyInterpolation(p, Id(clipId), *mask, r, mode); });
+        apply(tr("Interpolación del keyframe"), [&](Project& p) {
+            return edit::setMaskPathKeyInterpolation(p, Id(clipId), *mask, r, easing.interp, easing.bezier);
+        }, merge);
         return;
     }
     if (prop == QLatin1String("color")) {
         const FramePos r = std::clamp<FramePos>(rel, 0, c->duration - 1);
-        apply(tr("Interpolación del keyframe"), [&](Project& p) { return edit::setColorKeyInterpolation(p, Id(clipId), r, mode); });
+        apply(tr("Interpolación del keyframe"), [&](Project& p) {
+            return edit::setColorKeyInterpolation(p, Id(clipId), r, easing.interp, easing.bezier);
+        }, merge);
         return;
     }
     const auto property = propertyFromName(prop);
     if (!property)
         return;
     apply(tr("Interpolación del keyframe"), [&](Project& p) {
-        return edit::setKeyframeInterpolation(p, Id(clipId), property->prop, rel, mode, property->maskIndex);
-    });
+        return edit::setKeyframeInterpolation(p, Id(clipId), property->prop, rel, easing.interp, property->maskIndex,
+                                              easing.bezier);
+    }, merge);
+}
+
+void ProjectController::requestKeyCurve(const QVariantMap& target)
+{
+    emit keyCurveRequested(target);
+}
+
+void ProjectController::setMotionBlur(qint64 clipId, double angle)
+{
+    apply(tr("Desenfoque de movimiento"), [&](Project& p) { return edit::setMotionBlur(p, Id(clipId), angle); },
+          QStringLiteral("motionBlur:%1").arg(clipId));
 }
 
 QVariantList ProjectController::keyframeFrames(qint64 clipId) const
@@ -2071,6 +2085,7 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
         {"isGenerator", c->generator.has_value()},
         {"isAdjustment", c->adjustment},
         {"trackMatte", int(c->trackMatte)},
+        {"motionBlur", c->motionBlur},
         {"matteTrack", [&] { // la pista de video de encima, la que hace de mate
              const auto& video = project().videoTracks;
              for (size_t i = 0; i + 1 < video.size(); ++i)

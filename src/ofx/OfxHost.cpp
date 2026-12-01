@@ -804,22 +804,19 @@ double normalScale(const ParamObj& p, int component)
     return 1.0;
 }
 
-// Valor de un componente en un instante cualquiera: los keyframes están en fotogramas enteros; entre
-// dos fotogramas (desenfoque de movimiento, campos) se interpola linealmente.
-double sampleAt(const core::Animated& a, double time)
-{
-    if (!a.isAnimated())
-        return a.value;
-    const double f = std::floor(time);
-    const double v0 = a.at(std::int64_t(f));
-    if (time == f)
-        return v0;
-    return v0 + (a.at(std::int64_t(f) + 1) - v0) * (time - f);
-}
-
+// Valor de un componente en un instante cualquiera (los keyframes están en fotogramas enteros; los
+// plugins también piden instantes intermedios: desenfoque de movimiento, campos).
 double componentAt(const ParamObj& p, int i, double time)
 {
-    return size_t(i) < p.curve.size() ? sampleAt(p.curve[size_t(i)], time) : 0.0;
+    if (size_t(i) >= p.curve.size())
+        return 0.0;
+    const core::Animated& a = p.curve[size_t(i)];
+    const double v = a.atTime(time);
+    if (!a.isAnimated() || normalScale(p, i) != 1.0)
+        return v;
+    // Una curva Bézier puede pasarse de sus keyframes: se queda en el intervalo del parámetro.
+    const double lo = p.num(kOfxParamPropMin, i, -1e300), hi = p.num(kOfxParamPropMax, i, 1e300);
+    return lo <= hi ? std::clamp(v, lo, hi) : v;
 }
 
 // Fotogramas con keyframe del parámetro (los mismos en todos sus componentes), en orden.
@@ -954,7 +951,7 @@ OfxStatus paramDeleteAllKeys(OfxParamHandle param)
     if (!p)
         return kOfxStatErrBadHandle;
     for (core::Animated& a : p->curve) // queda fijo en el valor del instante actual
-        a = core::Animated(sampleAt(a, currentTime(p)));
+        a = core::Animated(a.atTime(currentTime(p)));
     return kOfxStatOK;
 }
 OfxStatus paramCopy(OfxParamHandle to, OfxParamHandle from, OfxTime offset, const OfxRangeD* range)

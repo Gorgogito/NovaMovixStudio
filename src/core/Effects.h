@@ -78,6 +78,7 @@ struct GradeKey {
     std::int64_t frame = 0;
     ColorGrade grade;
     Interpolation interp = Interpolation::Linear; // cómo se llega al keyframe siguiente
+    BezierEase bezier{};                          // la curva, si es Bézier
     bool operator==(const GradeKey&) const = default;
 };
 
@@ -99,6 +100,8 @@ struct AnimatedGrade {
     // Como Animated::set: con keyframes crea o actualiza el de `rel`; sin ellos cambia `value`.
     void set(std::int64_t rel, const ColorGrade& g);
     void setKey(std::int64_t rel, const ColorGrade& g, Interpolation interp = Interpolation::Linear);
+    // Como Animated::insertKey: dentro de un tramo Bézier, lo parte sin deformar la curva.
+    void insertKey(std::int64_t rel, const ColorGrade& g);
     bool removeKey(std::int64_t rel); // al quitar el último, su corrección queda como `value`
     const GradeKey* keyAt(std::int64_t rel) const;
     bool operator==(const AnimatedGrade&) const = default;
@@ -160,6 +163,7 @@ struct PathKey {
     std::int64_t frame = 0;
     std::vector<PathPoint> points;
     Interpolation interp = Interpolation::Linear; // cómo se llega al keyframe siguiente
+    BezierEase bezier{};                          // la curva, si es Bézier
     bool operator==(const PathKey&) const = default;
 };
 

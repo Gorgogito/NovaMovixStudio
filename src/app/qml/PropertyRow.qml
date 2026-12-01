@@ -85,6 +85,7 @@ ColumnLayout {
             interp: row.state_.interp || "linear"
             onKeyToggled: row.project.toggleKeyframe(row.clipId, row.prop)
             onInterpolationChosen: (mode) => row.project.setKeyInterpolation(row.clipId, row.prop, mode)
+            onCurveRequested: row.project.requestKeyCurve({ kind: "prop", clipId: row.clipId, prop: row.prop, interp: interp })
         }
         IconButton {
             visible: row.animatable

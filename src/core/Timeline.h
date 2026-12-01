@@ -27,6 +27,7 @@ struct LayerTransform {
     double stabY = 0.0;
     double stabRotation = 0.0;
     double stabZoom = 1.0;
+    bool operator==(const LayerTransform&) const = default;
 };
 
 // Transformación de la capa de un clip en el fotograma `rel`, que muestra el instante `sourceTime`
@@ -75,6 +76,10 @@ struct VideoLayer {
     int trackIndex = 0;                // 0 = V1 (capa inferior)
     TimeUs sourceTime = 0;             // instante del medio que corresponde al fotograma
     LayerTransform transform;
+    // Desenfoque de movimiento: la transformación del clip mientras el obturador está abierto, en
+    // instantes repartidos desde este fotograma (vacío si no se mueve). El primero es el del
+    // fotograma; lo que cada uno se aparta de él se suma a `transform`.
+    std::vector<LayerTransform> motion;
     double opacity = 1.0;
     CropRect crop;
     // Corrección de color: `grade` (nullptr si no hay) mezclada con `gradeTo` en la proporción

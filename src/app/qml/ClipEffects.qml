@@ -244,6 +244,8 @@ ColumnLayout {
                                 interp: param.p.interp || "linear"
                                 onKeyToggled: root.project.toggleClipEffectKeyframe(root.clipId, card.index, param.p.key)
                                 onInterpolationChosen: (mode) => root.project.setClipEffectKeyInterpolation(root.clipId, card.index, param.p.key, mode)
+                                onCurveRequested: root.project.requestKeyCurve({ kind: "effect", clipId: root.clipId, index: card.index,
+                                                                                 key: param.p.key, interp: interp })
                             }
                             IconButton {
                                 size: 22

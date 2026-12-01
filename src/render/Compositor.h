@@ -22,6 +22,7 @@ class QRhiRenderPassDescriptor;
 class QRhiRenderTarget;
 class QRhiResourceUpdateBatch;
 class QRhiSampler;
+class QRhiShaderResourceBinding;
 class QRhiShaderResourceBindings;
 class QRhiTexture;
 class QRhiTextureRenderTarget;
@@ -37,7 +38,8 @@ struct FxPass;
 // aspecto y se le aplican recorte, clave de croma, corrección de color (LUT 3D), máscara,
 // transformación, opacidad y modo de fusión. Los modos distintos de "normal" leen una copia del
 // lienzo bajo la capa, así que cada uno abre una pasada más. Una capa de ajuste toma esa copia como
-// imagen propia (con su color y sus efectos) y se dibuja encima.
+// imagen propia (con su color y sus efectos) y se dibuja encima. Una capa con desenfoque de
+// movimiento se promedia antes entre las posiciones por las que pasa.
 // Lo usan tanto el visor (destino = ventana) como la exportación (destino = textura).
 class Compositor {
 public:
@@ -112,10 +114,17 @@ private:
     // `shader`: recurso que mezcla los dos lados (sin ".frag.qsb"); `progress` es su parámetro.
     void prepareTransition(Slot& slot, const std::string& shader, double progress, QSize size, QRhiResourceUpdateBatch* updates);
     void renderEffects(QRhiCommandBuffer* cb, Slot& slot); // la imagen base de la capa y sus pasadas
+    // Desenfoque de movimiento: la capa se dibuja en cada posición sumando en una imagen del tamaño
+    // del lienzo, que después se compone como una capa más.
+    bool prepareMotionBlur(Slot& slot, const std::vector<QMatrix4x4>& places, const void* layerUniforms,
+                           QRhiResourceUpdateBatch* updates);
+    void renderMotionBlur(QRhiCommandBuffer* cb, Slot& slot);
     bool ensureImage(Slot& slot, FxImage& image, QSize size, quint32 uniformSize);
     QMatrix4x4 fullQuad(QSize target) const;    void updateSlotBindings(Slot& slot);
     void bindLayer(std::unique_ptr<QRhiShaderResourceBindings>& srb, QRhiTexture* (&bound)[5], QRhiBuffer* ubuf,
                    QRhiTexture* const (&want)[5]);
+    void setLayerBindings(QRhiShaderResourceBindings& srb, const QRhiShaderResourceBinding& uniforms,
+                          QRhiTexture* const (&textures)[5]);
     void prepareEffects(Slot& slot, const std::vector<FxPass>& plan, QSize size, double time, const void* layerUniforms,
                         QRhiResourceUpdateBatch* updates);
     void setEffectBindings(QRhiShaderResourceBindings& srb, QRhiBuffer* ubuf, QRhiTexture* input, QRhiTexture* original);
@@ -147,6 +156,7 @@ private:
     std::unique_ptr<QRhiGraphicsPipeline> m_fxBasePipeline;
     std::unique_ptr<QRhiGraphicsPipeline> m_fxPipelines[4];
     std::map<std::string, std::unique_ptr<QRhiGraphicsPipeline>> m_transitionPipelines; // por nombre
+    std::unique_ptr<QRhiGraphicsPipeline> m_motionPipeline; // suma las posiciones del desenfoque
 
     // Pasada final (y dibujo directo en el destino).
     std::unique_ptr<QRhiGraphicsPipeline> m_blitPipeline;

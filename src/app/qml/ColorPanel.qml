@@ -121,6 +121,7 @@ ColumnLayout {
             removeTip: qsTr("Quitar keyframe de color en el cabezal")
             onKeyToggled: panel.project.toggleColorKeyframe(panel.clipId)
             onInterpolationChosen: (mode) => panel.project.setKeyInterpolation(panel.clipId, "color", mode)
+            onCurveRequested: panel.project.requestKeyCurve({ kind: "prop", clipId: panel.clipId, prop: "color", interp: interp })
         }
         IconButton {
             size: 22

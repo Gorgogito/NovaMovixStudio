@@ -54,6 +54,7 @@ struct LayerFrame {
     double gain = 1.0;    // contra el parpadeo
     std::vector<core::FxState> effects; // efectos propios, en orden
     double effectTime = 0.0;
+    std::vector<core::LayerTransform> motion; // desenfoque de movimiento (ver VideoLayer::motion)
 };
 
 // Todo lo necesario para dibujar un fotograma de la línea de tiempo.

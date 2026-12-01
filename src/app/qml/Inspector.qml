@@ -447,6 +447,23 @@ Rectangle {
                             onClicked: inspector.project.setClipFlip(inspector.info.clipId, inspector.info.flipX, checked)
                         }
                     }
+                    // ---- Desenfoque de movimiento ----
+                    SliderRow {
+                        visible: !inspector.adjustment
+                        label: qsTr("Desenfoque de movimiento")
+                        from: 0; to: 360; defaultValue: 0; displayScale: 1; suffix: "°"
+                        value: inspector.info.motionBlur ?? 0
+                        onMoved: (v) => inspector.project.setMotionBlur(inspector.info.clipId, Math.round(v))
+                        onReleased: inspector.project.endInteraction()
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        visible: !inspector.adjustment && (inspector.info.motionBlur ?? 0) > 0
+                        wrapMode: Text.WordWrap
+                        color: Theme.textDisabled
+                        font.pixelSize: Theme.fontSmall
+                        text: qsTr("Se nota cuando el clip se mueve, gira o cambia de tamaño (con keyframes o animaciones). Cuanto mayor el ángulo, más estela; 180° es lo habitual en cine.")
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         SmallLabel { text: qsTr("Fusión"); Layout.fillWidth: true }

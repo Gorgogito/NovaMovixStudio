@@ -596,12 +596,22 @@ ya no envía el fin de flujo: empuja silencio hasta recuperar toda la salida ret
       keyframes y efectos del clip sin modificarlos. En un corte con transición manda la transición;
       al dividir un clip, cada parte conserva la animación de su borde. Las animaciones de texto de
       los títulos siguen aparte. `.mxproj` v16; en OTIO viajan solo entre copias de Nova MovixStudio
-- [ ] Editor de curvas Bézier y desenfoque de movimiento
+- [x] Editor de curvas Bézier: cuarto tipo de interpolación («Curva Bézier…» con clic derecho en un
+      keyframe) en propiedades, color, formas de máscara, efectos y OpenFX, con dos tiradores, ocho
+      curvas hechas y muestra del movimiento. La curva puede pasarse del valor final (rebote, tomar
+      impulso); donde el valor tiene límites (opacidad, escala, volumen, velocidad, efectos) se
+      queda en ellos, y el color solo mezcla entre sus dos keyframes. Un keyframe añadido dentro de
+      una curva la parte sin deformarla
+- [x] Desenfoque de movimiento por clip (pestaña «Clip», ángulo de obturador de 0 a 360°): el
+      compositor promedia hasta 64 posiciones de la capa según lo que recorre en pantalla. Sigue el
+      movimiento del clip (keyframes de posición, escala, giro y anclaje, animaciones y animaciones
+      de texto), no el de dentro del video, ni el de las transiciones o la estabilización.
+      `.mxproj` v18; en OTIO viaja solo entre copias de Nova MovixStudio
 - [ ] Títulos con degradado, brillo y curva; 30 plantillas
 - [ ] Formas, trazados, pantalla dividida y stickers animados
 - [ ] Probar efectos OpenFX libres (p. ej. openfx-misc)
 
 Pendiente de comprobar en la aplicación real: los efectos, transiciones, animaciones, capas de
-ajuste y mates en el visor y al exportar con material propio, y en la biblioteca la animación al
-pasar el ratón y el arrastre (las pruebas componen en la GPU sin ventana y la interfaz se revisó con
-capturas).
+ajuste, mates, curvas y desenfoque de movimiento en el visor y al exportar con material propio, el
+arrastre de los tiradores de la curva, y en la biblioteca la animación al pasar el ratón y el
+arrastre (las pruebas componen en la GPU sin ventana y la interfaz se revisó con capturas).
