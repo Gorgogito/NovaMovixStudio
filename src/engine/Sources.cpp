@@ -2,6 +2,8 @@
 
 #include "color/Ocio.h"
 #include "media/FrameConvert.h"
+#include "media/GpuFrames.h"
+#include "media/Pixelate.h"
 #include "media/ImageDecoder.h"
 
 #include <algorithm>
@@ -197,12 +199,12 @@ std::shared_ptr<const media::VideoFrame> VideoSources::frame(const core::VideoLa
     if (!layer.media)
         return nullptr;
     if (layer.media->isStill)
-        return still(layer.media->path);
+        return hideFaces(layer, still(layer.media->path));
 
     Entry& e = m_readers[layer.instance];
     e.lastUse = ++m_tick;
     // Los efectos OpenFX trabajan con la imagen en memoria: esos clips no usan la copia cero.
-    void* device = layer.ofx || m_inMemory > 0 ? nullptr : m_gpuDevice;
+    void* device = layer.ofx || layer.faceBlur || m_inMemory > 0 ? nullptr : m_gpuDevice;
     const std::string path = m_pathMapper ? m_pathMapper(*layer.media) : layer.media->path;
     if (!e.reader || e.path != path || e.device != device) {
         e.reader = std::make_unique<VideoReader>();
@@ -212,7 +214,23 @@ std::shared_ptr<const media::VideoFrame> VideoSources::frame(const core::VideoLa
     }
     std::shared_ptr<const media::VideoFrame> result = e.failed ? nullptr : e.reader->frameAt(layer.sourceTime);
     evictLeastRecentlyUsed(m_readers, m_maxOpen);
-    return result;
+    return hideFaces(layer, std::move(result));
+}
+
+std::shared_ptr<const media::VideoFrame> VideoSources::hideFaces(const core::VideoLayer& layer,
+                                                                 std::shared_ptr<const media::VideoFrame> frame)
+{
+    if (!frame || layer.faces.empty())
+        return frame;
+    // Si aun así llegó en la GPU, se baja: nunca se muestra una cara que había que tapar.
+    if (frame->onGpu())
+        frame = media::downloadGpuFrame(*frame);
+    if (!frame)
+        return nullptr;
+    std::vector<media::OvalRegion> regions;
+    for (const core::FaceRegion& r : layer.faces)
+        regions.push_back({r.x, r.y, r.width, r.height});
+    return media::pixelate(*frame, regions, layer.faceBlocks);
 }
 
 FrameBundle VideoSources::build(const core::Project& project, core::FramePos frame)

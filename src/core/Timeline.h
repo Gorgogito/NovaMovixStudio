@@ -95,6 +95,11 @@ struct VideoLayer {
     ChromaKey chromaKey;
     std::vector<LayerMask> masks;
     const AiMatte* matte = nullptr; // mate de IA (el instante es el de `sourceTime`)
+    // Caras pixeladas: `faceBlur` si el clip las oculta (su imagen se necesita en memoria) y las
+    // zonas de este fotograma.
+    bool faceBlur = false;
+    std::vector<FaceRegion> faces;
+    int faceBlocks = 7;
     // Efectos OpenFX del clip (nullptr si no tiene) y el fotograma dentro del clip que se evalúa.
     const std::vector<OfxEffect>* ofx = nullptr;
     FramePos clipFrame = 0;
@@ -187,6 +192,11 @@ struct TransitionSpan {
 TransitionSpan transitionSpan(const TransitionIn& t);
 // Primer fotograma de la transición de entrada del clip (el 0 de los keyframes de una OpenFX).
 FramePos transitionStart(const Clip& c);
+// Tramo [primero, último] del medio que llega a verse de un clip de la pista, contando lo que
+// asoma en sus transiciones.
+std::pair<TimeUs, TimeUs> shownSourceRange(const ProjectSettings& s, const Track& t, const Clip& c, TimeUs mediaDuration);
+// ¿El clip pixela caras pero usa un tramo del medio sin analizar (ahí se verían)?
+bool facesNeedAnalysis(const Project& p, const Track& t, const Clip& c);
 // Efecto de una transición propia con avance `t` (0..1) sobre la capa saliente y la entrante, y
 // cuáles hay que dibujar. Las OpenFX y las de la GPU no cambian las capas.
 void applyTransition(TransitionType type, double t, VideoLayer& outgoing, VideoLayer& incoming, bool& drawOutgoing,

@@ -36,7 +36,8 @@ namespace movix::core {
 // Versión 19 (F8): degradado, brillo, curva y separación de letras en los títulos.
 // Versión 20 (F8): formas vectoriales y stickers animados.
 // Versión 21 (F10): subtítulos dinámicos (resaltado y tiempos de las palabras).
-inline constexpr int kProjectFormatVersion = 21;
+// Versión 22 (F10): caras pixeladas.
+inline constexpr int kProjectFormatVersion = 22;
 inline constexpr const char* kProjectExtension = "mxproj";
 
 struct LoadResult {
@@ -55,6 +56,10 @@ Transcript transcriptFromJson(const QJsonObject& o);
 // Estilo de un título en JSON (lo usan el archivo de proyecto y el intercambio OTIO).
 QJsonObject titleToJson(const TitleStyle& s);
 TitleStyle titleFromJson(const QJsonObject& o);
+
+// Caras pixeladas de un clip en JSON (archivo de proyecto e intercambio OTIO).
+QJsonObject facesToJson(const FaceBlur& faces);
+FaceBlur facesFromJson(const QJsonObject& o);
 
 // Forma y sticker en JSON (archivo de proyecto e intercambio OTIO).
 QJsonObject shapeToJson(const ShapeStyle& s);

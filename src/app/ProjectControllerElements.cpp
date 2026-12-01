@@ -299,6 +299,82 @@ void ProjectController::setStickerStyle(qint64 clipId, const QVariantMap& v)
           QStringLiteral("sticker:%1:%2").arg(clipId).arg(v.keys().join(QLatin1Char(','))));
 }
 
+// --- Caras pixeladas ---
+
+// Avisa cuando un cambio deja un tramo sin analizar: ahí las caras se verían.
+void ProjectController::checkFaceCoverage()
+{
+    int count = 0;
+    auto look = [&](const std::vector<Track>& tracks) {
+        for (const Track& t : tracks)
+            for (const Clip& c : t.clips)
+                count += c.faces && c.faces->enabled && facesNeedAnalysis(project(), t, c);
+    };
+    look(project().videoTracks);
+    for (const Sequence& seq : project().sequences)
+        look(seq.videoTracks);
+    if (count > m_unanalyzedFaces)
+        emit notice(tr("Atención: un clip con caras pixeladas usa ahora un tramo sin analizar y ahí se verían. "
+                       "Vuelve a usar «IA → Pixelar caras»."));
+    m_unanalyzedFaces = count;
+}
+
+void ProjectController::setFaceOptions(qint64 clipId, const QVariantMap& v)
+{
+    const Clip* c = project().findClip(Id(clipId));
+    if (!c || !c->faces)
+        return;
+    FaceBlur f = *c->faces;
+    if (v.contains("enabled"))
+        f.enabled = v["enabled"].toBool();
+    if (v.contains("blocks"))
+        f.blocks = v["blocks"].toInt();
+    if (v.contains("margin"))
+        f.margin = v["margin"].toDouble();
+    apply(tr("Pixelado de caras"), [&](Project& p) { return edit::setFaceBlur(p, Id(clipId), f); },
+          QStringLiteral("faces:%1:%2").arg(clipId).arg(v.keys().join(QLatin1Char(','))));
+}
+
+void ProjectController::setFaceHidden(qint64 clipId, int index, bool hidden)
+{
+    const Clip* c = project().findClip(Id(clipId));
+    if (!c || !c->faces)
+        return;
+    FaceBlur f = *c->faces;
+    std::erase(f.excluded, index);
+    if (!hidden)
+        f.excluded.push_back(index);
+    apply(hidden ? tr("Pixelar una cara") : tr("Dejar visible una cara"),
+          [&](Project& p) { return edit::setFaceBlur(p, Id(clipId), f); });
+}
+
+void ProjectController::removeFaceBlur(qint64 clipId)
+{
+    apply(tr("Quitar el pixelado de caras"), [&](Project& p) { return edit::setFaceBlur(p, Id(clipId), std::nullopt); });
+}
+
+void ProjectController::showFace(qint64 clipId, int index)
+{
+    const Clip* c = project().findClip(Id(clipId));
+    if (!c || !c->faces || !c->faces->data || index < 0 || index >= int(c->faces->data->tracks.size()))
+        return;
+    const auto& keys = c->faces->data->tracks[size_t(index)].keys;
+    if (keys.empty())
+        return;
+    // El fotograma del clip cuyo instante del medio cae más cerca del centro del recorrido (vale
+    // también con velocidad variable o al revés).
+    const TimeUs wanted = keys[keys.size() / 2].time;
+    FramePos best = c->start;
+    TimeUs distance = INT64_MAX;
+    for (FramePos f = c->start; f < c->end(); ++f) {
+        const TimeUs d = std::llabs(sourceTimeAt(project().settings, *c, f) - wanted);
+        if (d < distance)
+            distance = d, best = f;
+    }
+    m_player->pause();
+    m_player->seekFrame(best);
+}
+
 // --- Montaje al ritmo ---
 
 std::vector<FramePos> ProjectController::beatFrames() const

@@ -2,6 +2,7 @@
 // de memoria aquí no cierra el editor). Ver ai/WorkerProtocol.h.
 
 #include "ai/Beats.h"
+#include "ai/Faces.h"
 #include "ai/Onnx.h"
 #include "ai/Scenes.h"
 #include "ai/Separation.h"
@@ -161,6 +162,19 @@ void runJob(Queue& queue, const QJsonObject& job)
             list.append(qint64(c));
         QJsonObject e = event(id, "result");
         e["cuts"] = list;
+        send(e);
+    } else if (type == QLatin1String(ai::protocol::kDetectFaces)) {
+        auto data = std::make_shared<core::FaceData>();
+        const bool ok = job["still"].toBool()
+            ? ai::analyzeStillFaces(modelPath, mediaPath, *data, &error)
+            : ai::analyzeFaces(modelPath, mediaPath, job["from"].toInteger(), job["to"].toInteger(), *data, &error,
+                               progressIn(0.0, 1.0, "detect"), canceled);
+        if (!ok)
+            return fail(error);
+        core::FaceBlur faces;
+        faces.data = core::FaceDataRef(std::shared_ptr<const core::FaceData>(std::move(data)));
+        QJsonObject e = event(id, "result");
+        e["faces"] = core::facesToJson(faces);
         send(e);
     } else if (type == QLatin1String(ai::protocol::kDetectBeats)) {
         ai::BeatResult beats;

@@ -432,12 +432,20 @@ public:
     // «Pulso» (o, si no hay, todos). montageInfo(): {beats, clips}.
     Q_INVOKABLE QVariantMap montageInfo() const;
     Q_INVOKABLE bool beatMontage(int beatsPerCut, bool repeat, bool muteClips);
+    // Caras pixeladas del clip. values: {enabled, blocks, margin}.
+    Q_INVOKABLE void setFaceOptions(qint64 clipId, const QVariantMap& values);
+    Q_INVOKABLE void setFaceHidden(qint64 clipId, int index, bool hidden); // `hidden`: si se tapa
+    Q_INVOKABLE void removeFaceBlur(qint64 clipId);
+    // Lleva el cabezal a donde se ve la cara.
+    Q_INVOKABLE void showFace(qint64 clipId, int index);
     // Da a todos los títulos de la pista del clip su misma apariencia.
     Q_INVOKABLE void applyTitleStyleToTrack(qint64 clipId);
     // Coloca los clips de video seleccionados en la disposición; gap: fracción del alto del lienzo.
     Q_INVOKABLE bool applyLayout(const QString& layoutId, double gap = 0.0);
 private:
     std::vector<movix::core::FramePos> beatFrames() const;
+    int m_unanalyzedFaces = 0; // clips con caras pixeladas que usan un tramo sin analizar
+    void checkFaceCoverage();
     std::vector<movix::core::Id> selectedVideoClips() const;
 public:
 

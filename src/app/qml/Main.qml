@@ -365,6 +365,7 @@ ApplicationWindow {
             MenuSeparator {}
             MenuItem { text: qsTr("Marcar los &pulsos de la música"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.markBeats() }
             MenuItem { text: qsTr("Montaje al ri&tmo…"); enabled: !ai.busy; onTriggered: montageDialog.open() }
+            MenuItem { text: qsTr("Pixelar &caras"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.pixelateFaces() }
             MenuItem { text: qsTr("Dividir en &escenas"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.splitScenes() }
             MenuItem { text: qsTr("Separar &voz y música"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.separateVoice() }
             MenuItem { text: qsTr("Ate&nuar la música bajo la voz…"); enabled: !ai.busy && project.selection.length > 0; onTriggered: duckDialog.open() }

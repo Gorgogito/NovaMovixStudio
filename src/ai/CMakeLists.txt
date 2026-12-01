@@ -28,6 +28,7 @@ add_library(movix_ai STATIC
     Vision.h Vision.cpp
     VideoAi.h VideoAi.cpp
     Tracking.h Tracking.cpp
+    Faces.h Faces.cpp
 )
 
 target_include_directories(movix_ai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)

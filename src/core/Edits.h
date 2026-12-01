@@ -279,6 +279,9 @@ bool setTranscript(Project& p, Id mediaId, TranscriptRef transcript); // nullptr
 // sin solaparse) colocados en el tercio inferior. Devuelve el id de la pista.
 Id addSubtitleTrack(Project& p, const std::vector<Cue>& cues, const TitleStyle& style, const std::string& name,
                     double offsetY = kSubtitleOffsetY);
+// Pone, cambia o quita (nullopt) el pixelado de caras de un clip de video o de imagen.
+bool setFaceBlur(Project& p, Id clipId, std::optional<FaceBlur> faces);
+
 // Montaje al ritmo: reparte los clips de video (o imágenes, títulos…) de `clipIds` en los tramos
 // que dejan los pulsos `beats` (fotogramas), con un corte cada `beatsPerCut` pulsos. Cada clip se
 // usa por trozos consecutivos de lo que tenga recortado; con `repeat` se repiten por turnos hasta

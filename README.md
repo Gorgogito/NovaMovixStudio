@@ -17,6 +17,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 - **Teleprompter** y **anotaciones en vivo** sobre la pantalla mientras se graba.
 - **Subtítulos dinámicos** (la palabra que se dice resaltada, con varios estilos) y **montaje
   automático al ritmo** de la música.
+- **Pixelado de caras**: se detectan en el video o la imagen, se siguen y salen tapadas en la vista
+  previa y en la exportación; se elige cuáles dejar visibles (conviene revisar el resultado).
 
 **Novedades de la 0.7.0**
 - Títulos con **degradado**, **brillo**, **texto en curva** y separación de letras, y **30
@@ -202,8 +204,8 @@ src/
   export/    movix_export    exportación (compositor fuera de pantalla + mezcla + codificador)
   playback/  movix_playback  reproductor de la línea de tiempo y salida de audio (miniaudio)
   ai/        movix_ai        modelos de IA (catálogo, descarga), cliente del proceso de IA, Whisper, VAD,
-                             Kokoro, Opus-MT, HTDemucs, MODNet, BiRefNet, SAM 2, Real-ESRGAN, RIFE
-                             (ONNX Runtime, CPU o GPU por WebGPU), seguimiento, ritmo y escenas
+                             Kokoro, Opus-MT, HTDemucs, MODNet, BiRefNet, SAM 2, Real-ESRGAN, RIFE,
+                             YuNet (ONNX Runtime, CPU o GPU por WebGPU), seguimiento, ritmo y escenas
   aiworker/  movix-ai-worker proceso que ejecuta los trabajos de IA (JSON por stdin/stdout)
   app/       NovaMovixStudio interfaz Qt Quick, modelos, miniaturas, formas de onda, controladores
 tests/       Catch2 + medios sintéticos generados con FFmpeg

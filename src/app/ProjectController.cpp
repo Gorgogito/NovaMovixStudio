@@ -157,6 +157,7 @@ void ProjectController::refresh()
     m_media.sync(project());
     m_tracks.sync(project());
     m_clips.sync(project(), m_selection);
+    checkFaceCoverage();
     if (m_multicamView) { // solo la vista previa: la exportación usa m_snapshot
         auto preview = std::make_shared<Project>(*m_snapshot);
         preview->multicamGrid = true;
@@ -2254,6 +2255,29 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
     if (c->sticker)
         info["sticker"] = QVariantMap{{"size", c->sticker->size}, {"speed", c->sticker->speed}, {"loop", c->sticker->loop},
                                       {"source", QString::fromStdString(c->sticker->source)}};
+    if (c->faces) {
+        const FaceBlur& f = *c->faces;
+        QVariantList tracks;
+        if (f.data)
+            for (size_t i = 0; i < f.data->tracks.size(); ++i) {
+                const auto& keys = f.data->tracks[i].keys;
+                if (keys.empty())
+                    continue;
+                // Segundos desde el inicio del clip (aproximados con velocidad variable o al revés).
+                const double from = toSeconds(keys.front().time - c->sourceIn) / c->speed;
+                const double to = toSeconds(keys.back().time - c->sourceIn) / c->speed;
+                if (to < -0.5 || from > toSeconds(s.frameToTime(c->duration)) + 0.5)
+                    continue; // no sale en este clip
+                tracks.append(QVariantMap{{"index", int(i)},
+                                          {"from", std::max(0.0, from)},
+                                          {"to", std::max(0.0, to)},
+                                          {"hidden", std::find(f.excluded.begin(), f.excluded.end(), int(i)) == f.excluded.end()}});
+            }
+        const Track* track = project().trackOfClip(c->id);
+        info["faces"] = QVariantMap{{"enabled", f.enabled}, {"blocks", f.blocks}, {"margin", f.margin}, {"tracks", tracks},
+                                    {"still", m && m->isStill},
+                                    {"outdated", track && facesNeedAnalysis(project(), *track, *c)}};
+    }
     if (c->title) {
         const TitleStyle& ts = *c->title;
         info["title"] = QVariantMap{

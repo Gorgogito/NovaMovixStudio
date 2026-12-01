@@ -174,6 +174,60 @@ TitleStyle titleFromJson(const QJsonObject& o)
     return s;
 }
 
+QJsonObject facesToJson(const FaceBlur& faces)
+{
+    QJsonObject o{{"blocks", faces.blocks}, {"margin", faces.margin}, {"enabled", faces.enabled}};
+    QJsonArray excluded;
+    for (int i : faces.excluded)
+        excluded.append(i);
+    if (!excluded.isEmpty())
+        o["excluded"] = excluded;
+    if (faces.data) {
+        QJsonArray tracks;
+        for (const FaceTrack& t : faces.data->tracks) {
+            QJsonArray keys; // de cinco en cinco: instante, centro y tamaño
+            for (const FaceKey& k : t.keys) {
+                keys.append(qint64(k.time));
+                for (float v : {k.x, k.y, k.width, k.height})
+                    keys.append(std::round(double(v) * 1e5) / 1e5);
+            }
+            tracks.append(keys);
+        }
+        o["from"] = qint64(faces.data->from);
+        o["to"] = qint64(faces.data->to);
+        o["tracks"] = tracks;
+    }
+    return o;
+}
+
+FaceBlur facesFromJson(const QJsonObject& o)
+{
+    FaceBlur faces;
+    faces.blocks = std::clamp(o["blocks"].toInt(faces.blocks), kMinFaceBlocks, kMaxFaceBlocks);
+    faces.margin = std::clamp(o["margin"].toDouble(faces.margin), 0.0, 1.5);
+    faces.enabled = o["enabled"].toBool(true);
+    if (!o.contains("tracks"))
+        return faces; // sin análisis
+    auto data = std::make_shared<FaceData>();
+    data->from = o["from"].toInteger();
+    data->to = o["to"].toInteger();
+    for (const QJsonValue& v : o["tracks"].toArray()) {
+        const QJsonArray keys = v.toArray();
+        FaceTrack track;
+        for (qsizetype i = 0; i + 4 < keys.size(); i += 5)
+            track.keys.push_back({keys.at(i).toInteger(), float(keys.at(i + 1).toDouble()), float(keys.at(i + 2).toDouble()),
+                                  float(keys.at(i + 3).toDouble()), float(keys.at(i + 4).toDouble())});
+        std::sort(track.keys.begin(), track.keys.end(), [](const FaceKey& a, const FaceKey& b) { return a.time < b.time; });
+        data->tracks.push_back(std::move(track));
+    }
+    for (const QJsonValue& v : o["excluded"].toArray())
+        if (const int i = v.toInt(-1); i >= 0 && i < int(data->tracks.size()))
+            faces.excluded.push_back(i);
+    std::sort(faces.excluded.begin(), faces.excluded.end());
+    faces.data = FaceDataRef(std::shared_ptr<const FaceData>(std::move(data)));
+    return faces;
+}
+
 QJsonObject shapeToJson(const ShapeStyle& s)
 {
     QJsonObject o{
@@ -587,6 +641,8 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
             o["trackMatte"] = QLatin1String(kTrackMatteNames[int(c.trackMatte)]);
         if (c.motionBlur > 0)
             o["motionBlur"] = c.motionBlur;
+        if (c.faces)
+            o["faces"] = facesToJson(*c.faces);
         if (c.transitionIn.active()) {
             QJsonObject ti{{"type", QLatin1String(kTransitionNames[int(c.transitionIn.type)])}, {"duration", qint64(c.transitionIn.duration)}};
             if (c.transitionIn.type == TransitionType::Ofx)
@@ -750,6 +806,8 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
             clip.adjustment = c["adjustment"].toBool();
         clip.trackMatte = enumFromName(c["trackMatte"].toString(), kTrackMatteNames, TrackMatte::None);
         clip.motionBlur = std::clamp(c["motionBlur"].toDouble(0.0), 0.0, kMaxMotionBlur);
+        if (c.contains("faces"))
+            clip.faces = facesFromJson(c["faces"].toObject());
         if (c.contains("transitionIn")) {
             const QJsonObject ti = c["transitionIn"].toObject();
             clip.transitionIn.type = enumFromName(ti["type"].toString(), kTransitionNames, TransitionType::None);

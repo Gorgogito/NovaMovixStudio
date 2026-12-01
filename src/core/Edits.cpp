@@ -1347,6 +1347,31 @@ bool replaceClipMedia(Project& p, Id clipId, Id mediaId, TimeUs sourceIn)
     c->mediaId = mediaId;
     c->sourceIn = sourceIn;
     c->matte = {}; // el mate era del medio anterior
+    // El análisis de caras también: se conserva el ajuste, pero hay que volver a analizar.
+    if (c->faces) {
+        c->faces->data.reset();
+        c->faces->excluded.clear();
+    }
+    return true;
+}
+
+bool setFaceBlur(Project& p, Id clipId, std::optional<FaceBlur> faces)
+{
+    auto loc = p.locateClip(clipId);
+    Clip* c = loc.clip();
+    if (!c || loc.track->locked || loc.track->kind != TrackKind::Video || c->isGenerated())
+        return false;
+    if (faces) {
+        faces->blocks = std::clamp(faces->blocks, kMinFaceBlocks, kMaxFaceBlocks);
+        faces->margin = std::clamp(faces->margin, 0.0, 1.5);
+        std::sort(faces->excluded.begin(), faces->excluded.end());
+        faces->excluded.erase(std::unique(faces->excluded.begin(), faces->excluded.end()), faces->excluded.end());
+        const int count = faces->data ? int(faces->data->tracks.size()) : 0;
+        std::erase_if(faces->excluded, [count](int i) { return i < 0 || i >= count; });
+    }
+    if (c->faces == faces)
+        return false;
+    c->faces = std::move(faces);
     return true;
 }
 

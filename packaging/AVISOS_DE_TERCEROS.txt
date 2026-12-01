@@ -58,3 +58,6 @@ Modelos de IA
 Los modelos de IA no se incluyen en el instalador: la aplicación los descarga a petición del
 usuario desde el diálogo «Modelos de IA», que muestra la licencia de cada uno antes de
 descargarlo.
+
+Detector de caras YuNet (OpenCV Zoo, models/face_detection_yunet), licencia MIT,
+Copyright (c) 2020 Shiqi Yu <shiqi.yu@gmail.com>. Entrenado con el conjunto de datos WIDER Face.

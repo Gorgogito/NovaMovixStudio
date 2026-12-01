@@ -63,6 +63,8 @@ AiController::AiController(QObject* parent)
             what = tr("Buscando el ritmo de «%1»…");
         else if (m_task == Task::Scenes)
             what = tr("Buscando cambios de escena en «%1»…");
+        else if (m_task == Task::Faces)
+            what = tr("Buscando caras en «%1»…");
         else
             what = tr("Transcribiendo «%1»…");
         setState(m_task, what.arg(m_current.name) + (m_totalJobs > 1 ? QStringLiteral(" (%1/%2)").arg(done + 1).arg(m_totalJobs) : QString()),
@@ -103,6 +105,7 @@ QVariantList AiController::models() const
             {"name", m.name},
             {"description", m.description},
             {"task", m.task == ai::ModelTask::Transcription ? QStringLiteral("transcription")
+                     : m.task == ai::ModelTask::Faces       ? QStringLiteral("faces")
                      : m.task == ai::ModelTask::Denoise     ? QStringLiteral("denoise")
                                                             : QStringLiteral("vad")},
             {"sizeMB", double(m.totalSize()) / 1e6},
@@ -290,7 +293,17 @@ void AiController::continueTask()
         m_queue.pop_front();
         const ai::ModelInfo* vad = ai::findModel(ai::defaultVadModel());
         QJsonObject request{{"media", m_current.path}};
-        if (m_task == Task::Beats || m_task == Task::Scenes) {
+        if (m_task == Task::Faces) {
+            const ai::ModelInfo* detector = ai::findModel(ai::faceModel());
+            const MediaItem* media = m_project->project().findMedia(m_current.mediaId);
+            const bool still = media && media->isStill;
+            request["type"] = QLatin1String(ai::protocol::kDetectFaces);
+            request["model"] = ai::modelPath(*detector);
+            request["still"] = still;
+            // Lo que se ve del clip, con medio segundo de margen a cada lado.
+            request["from"] = qint64(std::max<TimeUs>(0, m_clip.shownFrom - 500'000));
+            request["to"] = qint64(m_clip.shownTo + 500'000);
+        } else if (m_task == Task::Beats || m_task == Task::Scenes) {
             request["type"] = QLatin1String(m_task == Task::Beats ? ai::protocol::kDetectBeats : ai::protocol::kDetectScenes);
             request["from"] = qint64(m_clip.sourceIn);
             request["to"] = qint64(m_clip.sourceIn
@@ -311,7 +324,8 @@ void AiController::continueTask()
         }
         m_currentJob = m_worker.submit(request);
         const int done = m_totalJobs - int(m_queue.size()) - 1;
-        setState(m_task, tr("Leyendo el audio de «%1»…").arg(m_current.name), double(done) / m_totalJobs);
+        const QString first = m_task == Task::Faces ? tr("Buscando caras en «%1»…") : tr("Leyendo el audio de «%1»…");
+        setState(m_task, first.arg(m_current.name), double(done) / m_totalJobs);
         return;
     }
     // 3. Trabajos que no recorren medios (texto a voz, traducción, separación): una sola petición.
@@ -615,6 +629,28 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
         else
             emit errorOccurred(tr("El clip ya no existe."));
         return;
+    } else if (m_task == Task::Faces && sameMedia) {
+        FaceBlur found = facesFromJson(result["faces"].toObject());
+        const int count = found.data ? int(found.data->tracks.size()) : 0;
+        const Clip* c = m_project->project().findClip(m_clip.clipId);
+        bool ok = false;
+        if (c && count > 0) {
+            // Se conservan la intensidad y el margen que tuviera; las caras excluidas eran de otro análisis.
+            if (c->faces) {
+                found.blocks = c->faces->blocks;
+                found.margin = c->faces->margin;
+            }
+            ok = m_project->applyEdit(tr("Pixelar caras"), [&](Project& p) { return edit::setFaceBlur(p, m_clip.clipId, found); });
+        }
+        finishTask();
+        if (!c)
+            emit errorOccurred(tr("El clip ya no existe."));
+        else if (count == 0)
+            emit notice(tr("No se encontraron caras en el clip."));
+        else if (ok)
+            emit notice((count == 1 ? tr("Una cara pixelada.") : tr("%1 caras pixeladas.").arg(count))
+                        + QLatin1Char(' ') + tr("Revisa el video completo: la detección puede fallar."));
+        return;
     } else if (m_task == Task::Beats && sameMedia) {
         std::vector<FramePos> frames;
         for (const QJsonValue& v : result["beats"].toArray()) {
@@ -875,6 +911,23 @@ FramePos AiController::toTimeline(TimeUs source) const
     const ProjectSettings& s = m_project->project().settings;
     const TimeUs t = s.frameToTime(m_clip.start) + TimeUs(std::llround(double(source - m_clip.sourceIn) / m_clip.speed));
     return s.timeToFrame(t + s.frameDuration() / 2);
+}
+
+void AiController::pixelateFaces()
+{
+    if (busy() || !m_project)
+        return;
+    const auto ctx = selectedClip([](const Clip&, const MediaItem& m) { return m.hasVideo; });
+    const Clip* c = ctx ? m_project->project().findClip(ctx->clipId) : nullptr;
+    const Track* t = c ? m_project->project().trackOfClip(c->id) : nullptr;
+    if (!c || !t || t->kind != TrackKind::Video) {
+        emit errorOccurred(tr("Selecciona en la línea de tiempo un clip de video o una imagen."));
+        return;
+    }
+    m_clip = *ctx;
+    const MediaItem* m = m_project->project().findMedia(c->mediaId);
+    std::tie(m_clip.shownFrom, m_clip.shownTo) = shownSourceRange(m_project->project().settings, *t, *c, m->duration);
+    startTask(Task::Faces, {{m->id, QString::fromStdString(m->path), QString::fromStdString(m->name)}}, {ai::faceModel()});
 }
 
 void AiController::markBeats()

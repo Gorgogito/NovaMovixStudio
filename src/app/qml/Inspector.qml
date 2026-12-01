@@ -261,6 +261,15 @@ Rectangle {
                     info: inspector.info
                 }
 
+                // ---- Caras pixeladas ----
+                FacesPanel {
+                    Layout.fillWidth: true
+                    visible: inspector.info.faces !== undefined
+                    project: inspector.project
+                    ai: inspector.ai
+                    info: inspector.info
+                }
+
                 // ---- Forma o sticker ----
                 GraphicPanel {
                     Layout.fillWidth: true

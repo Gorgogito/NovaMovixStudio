@@ -692,7 +692,16 @@ Windows 10.
       entre los pulsos marcados, con un corte cada 1, 2, 4 u 8, repitiéndolos por turnos hasta el
       último pulso o usando cada uno una vez, sin su audio si se prefiere. Elige los tramos en
       orden, sin analizar qué se ve
-- [ ] Pixelar caras (requiere un modelo de detección: pendiente de aprobar su licencia)
+- [x] Pixelar caras («IA → Pixelar caras», con un clip de video o imagen seleccionado): detector
+      YuNet (MIT, 230 KB, en la CPU) en cada fotograma, caras seguidas en recorridos y tapadas con un
+      mosaico ovalado antes de los efectos y la transformación, igual en la vista previa y al
+      exportar. En las propiedades del clip: intensidad, margen, qué caras se tapan, «Ver» y volver a
+      analizar. Avisa cuando un clip pasa a usar un tramo sin analizar (al alargarlo, añadir una
+      transición o cambiar su medio). `.mxproj` v22; en OTIO viaja solo entre copias de Nova
+      MovixStudio. Límites: la detección puede fallar (caras muy pequeñas, de perfil, tapadas o
+      borrosas), así que hay que revisar el video antes de publicarlo; una cara perdida más de medio
+      segundo se cuenta como otra; esos clips se decodifican en memoria (sin copia cero); las
+      miniaturas y el visor del medio muestran el original; el archivo original no cambia
 - [ ] Traducción a más idiomas y corrección ortográfica
 - [ ] Mejorar la voz
 - [ ] Igualar color y corrección automática

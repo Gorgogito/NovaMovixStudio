@@ -108,6 +108,8 @@ public:
     // Recorta el objeto señalado (u, v en fracciones de la capa, en el fotograma del cabezal) del clip
     // seleccionado con SAM 2, por todo el clip: desde el cabezal hacia delante y hacia atrás.
     Q_INVOKABLE void segmentObject(double u, double v);
+    // Busca las caras del clip de video o imagen seleccionado (por su tramo) y las pixela.
+    Q_INVOKABLE void pixelateFaces();
     Q_INVOKABLE void cancel();
 
     // Edición por texto: elimina de la línea de tiempo lo que ocupan las palabras [first, last].
@@ -131,7 +133,7 @@ signals:
 private:
     enum class Task {
         None, Download, Transcribe, Silences, Duck, Beats, Scenes, Speak, Translate, Separate, Matte, Upscale, SlowMotion, Track,
-        Reframe
+        Reframe, Faces
     };
     // Clip sobre el que se analiza (pulsos, escenas) y cómo se lleva su tiempo a la línea de tiempo.
     struct ClipContext {
@@ -141,6 +143,8 @@ private:
         movix::TimeUs sourceIn = 0;
         double speed = 1.0;
         std::vector<movix::core::Id> targets; // clips que se dividen (escenas)
+        movix::TimeUs shownFrom = 0;          // tramo del medio que llega a verse (pixelado de caras)
+        movix::TimeUs shownTo = 0;
     };
     // Primer clip seleccionado que cumple `accept`.
     std::optional<ClipContext> selectedClip(const std::function<bool(const movix::core::Clip&, const movix::core::MediaItem&)>& accept) const;

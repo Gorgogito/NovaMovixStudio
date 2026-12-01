@@ -204,6 +204,11 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
     }
     if (c.matte.active() && !c.isGenerated())
         l.matte = &c.matte;
+    if (c.faces && c.faces->enabled && l.media) {
+        l.faceBlur = true;
+        l.faces = facesAt(*c.faces, l.sourceTime);
+        l.faceBlocks = c.faces->blocks;
+    }
     if (!c.ofx.empty() && !c.adjustment)
         l.ofx = &c.ofx;
     l.clipFrame = rel;
@@ -404,6 +409,40 @@ TransitionSpan transitionSpan(const TransitionIn& t)
 FramePos transitionStart(const Clip& c)
 {
     return c.start - transitionSpan(c.transitionIn).before;
+}
+
+std::pair<TimeUs, TimeUs> shownSourceRange(const ProjectSettings& s, const Track& t, const Clip& c, TimeUs mediaDuration)
+{
+    FramePos first = c.start, last = c.end();
+    for (size_t i = 0; i < t.clips.size(); ++i) {
+        if (t.clips[i].id != c.id)
+            continue;
+        if (c.transitionIn.active() && i > 0 && t.clips[i - 1].end() == c.start)
+            first -= transitionSpan(c.transitionIn).before;
+        if (i + 1 < t.clips.size() && t.clips[i + 1].transitionIn.active() && t.clips[i + 1].start == c.end())
+            last += transitionSpan(t.clips[i + 1].transitionIn).after;
+    }
+    TimeUs a = sourceTimeAtTime(s, c, s.frameToTime(first)), b = sourceTimeAtTime(s, c, s.frameToTime(last));
+    if (a > b)
+        std::swap(a, b); // al revés
+    if (mediaDuration > 0) {
+        a = std::min(a, mediaDuration);
+        b = std::min(b, mediaDuration);
+    }
+    return {std::max<TimeUs>(0, a), std::max<TimeUs>(0, b)};
+}
+
+bool facesNeedAnalysis(const Project& p, const Track& t, const Clip& c)
+{
+    if (!c.faces)
+        return false;
+    if (!c.faces->data)
+        return true; // se cambió el medio
+    const MediaItem* m = p.findMedia(c.mediaId);
+    if (!m || m->isStill)
+        return false;
+    const auto [from, to] = shownSourceRange(p.settings, t, c, m->duration);
+    return !c.faces->covers(from, to);
 }
 
 namespace {

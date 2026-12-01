@@ -22,6 +22,7 @@ enum class ModelTask {
     Upscaling,     // escalado: Real-ESRGAN (ONNX)
     Interpolation, // fotogramas intermedios: RIFE (ONNX)
     Segmentation,  // objetos con un clic: SAM 2.1 (ONNX)
+    Faces,         // detección de caras: YuNet (ONNX)
 };
 
 struct ModelFile {
@@ -55,6 +56,7 @@ QString generalMatteModel();
 QString upscaleModel();
 QString interpolationModel();
 QString segmentationModel();
+QString faceModel();
 // Modelo de traducción de `from` a `to` ("es", "en"); vacío si no hay.
 QString translationModel(const QString& from, const QString& to);
 

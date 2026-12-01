@@ -10,6 +10,7 @@ add_library(movix_core STATIC
     VideoFix.h VideoFix.cpp
     Layouts.h Layouts.cpp
     Subtitles.h Subtitles.cpp
+    Faces.h Faces.cpp
     Shapes.h Shapes.cpp
     Project.h Project.cpp
     Edits.h Edits.cpp

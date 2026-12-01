@@ -200,6 +200,20 @@ const std::vector<ModelInfo>& modelCatalog()
                "walterlow/RIFE_fp32_timestep", "ee09066f9822f8b28b8477a1b4cc30f19d607590", "RIFE_fp32_timestep.onnx",
                "4da60c1f20d42dba4f21503140940aa48a488585ead977532bf22e95a0319327", 21604567);
 
+        ModelInfo yunet;
+        yunet.id = QStringLiteral("yunet");
+        yunet.task = ModelTask::Faces;
+        yunet.name = QStringLiteral("YuNet");
+        yunet.description = QCoreApplication::translate("ModelCatalog", "Encuentra las caras para pixelarlas.");
+        yunet.license = QStringLiteral("MIT");
+        yunet.folder = yunet.id;
+        yunet.files = {file("model.onnx",
+                            QStringLiteral("https://media.githubusercontent.com/media/opencv/opencv_zoo/"
+                                           "eb9f4f2d4b79b58e5513b5d25d5f0243a8357bf4/models/face_detection_yunet/"
+                                           "face_detection_yunet_2026may.onnx"),
+                            "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0", 229738)};
+        list.push_back(yunet);
+
         ModelInfo sam;
         sam.id = QStringLiteral("sam2-tiny");
         sam.task = ModelTask::Segmentation;
@@ -257,6 +271,11 @@ QString speechModel()
 QString separationModel()
 {
     return QStringLiteral("htdemucs");
+}
+
+QString faceModel()
+{
+    return QStringLiteral("yunet");
 }
 
 QString portraitMatteModel()

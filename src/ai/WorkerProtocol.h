@@ -27,6 +27,8 @@
 //   {"id": 12, "type": "subjectCenters", "media": "<ruta>", "from": µs, "to": µs, "step": µs, "model": "<MODNet opcional>"}
 //   {"id": 13, "type": "segmentObject", "model": "<carpeta de SAM 2>", "media": "<ruta>", "from": µs, "to": µs,
 //    "at": µs (fotograma del clic), "x": 0..1, "y": 0..1, "output": "<ruta .mp4 del mate>"}  → como removeBackground
+//   {"id": 14, "type": "detectFaces", "model": "<ruta .onnx>", "media": "<ruta>", "from": µs, "to": µs (0 = hasta el final),
+//    "still": false (imagen fija)}
 //   {"type": "cancel", "id": 1}
 // Eventos:
 //   {"id": 1, "event": "started"}
@@ -41,6 +43,7 @@
 //                                      removeBackground → "output": ruta, "start": µs, "frames": n
 //                                      upscale / interpolate → "output": ruta, "width", "height", "fps", "frames"
 //                                      track / subjectCenters → "points": [[µs, cx, cy, confianza, escala, giro°], ...]
+//                                      detectFaces → "faces": {...} (ver core::facesToJson)
 //   {"id": 1, "event": "error", "message": "...", "canceled": false}
 namespace movix::ai::protocol {
 
@@ -57,6 +60,7 @@ inline constexpr const char* kInterpolate = "interpolate";
 inline constexpr const char* kTrack = "track";
 inline constexpr const char* kSubjectCenters = "subjectCenters";
 inline constexpr const char* kSegmentObject = "segmentObject";
+inline constexpr const char* kDetectFaces = "detectFaces";
 inline constexpr const char* kCancel = "cancel";
 
 } // namespace movix::ai::protocol
