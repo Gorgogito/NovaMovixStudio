@@ -2,6 +2,7 @@
 
 #include "ProjectController.h"
 #include "ai/AiWorkerClient.h"
+#include "ai/Highlights.h"
 #include "ai/ModelDownloader.h"
 #include "core/Project.h"
 #include "core/Transcript.h"
@@ -13,6 +14,7 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include <atomic>
 #include <deque>
 #include <functional>
 #include <optional>
@@ -36,6 +38,10 @@ class AiController : public QObject {
     Q_PROPERTY(bool untranscribed READ untranscribed NOTIFY wordsChanged)
     // El modelo de reducción de ruido está instalado (y en uso por el audio).
     Q_PROPERTY(bool denoiseAvailable READ denoiseAvailable NOTIFY modelsChanged)
+    // Clips cortos automáticos: se está buscando, y los tramos encontrados (de mejor a peor):
+    // [{index, startFrame, endFrame, seconds, score, text}] en fotogramas de la línea de tiempo.
+    Q_PROPERTY(bool findingShorts READ findingShorts NOTIFY shortsChanged)
+    Q_PROPERTY(QVariantList shorts READ shorts NOTIFY shortsChanged)
 
 public:
     explicit AiController(QObject* parent = nullptr);
@@ -76,6 +82,15 @@ public:
     Q_INVOKABLE void duckMusic(double reductionDb, double fadeSeconds);
     // Marca los pulsos de la música del clip seleccionado (con audio) en la línea de tiempo.
     Q_INVOKABLE void markBeats();
+    // Busca en el clip seleccionado (con audio, a velocidad normal) los mejores tramos de unos
+    // `targetSeconds` segundos (hasta `count`). El resultado queda en `shorts`.
+    Q_INVOKABLE void findShorts(double targetSeconds, int count);
+    // Saca a la línea de tiempo, después del final, una copia de cada tramo elegido de `shorts`
+    // (por su `index`). Devuelve cuántas se hicieron.
+    Q_INVOKABLE int createShorts(const QVariantList& indexes);
+    Q_INVOKABLE void cancelShorts();
+    bool findingShorts() const { return m_findingShorts; }
+    QVariantList shorts() const { return m_shortsList; }
     // Divide los clips seleccionados en los cambios de escena del primero de video.
     Q_INVOKABLE void splitScenes();
 
@@ -127,6 +142,7 @@ signals:
     void modelsChanged();
     void stateChanged();
     void wordsChanged();
+    void shortsChanged();
     void errorOccurred(const QString& message);
     void notice(const QString& message);
 
@@ -201,6 +217,11 @@ private:
     int m_paddingMs = 150;
     std::map<movix::core::Id, std::vector<movix::core::SpeechRange>> m_speech;
     ClipContext m_clip;
+    bool m_findingShorts = false;
+    QVariantList m_shortsList;
+    movix::core::Id m_shortsClip = movix::core::kNoId;
+    std::vector<std::pair<movix::core::FramePos, movix::core::FramePos>> m_shortsRanges;
+    std::shared_ptr<std::atomic<bool>> m_shortsCancel;
     // Texto a voz, traducción y separación
     QJsonObject m_request;              // petición preparada (se envía tras descargar los modelos)
     movix::core::FramePos m_atFrame = 0;

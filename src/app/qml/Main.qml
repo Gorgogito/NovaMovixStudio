@@ -365,6 +365,7 @@ ApplicationWindow {
             MenuSeparator {}
             MenuItem { text: qsTr("Marcar los &pulsos de la música"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.markBeats() }
             MenuItem { text: qsTr("Montaje al ri&tmo…"); enabled: !ai.busy; onTriggered: montageDialog.open() }
+            MenuItem { text: qsTr("Clips cortos auto&máticos…"); enabled: !ai.busy && project.selection.length > 0; onTriggered: shortsDialog.open() }
             MenuItem { text: qsTr("Pixelar &caras"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.pixelateFaces() }
             MenuItem { text: qsTr("Dividir en &escenas"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.splitScenes() }
             MenuItem { text: qsTr("Separar &voz y música"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.separateVoice() }
@@ -667,6 +668,7 @@ ApplicationWindow {
     DuckDialog { id: duckDialog; ai: ai }
     VoiceoverDialog { id: voiceoverDialog; project: project }
     MontageDialog { id: montageDialog; project: project; ai: ai }
+    ShortsDialog { id: shortsDialog; project: project; ai: ai }
     RecordDialog {
         id: recordDialog
         project: project

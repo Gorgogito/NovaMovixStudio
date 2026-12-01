@@ -740,5 +740,13 @@ Windows 10.
       necesitaría un modelo de IA de imágenes
 - [ ] Borrar objetos
 - [ ] Retoque, reiluminación y visión nocturna
-- [ ] Clips cortos automáticos
+- [x] Clips cortos automáticos («IA → Clips cortos automáticos…», con un clip largo con audio
+      seleccionado): busca los mejores tramos de 15 a 90 s (hasta 10) según lo que suena (cuánto se
+      habla, con qué fuerza y cuánto varía) y, si el medio está transcrito, cuántas palabras se dicen.
+      Corta en pausas y finales de frase; donde no las hay (música, un discurso seguido), cada 2 s,
+      con algo menos de puntuación. Lista con la frase inicial y botón «Ver»; los elegidos se sacan
+      como copias recortadas (con su audio, si va en otra pista) después del final de la línea de
+      tiempo, cada una con un marcador «Corto N», en un solo paso de deshacer. El original no cambia.
+      Sin modelo de IA: no entiende el contenido, solo el audio, así que un tramo muy hablado pero
+      aburrido puntúa alto. Límite: clips a velocidad normal
 - [ ] Seguimiento planar

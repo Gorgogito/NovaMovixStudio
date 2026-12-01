@@ -1634,6 +1634,52 @@ int beatMontage(Project& p, const std::vector<Id>& clipIds, std::vector<FramePos
     return int(segments);
 }
 
+int extractShorts(Project& p, Id clipId, const std::vector<std::pair<FramePos, FramePos>>& ranges, FramePos gap)
+{
+    const Clip* c = p.findClip(clipId);
+    if (!c || c->isGenerated() || c->duration <= 0)
+        return 0;
+    const FramePos clipStart = c->start, clipEnd = c->end();
+    // El clip y los que son su pareja (el audio de un video, en otra pista).
+    std::vector<Id> ids{clipId};
+    for (const auto* list : {&p.videoTracks, &p.audioTracks})
+        for (const Track& t : *list)
+            for (const Clip& o : t.clips)
+                if (o.id != clipId && !o.isGenerated() && o.mediaId == c->mediaId && o.start == c->start && o.duration == c->duration &&
+                    o.sourceIn == c->sourceIn && o.speed == c->speed)
+                    ids.push_back(o.id);
+    const Clipboard clipboard = copyClips(p, ids);
+    int made = 0;
+    for (const auto& [rawFrom, rawTo] : ranges) {
+        const FramePos s = std::max(rawFrom, clipStart), e = std::min(rawTo, clipEnd);
+        if (e - s < 1)
+            continue;
+        const FramePos at = p.duration() + std::max<FramePos>(0, gap);
+        const std::vector<Id> pasted = pasteClips(p, clipboard, at);
+        if (pasted.empty())
+            continue;
+        const FramePos cutFrom = at + (s - clipStart), cutTo = at + (e - clipStart);
+        std::vector<Id> outside, keep;
+        for (Id id : pasted) {
+            if (const Id right = splitClip(p, id, cutTo); right != kNoId)
+                outside.push_back(right);
+            const Id middle = splitClip(p, id, cutFrom);
+            if (middle != kNoId) {
+                outside.push_back(id);
+                keep.push_back(middle);
+            } else {
+                keep.push_back(id);
+            }
+        }
+        deleteClips(p, outside, false);
+        if (cutFrom > at)
+            moveClips(p, keep, -(cutFrom - at));
+        ++made;
+        addMarkers(p, {at}, "Corto " + std::to_string(made));
+    }
+    return made;
+}
+
 int applySubtitleStyle(Project& p, Id trackId, const TitleStyle& style)
 {
     Track* t = p.findTrack(trackId);

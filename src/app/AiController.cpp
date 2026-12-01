@@ -16,6 +16,7 @@
 #include <QJsonArray>
 #include <QDateTime>
 #include <QSaveFile>
+#include <QThreadPool>
 #include <QStandardPaths>
 
 #include <map>
@@ -942,6 +943,116 @@ void AiController::markBeats()
     m_clip = *ctx;
     const MediaItem* m = m_project->project().findMedia(m_project->project().findClip(ctx->clipId)->mediaId);
     startTask(Task::Beats, {{m->id, QString::fromStdString(m->path), QString::fromStdString(m->name)}}, {});
+}
+
+void AiController::cancelShorts()
+{
+    if (m_shortsCancel)
+        m_shortsCancel->store(true);
+}
+
+void AiController::findShorts(double targetSeconds, int count)
+{
+    if (m_findingShorts || busy() || !m_project)
+        return;
+    const auto ctx = selectedClip([](const Clip&, const MediaItem& m) { return m.hasAudio; });
+    const Clip* c = ctx ? m_project->project().findClip(ctx->clipId) : nullptr;
+    const MediaItem* m = c ? m_project->project().findMedia(c->mediaId) : nullptr;
+    if (!c || !m) {
+        emit errorOccurred(tr("Selecciona en la línea de tiempo un clip largo con audio."));
+        return;
+    }
+    if (c->speed != 1.0 || c->hasRamp() || c->reverse) {
+        emit errorOccurred(tr("Este clip tiene la velocidad cambiada o va al revés: use uno a velocidad normal."));
+        return;
+    }
+    const Project& project = m_project->project();
+    const TimeUs from = c->sourceIn, to = from + project.settings.frameToTime(c->duration);
+    ai::HighlightOptions options;
+    options.target = fromSeconds(std::clamp(targetSeconds, 5.0, 180.0));
+    options.count = std::clamp(count, 1, 20);
+    if (to - from < options.target * 7 / 10) {
+        emit errorOccurred(tr("El clip dura menos que un corto de esa duración."));
+        return;
+    }
+    std::vector<TranscriptWord> words;
+    if (m->transcript)
+        for (const TranscriptWord& w : m->transcript->words)
+            if (w.end >= from && w.start < to)
+                words.push_back(w);
+    m_findingShorts = true;
+    m_shortsClip = c->id;
+    m_shortsCancel = std::make_shared<std::atomic<bool>>(false);
+    m_shortsList.clear();
+    m_status = tr("Buscando los mejores tramos de «%1»…").arg(QString::fromStdString(m->name));
+    emit shortsChanged();
+    emit stateChanged();
+    const std::string path = m->path;
+    const FramePos start = c->start;
+    const ProjectSettings settings = project.settings;
+    QPointer<AiController> self(this);
+    auto cancel = m_shortsCancel;
+    QThreadPool::globalInstance()->start([self, path, from, to, words, options, start, settings, cancel] {
+        std::vector<ai::Highlight> found;
+        std::string error;
+        const bool ok = ai::findHighlights(path, from, to, words, options, found, &error, {}, [cancel] { return cancel->load(); });
+        QMetaObject::invokeMethod(self.data(), [self, ok, found, error, from, start, settings, cancel] {
+            if (!self)
+                return;
+            self->m_findingShorts = false;
+            self->m_status.clear();
+            if (cancel->load()) {
+                emit self->shortsChanged();
+                emit self->stateChanged();
+                return;
+            }
+            self->m_shortsRanges.clear();
+            self->m_shortsList.clear();
+            for (const ai::Highlight& h : found) {
+                const FramePos a = start + settings.timeToFrame(h.from - from), b = start + settings.timeToFrame(h.to - from);
+                self->m_shortsList.append(QVariantMap{{"index", int(self->m_shortsRanges.size())},
+                                                      {"startFrame", qint64(a)},
+                                                      {"endFrame", qint64(b)},
+                                                      {"seconds", toSeconds(h.to - h.from)},
+                                                      {"score", h.score},
+                                                      {"text", QString::fromStdString(h.text)}});
+                self->m_shortsRanges.push_back({a, b});
+            }
+            emit self->shortsChanged();
+            emit self->stateChanged();
+            if (!ok)
+                emit self->errorOccurred(QString::fromStdString(error).isEmpty() ? tr("No se pudo leer el audio del clip.")
+                                                                                  : QString::fromStdString(error));
+            else if (found.empty())
+                emit self->notice(tr("No se encontraron tramos para sacar: pruebe con otra duración."));
+        }, Qt::QueuedConnection);
+    });
+}
+
+int AiController::createShorts(const QVariantList& indexes)
+{
+    if (!m_project || m_shortsClip == kNoId)
+        return 0;
+    std::vector<std::pair<FramePos, FramePos>> ranges;
+    for (const QVariant& v : indexes) {
+        const int i = v.toInt();
+        if (i >= 0 && size_t(i) < m_shortsRanges.size())
+            ranges.push_back(m_shortsRanges[size_t(i)]);
+    }
+    std::sort(ranges.begin(), ranges.end());
+    if (ranges.empty())
+        return 0;
+    int made = 0;
+    const FramePos gap = std::max<FramePos>(1, m_project->project().settings.timeToFrame(1'000'000));
+    const Id clip = m_shortsClip;
+    m_project->applyEdit(tr("Clips cortos"), [&](Project& p) {
+        made = edit::extractShorts(p, clip, ranges, gap);
+        return made > 0;
+    });
+    if (made > 0)
+        emit notice(made == 1 ? tr("Se colocó un clip corto después del final de la línea de tiempo.")
+                              : tr("Se colocaron %1 clips cortos después del final de la línea de tiempo, cada uno con su marcador.").arg(made));
+    return made;
 }
 
 void AiController::splitScenes()

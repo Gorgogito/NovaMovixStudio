@@ -297,6 +297,13 @@ struct MontageOptions {
 };
 int beatMontage(Project& p, const std::vector<Id>& clipIds, std::vector<FramePos> beats, const MontageOptions& options = {});
 
+// Clips cortos: de un clip (con los que lo acompañan: su audio, si está en otra pista con el mismo
+// tramo del mismo medio) saca una copia recortada por cada rango de `ranges` (fotogramas de la
+// línea de tiempo, dentro del clip) y las coloca una tras otra después del final del proyecto, con
+// `gap` fotogramas entre ellas y un marcador «Corto N» al principio de cada una. El original no
+// cambia. Devuelve cuántas copias se hicieron.
+int extractShorts(Project& p, Id clipId, const std::vector<std::pair<FramePos, FramePos>>& ranges, FramePos gap);
+
 // Da a todos los títulos de la pista la apariencia de `style` (cada uno conserva su texto y los
 // tiempos de sus palabras). Devuelve cuántos cambiaron.
 int applySubtitleStyle(Project& p, Id trackId, const TitleStyle& style);
