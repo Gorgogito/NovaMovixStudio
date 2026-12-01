@@ -649,3 +649,27 @@ visor y al exportar con material propio, el dibujo y la edición de puntos con e
 clics simulados), el
 arrastre de los tiradores de la curva, y en la biblioteca la animación al pasar el ratón y el
 arrastre (las pruebas componen en la GPU sin ventana y la interfaz se revisó con capturas).
+
+## F9 — Grabación (en curso)
+
+- [x] Grabar a la vez la pantalla (entera, una región o una ventana), la cámara, el micrófono y el
+      audio del sistema, desde «Archivo → Grabar pantalla o cámara…» (Ctrl+Mayús+G). Cada fuente va
+      a su archivo (video `.mkv`, audio `.wav`) y al detener se colocan juntas al final de la línea
+      de tiempo, con la cámara en un recuadro sobre la pantalla. La pantalla usa
+      Windows.Graphics.Capture; la cámara, DirectShow; el audio del sistema, el bucle de WASAPI
+- [x] Reloj común: todos los archivos empiezan y duran lo mismo; el audio se ajusta al reloj del
+      equipo estirando como mucho un 0,3 % (los huecos del audio del sistema se rellenan con
+      silencio). En una simulación de 30 minutos con un dispositivo un 0,05 % rápido o un 0,1 % lento
+      la diferencia queda por debajo de 25 ms
+- [x] Cuenta regresiva, minimizar la aplicación, controles flotantes que no salen en la captura,
+      marcadores durante la grabación y atajos globales (Ctrl+Mayús+F9 detiene, Ctrl+Mayús+F10 marca)
+- [ ] Teleprompter
+- [ ] Anotaciones en vivo
+- [ ] Comprobar en el equipo real: grabar la pantalla, una cámara, el micrófono y el audio del
+      sistema, y la sincronía de una grabación de 30 minutos
+
+Límites conocidos: la conversión de color se hace en la CPU (con una imagen sintética, 1440p a 60 y
+4K a 30 se graban sin atraso en este equipo; falta medirlo con la pantalla real); no se compensa la
+diferencia de latencia entre dispositivos (unas centésimas de segundo); no hay pausa; la cámara se
+pide a 1280 × 720 y, si no los ofrece, usa su tamaño; el borde amarillo de captura puede verse en
+Windows 10.

@@ -28,7 +28,7 @@ endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Quick QuickControls2 ShaderTools Test)
 qt_standard_project_setup(REQUIRES 6.8)
 
-find_package(FFmpeg REQUIRED COMPONENTS avformat avcodec avutil swscale swresample avfilter)
+find_package(FFmpeg REQUIRED COMPONENTS avformat avcodec avutil swscale swresample avfilter avdevice)
 find_path(MINIAUDIO_INCLUDE_DIR miniaudio.h REQUIRED)
 include(OnnxRuntime)
 

@@ -29,6 +29,7 @@ ShortcutController::ShortcutController(QObject* parent) : QObject(parent)
         {"freeze", tr("Congelar fotograma"), edit, {"Shift+F"}},
         {"saveFrame", tr("Guardar fotograma como imagen"), file, {"Ctrl+Shift+E"}},
         {"voiceover", tr("Grabar voz en off"), edit, {"Ctrl+Shift+R"}},
+        {"record", tr("Grabar pantalla o cámara"), edit, {"Ctrl+Shift+G"}},
         {"marker", tr("Añadir marcador"), edit, {"Ctrl+M"}},
         {"nextMarker", tr("Marcador siguiente"), edit, {"Alt+Right"}},
         {"prevMarker", tr("Marcador anterior"), edit, {"Alt+Left"}},

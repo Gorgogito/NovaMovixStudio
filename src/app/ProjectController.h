@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ExportController.h"
+#include "RecordController.h"
 #include "TemplateStore.h"
 #include "TimelineModels.h"
 #include "VoiceoverController.h"
@@ -194,6 +195,8 @@ public:
     // --- Voz en off ---
     Q_PROPERTY(VoiceoverController* voiceover READ voiceover CONSTANT)
     VoiceoverController* voiceover() { return &m_voiceover; }
+    Q_PROPERTY(RecordController* recorder READ recorder CONSTANT)
+    RecordController* recorder() { return &m_recording; }
 
     // --- Fotogramas ---
     // Congela durante `seconds` el fotograma del cabezal del clip seleccionado (o del que se ve).
@@ -558,6 +561,7 @@ private:
     std::unique_ptr<movix::playback::TimelinePlayer> m_sourcePlayer;
     ExportController m_exporter;
     VoiceoverController m_voiceover{this};
+    RecordController m_recording{this};
     QString m_sourceName;
     QTimer m_autosaveTimer;
     uint64_t m_autosavedRevision = 0;

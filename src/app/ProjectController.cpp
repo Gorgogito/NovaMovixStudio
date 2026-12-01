@@ -174,6 +174,7 @@ void ProjectController::refresh()
 void ProjectController::resetTo(Project project, const QUrl& url)
 {
     m_voiceover.interrupt(); // la grabación pertenecía al proyecto anterior
+    m_recording.interrupt();
     m_player->pause();
     m_player->seek(0);
     m_selection.clear();
@@ -921,6 +922,7 @@ void ProjectController::discardAutosave()
 void ProjectController::shutdown()
 {
     m_voiceover.interrupt(); // lo grabado se conserva
+    m_recording.interrupt();
     cancelAnalysis();
     *m_proxyCancel = true; // un proxy a medias no debe retrasar el cierre
     m_player->pause();

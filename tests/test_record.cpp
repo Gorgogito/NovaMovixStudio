@@ -1,0 +1,512 @@
+// F9: grabación. Nunca se enciende el micrófono ni la cámara del equipo ni se graba la pantalla:
+// se usan fuentes sintéticas, dispositivos de audio virtuales y, en la prueba aparte de captura,
+// una ventana creada por la propia prueba.
+#include "ProjectController.h"
+#include "media/MediaInfo.h"
+#include "media/VideoDecoder.h"
+#include "record/AudioClock.h"
+#include "record/Recorder.h"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <QDir>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <random>
+#include <thread>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+using namespace movix;
+using namespace movix::core;
+using Catch::Approx;
+
+namespace {
+
+// Un dispositivo cuyo reloj va a `speed` veces el real, con bloques de 10 ms que llegan con un
+// temblor de ±`jitter` s. Devuelve la mayor diferencia (s) entre lo escrito y el tiempo.
+struct Simulation {
+    double worst = 0.0;
+    std::int64_t silence = 0;
+    std::int64_t written = 0;
+};
+Simulation simulate(double speed, double seconds, double jitter = 0.012)
+{
+    constexpr int rate = 48000, block = 480;
+    record::AudioClock clock(rate, 1);
+    std::mt19937 random(7);
+    std::uniform_real_distribution<double> noise(-jitter, jitter);
+    const std::vector<float> samples(block, 0.5f);
+    std::vector<float> out;
+    Simulation s;
+    std::int64_t initial = -1;
+    for (std::int64_t k = 1;; ++k) {
+        const double captured = double(k) * block / rate / speed; // cuándo termina de capturarse el bloque
+        if (captured > seconds)
+            break;
+        out.clear();
+        clock.push(samples.data(), block, captured + 0.02 + noise(random), out);
+        if (initial < 0)
+            initial = clock.silence();
+        if (captured > 5.0) // pasado el arranque
+            s.worst = std::max(s.worst, std::abs(double(clock.written()) / rate - (captured + 0.02)));
+    }
+    s.silence = clock.silence() - initial;
+    s.written = clock.written();
+    return s;
+}
+
+record::Settings synthetic(const QTemporaryDir& dir, const std::string& name)
+{
+    record::Settings s;
+    s.folder = (dir.path() + "/grabaciones ñ").toStdString();
+    s.name = name;
+    s.nullAudio = true;
+    return s;
+}
+
+record::CameraOptions testCamera(int w = 320, int h = 240)
+{
+    record::CameraOptions c;
+    c.format = "lavfi";
+    c.device = "testsrc2=size=" + std::to_string(w) + "x" + std::to_string(h) + ":rate=30,realtime";
+    return c;
+}
+
+int videoFrames(const std::string& path, int* width = nullptr, int* height = nullptr)
+{
+    media::VideoDecoder decoder;
+    REQUIRE(decoder.open(path, {.hardware = false}));
+    if (width)
+        *width = decoder.width();
+    if (height)
+        *height = decoder.height();
+    int n = 0;
+    while (decoder.decodeNext())
+        ++n;
+    return n;
+}
+
+#ifdef _WIN32
+// Una ventana propia de 320 × 240 de un color liso, con su hilo de mensajes.
+class TestWindow {
+public:
+    TestWindow()
+    {
+        m_thread = std::thread([this] { run(); });
+        while (!m_handle)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    }
+    ~TestWindow() { close(); }
+    std::uintptr_t id() const { return reinterpret_cast<std::uintptr_t>(m_handle.load()); }
+    void shrink() { m_shrink = true; } // a la mitad de alto
+    void close()
+    {
+        m_close = true;
+        if (m_thread.joinable())
+            m_thread.join();
+    }
+
+private:
+    void run()
+    {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = DefWindowProcW;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.lpszClassName = L"MovixPruebaGrabar";
+        wc.hbrBackground = CreateSolidBrush(RGB(220, 40, 90));
+        RegisterClassW(&wc);
+        HWND window = CreateWindowExW(WS_EX_NOACTIVATE, wc.lpszClassName, L"Prueba de grabación", WS_POPUP, 40, 40, 320, 240,
+                                      nullptr, nullptr, wc.hInstance, nullptr);
+        ShowWindow(window, SW_SHOWNOACTIVATE);
+        UpdateWindow(window);
+        m_handle = window;
+        bool shrunk = false;
+        while (!m_close) {
+            MSG message;
+            while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
+                DispatchMessageW(&message);
+            if (m_shrink && !shrunk) {
+                SetWindowPos(window, nullptr, 40, 40, 320, 120, SWP_NOZORDER | SWP_NOACTIVATE);
+                RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
+                shrunk = true;
+            }
+            Sleep(5);
+        }
+        DestroyWindow(window);
+        UnregisterClassW(wc.lpszClassName, wc.hInstance);
+    }
+
+    std::thread m_thread;
+    std::atomic<HWND> m_handle = nullptr;
+    std::atomic<bool> m_close = false;
+    std::atomic<bool> m_shrink = false;
+};
+#endif
+
+} // namespace
+
+TEST_CASE("F9: el audio de una grabación larga no se desfasa", "[f9][grabar]")
+{
+    // Media hora con un dispositivo un 0,05 % rápido o un 0,1 % lento: sin corregir serían 0,9 y
+    // 1,8 segundos de desfase.
+    for (double speed : {1.0, 1.0005, 0.999}) {
+        INFO(speed);
+        const Simulation s = simulate(speed, 1800.0);
+        CHECK(s.worst < 0.025);
+        CHECK(s.silence == 0); // se corrige estirando, sin huecos
+        CHECK(double(s.written) / 48000.0 == Approx(1800.02).margin(0.03));
+    }
+}
+
+TEST_CASE("F9: huecos, silencios y canales en el reloj de audio", "[f9][grabar]")
+{
+    record::AudioClock clock(1000, 2);
+    std::vector<float> out;
+    const std::vector<float> block{1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8, 9, -9, 10, -10};
+    // El primer bloque acaba a los 0,5 s: antes hay silencio.
+    clock.push(block.data(), 10, 0.5, out);
+    CHECK(clock.written() == 500);
+    CHECK(clock.silence() == 490);
+    REQUIRE(out.size() == 1000);
+    CHECK(out[2 * 490] == 1.0f);
+    CHECK(out[2 * 490 + 1] == -1.0f);
+    CHECK(out.back() == -10.0f);
+    // Seguidos: se copian tal cual.
+    out.clear();
+    clock.push(block.data(), 10, 0.51, out);
+    CHECK(out == block);
+    // Sin sonido durante 3 s (el audio del sistema no entrega nada): silencio hasta casi el momento.
+    out.clear();
+    clock.idle(3.5, out);
+    CHECK(clock.written() == 3250);
+    CHECK(std::all_of(out.begin(), out.end(), [](float v) { return v == 0.0f; }));
+    out.clear();
+    clock.idle(3.6, out); // poco: aún puede llegar
+    CHECK(out.empty());
+    // Vuelve el sonido: se coloca en su sitio.
+    clock.push(block.data(), 10, 3.7, out);
+    CHECK(clock.written() == 3700);
+    CHECK(out.back() == -10.0f);
+    out.clear();
+    clock.finish(4.0, out);
+    CHECK(clock.written() == 4000);
+    CHECK(out.size() == 600);
+}
+
+TEST_CASE("F9: grabar cámara, micrófono y sistema sincronizados", "[f9][grabar]")
+{
+    QTemporaryDir dir;
+    record::Settings s = synthetic(dir, "Prueba");
+    s.camera = testCamera();
+    s.microphone = "";
+    s.system = "";
+    s.videoCodec = "libx264";
+    record::Recorder recorder;
+    std::string error;
+    INFO(error);
+    REQUIRE(recorder.start(s, &error));
+    CHECK(recorder.isRecording());
+    CHECK_FALSE(recorder.start(s, &error));
+    std::this_thread::sleep_for(std::chrono::milliseconds(700));
+    recorder.addMarker();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1300));
+    CHECK(recorder.seconds() > 1.9);
+    CHECK(recorder.takeError().empty());
+    const record::Recording r = recorder.stop();
+    CHECK_FALSE(recorder.isRecording());
+    CHECK(r.warnings.empty());
+    CHECK(r.seconds > 1.9);
+    CHECK(r.seconds < 3.0);
+    REQUIRE(r.markers.size() == 1);
+    CHECK(r.markers[0] == Approx(0.7).margin(0.2));
+    REQUIRE(r.files.size() == 3);
+    for (const record::RecordedFile& f : r.files) {
+        INFO(f.path);
+        const auto info = media::probe(f.path);
+        REQUIRE(info);
+        // Todos duran lo mismo (a menos de dos fotogramas).
+        CHECK(double(info->duration) / kUsPerSecond == Approx(r.seconds).margin(0.07));
+        if (f.track == record::Track::Camera) {
+            int w = 0, h = 0;
+            CHECK(videoFrames(f.path, &w, &h) == Approx(r.seconds * 30).margin(1.01));
+            CHECK(w == 320);
+            CHECK(h == 240);
+        } else {
+            REQUIRE(info->audio);
+            CHECK(info->audio->channels == (f.track == record::Track::System ? 2 : 1));
+            CHECK(info->audio->sampleRate == 48000);
+        }
+    }
+    // El mismo nombre otra vez no sobrescribe.
+    CHECK_FALSE(recorder.start(s, &error));
+    CHECK(error.find("Ya existe") != std::string::npos);
+}
+
+TEST_CASE("F9: fallos y cancelación al grabar", "[f9][grabar]")
+{
+    QTemporaryDir dir;
+    record::Recorder recorder;
+    std::string error;
+    CHECK_FALSE(recorder.start(synthetic(dir, "nada"), &error));
+    CHECK_FALSE(error.empty());
+
+    // Una fuente que no se abre: no se graba nada ni quedan archivos.
+    record::Settings s = synthetic(dir, "mala");
+    s.microphone = "";
+    s.camera = testCamera();
+    s.camera->device = "esto_no_existe=1";
+    error.clear();
+    CHECK_FALSE(recorder.start(s, &error));
+    CHECK(error.find("cámara") != std::string::npos);
+    CHECK(QDir(QString::fromStdString(s.folder)).entryList(QDir::Files).isEmpty());
+
+    s.camera = testCamera();
+    s.name = "cancelada";
+    s.fps = 25;
+    REQUIRE(recorder.start(s, &error));
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    recorder.cancel();
+    CHECK_FALSE(recorder.isRecording());
+    CHECK(QDir(QString::fromStdString(s.folder)).entryList(QDir::Files).isEmpty());
+
+    // Enumerar no enciende nada.
+    CHECK_NOTHROW(record::cameras());
+    CHECK_NOTHROW(record::windows());
+}
+
+TEST_CASE("F9: grabar desde la aplicación y colocar en la línea de tiempo", "[app][f9][grabar]")
+{
+    QTemporaryDir dir;
+    qputenv("MOVIX_RECORDINGS_DIR", dir.path().toUtf8());
+    ProjectController project;
+    project.newProject();
+    RecordController& recorder = *project.recorder();
+    recorder.setTestSources(true);
+    QString error, notice;
+    QObject::connect(&project, &ProjectController::errorOccurred, [&](const QString& e) { error = e; });
+    QObject::connect(&project, &ProjectController::notice, [&](const QString& text) { notice = text; });
+    auto wait = [&](const QString& state) { return QTest::qWaitFor([&] { return recorder.state() == state; }, 15000); };
+    auto files = [&] { return QDir(dir.path()).entryList(QDir::Files); };
+    const QString camera = "testsrc2=size=640x360:rate=30,realtime";
+    const QVariantMap all{{"camera", camera}, {"microphone", true}, {"system", true}, {"fps", 30}, {"countdown", 1}};
+
+    CHECK_FALSE(recorder.sources()["microphones"].toStringList().isEmpty());
+    CHECK_FALSE(recorder.start({})); // nada elegido
+    CHECK_FALSE(error.isEmpty());
+    CHECK(recorder.state() == "idle");
+
+    REQUIRE(recorder.start(all));
+    CHECK(recorder.state() == "countdown");
+    CHECK_FALSE(recorder.start(all));
+    REQUIRE(wait("recording"));
+    QTest::qWait(600);
+    recorder.addMarker();
+    QTest::qWait(900);
+    CHECK(recorder.markerCount() == 1);
+    CHECK(recorder.seconds() > 1.3);
+    recorder.stop();
+    CHECK(recorder.state() == "idle");
+    CHECK(files().size() == 3);
+    {
+        const Project& p = project.project();
+        CHECK(p.validate());
+        REQUIRE(p.media.size() == 3);
+        // En un proyecto vacío toma el tamaño de la grabación.
+        CHECK(p.settings.width == 640);
+        CHECK(p.settings.height == 360);
+        REQUIRE(p.videoTracks[0].clips.size() == 1);
+        const Clip& video = p.videoTracks[0].clips[0];
+        CHECK(video.start == 0);
+        CHECK(video.transform.scale.value == 1.0); // sin pantalla, la cámara ocupa todo
+        std::vector<std::string> names;
+        for (const Track& t : p.audioTracks)
+            if (!t.clips.empty()) {
+                names.push_back(t.name);
+                CHECK(t.clips[0].start == 0);
+                CHECK(std::abs(t.clips[0].duration - video.duration) <= 1);
+            }
+        std::sort(names.begin(), names.end());
+        CHECK(names == std::vector<std::string>{"Audio del sistema", "Micrófono"});
+        REQUIRE(p.markers.size() == 1);
+        CHECK(double(p.markers[0].frame) / 30.0 == Approx(0.6).margin(0.25));
+    }
+    CHECK(notice.contains("Grabación"));
+
+    // La siguiente va a continuación, en las mismas pistas.
+    const FramePos end = project.project().duration();
+    REQUIRE(recorder.start({{"microphone", true}}));
+    REQUIRE(wait("recording"));
+    QTest::qWait(700);
+    recorder.stop();
+    {
+        const Project& p = project.project();
+        CHECK(p.media.size() == 4);
+        const auto track = std::find_if(p.audioTracks.begin(), p.audioTracks.end(),
+                                        [](const Track& t) { return t.name == "Micrófono"; });
+        REQUIRE(track != p.audioTracks.end());
+        REQUIRE(track->clips.size() == 2);
+        CHECK(track->clips[1].start == end);
+    }
+    project.undo(); // cada grabación es un paso
+    CHECK(project.project().media.size() == 3);
+
+    // Descartar borra los archivos, también mientras se prepara.
+    const qsizetype before = files().size();
+    REQUIRE(recorder.start({{"camera", camera}}));
+    REQUIRE(wait("recording"));
+    QTest::qWait(300);
+    recorder.cancel();
+    CHECK(recorder.state() == "idle");
+    CHECK(files().size() == before);
+    REQUIRE(recorder.start({{"camera", camera}}));
+    recorder.cancel();
+    QTest::qWait(300);
+    CHECK(recorder.state() == "idle");
+    CHECK(files().size() == before);
+    REQUIRE(recorder.start({{"microphone", true}, {"countdown", 5}}));
+    recorder.stop(); // en la cuenta regresiva, detener es cancelar
+    CHECK(recorder.state() == "idle");
+
+    // Abrir otro proyecto detiene la grabación y conserva los archivos.
+    REQUIRE(recorder.start({{"microphone", true}}));
+    REQUIRE(wait("recording"));
+    QTest::qWait(300);
+    project.newProject();
+    CHECK(recorder.state() == "idle");
+    CHECK(files().size() == before + 1);
+    CHECK(project.project().media.empty());
+
+    // Una fuente que no se puede abrir.
+    error.clear();
+    REQUIRE(recorder.start({{"camera", "esto_no_existe=1"}}));
+    REQUIRE(wait("idle"));
+    CHECK(error.contains("cámara"));
+    qunsetenv("MOVIX_RECORDINGS_DIR");
+}
+
+#ifdef _WIN32
+// Necesita un escritorio: se ejecuta aparte («movix_tests [.pantalla]»). Solo capta la ventana que
+// crea, que aparece unos segundos en la esquina de la pantalla.
+TEST_CASE("F9: capturar una ventana y una región de ella", "[.pantalla]")
+{
+    TestWindow window;
+
+    QTemporaryDir dir;
+    auto record = [&](const std::string& name, const record::ScreenOptions& screen, const std::string& codec, bool shrink) {
+        record::Settings s = synthetic(dir, name);
+        s.screen = screen;
+        s.videoCodec = codec;
+        record::Recorder recorder;
+        std::string error;
+        const bool started = recorder.start(s, &error);
+        INFO(error);
+        REQUIRE(started);
+        std::this_thread::sleep_for(std::chrono::milliseconds(700));
+        if (shrink)
+            window.shrink();
+        std::this_thread::sleep_for(std::chrono::milliseconds(800));
+        const record::Recording r = recorder.stop();
+        INFO((r.warnings.empty() ? std::string() : r.warnings.front()));
+        CHECK(r.warnings.empty());
+        REQUIRE(r.files.size() == 1);
+        // La imagen quieta se repite: el video tiene todos sus fotogramas.
+        CHECK(videoFrames(r.files[0].path) == Approx(r.seconds * 30).margin(1.01));
+        return r.files[0].path;
+    };
+    auto pixel = [](const std::string& path, double x, double y, double at) {
+        media::VideoDecoder decoder;
+        REQUIRE(decoder.open(path, {.hardware = false}));
+        std::shared_ptr<media::VideoFrame> frame;
+        while (auto next = decoder.decodeNext()) {
+            frame = next;
+            if (double(next->pts) / kUsPerSecond >= at)
+                break;
+        }
+        REQUIRE(frame);
+        const int px = int(x * (frame->width - 1)), py = int(y * (frame->height - 1));
+        // BT.709 de rango limitado a RGB.
+        const double Y = (frame->y[size_t(py) * size_t(frame->width) + size_t(px)] - 16) / 219.0;
+        const size_t chroma = size_t(py / 2) * size_t(frame->chromaWidth() * 2) + size_t(px / 2 * 2);
+        const double U = (frame->uv[chroma] - 128) / 224.0, V = (frame->uv[chroma + 1] - 128) / 224.0;
+        return std::array<double, 3>{255 * (Y + 1.5748 * V), 255 * (Y - 0.1873 * U - 0.4681 * V), 255 * (Y + 1.8556 * U)};
+    };
+
+    record::ScreenOptions screen;
+    screen.window = window.id();
+    screen.cursor = false;
+    for (const char* codec : {"libx264", ""}) { // por CPU y con la tarjeta gráfica si la hay
+        INFO(codec);
+        const std::string path = record(std::string("ventana") + codec, screen, codec, false);
+        int w = 0, h = 0;
+        videoFrames(path, &w, &h);
+        CHECK(w == 320);
+        CHECK(h == 240);
+        const auto color = pixel(path, 0.5, 0.5, 0.5);
+        CHECK(color[0] == Approx(220).margin(6));
+        CHECK(color[1] == Approx(40).margin(6));
+        CHECK(color[2] == Approx(90).margin(6));
+    }
+    record::ScreenOptions region = screen;
+    region.x = 0.25;
+    region.width = 0.5;
+    region.height = 0.5;
+    int w = 0, h = 0;
+    videoFrames(record("region", region, "libx264", false), &w, &h);
+    CHECK(w == 160);
+    CHECK(h == 120);
+
+    // La ventana se encoge a media altura: el video conserva su tamaño, con franjas negras.
+    const std::string path = record("encogida", screen, "libx264", true);
+    videoFrames(path, &w, &h);
+    CHECK(w == 320);
+    CHECK(h == 240);
+    CHECK(pixel(path, 0.5, 0.05, 1.3)[0] < 10);
+    CHECK(pixel(path, 0.5, 0.5, 1.3)[0] == Approx(220).margin(6));
+
+    window.close();
+    // Una ventana cerrada no se puede grabar.
+    record::Settings s = synthetic(dir, "cerrada");
+    s.screen = screen;
+    record::Recorder recorder;
+    std::string error;
+    CHECK_FALSE(recorder.start(s, &error));
+    CHECK_FALSE(error.empty());
+}
+TEST_CASE("F9: pantalla y cámara en la línea de tiempo", "[.pantalla]")
+{
+    TestWindow window;
+    QTemporaryDir dir;
+    qputenv("MOVIX_RECORDINGS_DIR", dir.path().toUtf8());
+    ProjectController project;
+    project.newProject();
+    RecordController& recorder = *project.recorder();
+    recorder.setTestSources(true);
+    REQUIRE(recorder.start({{"screen", true}, {"window", QString::number(qulonglong(window.id()))},
+                            {"camera", "testsrc2=size=640x360:rate=30,realtime"}}));
+    REQUIRE(QTest::qWaitFor([&] { return recorder.state() == "recording"; }, 15000));
+    QTest::qWait(800);
+    recorder.stop();
+    const Project& p = project.project();
+    CHECK(p.settings.width == 320); // la de la pantalla
+    CHECK(p.settings.height == 240);
+    REQUIRE(p.videoTracks.size() >= 2);
+    REQUIRE(p.videoTracks[0].clips.size() == 1);
+    REQUIRE(p.videoTracks[1].clips.size() == 1);
+    const Clip& camera = p.videoTracks[1].clips[0];
+    CHECK(camera.transform.scale.value == Approx(0.28));
+    // El recuadro (320 × 180 reducido) queda abajo a la derecha, con su margen.
+    CHECK(camera.transform.x.value * 320 + 320 * 0.28 / 2 == Approx(160 - 0.03 * 240));
+    CHECK(camera.transform.y.value * 240 + 180 * 0.28 / 2 == Approx(120 - 0.03 * 240));
+    qunsetenv("MOVIX_RECORDINGS_DIR");
+}
+#endif

@@ -15,6 +15,7 @@ qt_add_executable(MovixStudio WIN32
     OfxOverlayItem.h OfxOverlayItem.cpp
     ExportController.h ExportController.cpp
     VoiceoverController.h VoiceoverController.cpp
+    RecordController.h RecordController.cpp
     AiController.h AiController.cpp
     UpdateController.h UpdateController.cpp
     TemplateStore.h TemplateStore.cpp
@@ -73,6 +74,9 @@ qt_add_qml_module(MovixStudio
         qml/TransformOverlay.qml
         qml/DrawOverlay.qml
         qml/GraphicPanel.qml
+        qml/RecordDialog.qml
+        qml/RecordBar.qml
+        qml/RegionPicker.qml
         qml/ScopesPanel.qml
         qml/ColorPanel.qml
         qml/ColorWheel.qml
@@ -109,7 +113,7 @@ file(GLOB MOVIX_SCRIPTS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS s
 qt_add_resources(MovixStudio movix_scripts PREFIX / FILES ${MOVIX_SCRIPTS})
 
 target_link_libraries(MovixStudio PRIVATE
-    movix_core movix_engine movix_render movix_export movix_playback movix_ai
+    movix_core movix_engine movix_render movix_export movix_playback movix_record movix_ai
     Qt6::Gui Qt6::GuiPrivate Qt6::Quick Qt6::QuickControls2)
 
 # La interfaz está solo en español de Perú (las cadenas del código). Los textos propios de Qt
