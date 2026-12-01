@@ -337,8 +337,19 @@ public:
     Q_INVOKABLE void removeProxy(qint64 mediaId);
     QString proxyFolder() const;
 
-    // --- Efectos propios (ProjectControllerEffects.cpp) ---
+    // --- Biblioteca ---
 public:
+    // Favoritas («fx/<efecto>», «tr/<transición>»); se guardan en los ajustes.
+    Q_PROPERTY(QStringList favorites READ favorites NOTIFY favoritesChanged)
+    QStringList favorites() const;
+    Q_INVOKABLE void toggleFavorite(const QString& key);
+    // Añade el efecto a los clips de video seleccionados (un solo paso de deshacer).
+    Q_INVOKABLE bool addEffectToSelection(const QString& type);
+    // Efecto soltado en la línea de tiempo: al clip de esa pista en `frame` (o a toda la selección,
+    // si el clip forma parte de ella).
+    Q_INVOKABLE bool dropEffect(const QString& type, qint64 trackId, qint64 frame);
+
+    // --- Efectos propios (ProjectControllerEffects.cpp) ---public:
     // Catálogo: [{id, name, category}].
     Q_PROPERTY(QVariantList effectCatalog READ effectCatalog CONSTANT)
     QVariantList effectCatalog() const;
@@ -430,6 +441,7 @@ signals:
     void analysisChanged();
     void multicamViewChanged();
     void templatesChanged();
+    void favoritesChanged();
     void scriptsChanged();
     void ofxPluginsChanged();
     void ofxOverlayChanged();
@@ -470,6 +482,8 @@ private:
     bool m_proxyRunning = false;
     std::shared_ptr<std::atomic<bool>> m_proxyCancel = std::make_shared<std::atomic<bool>>(false);
     TemplateStore m_templates;
+    // Título de la plantilla preset (propia o del usuario); nullopt si no existe.
+    std::optional<TemplateStore::Title> titlePreset(int preset) const;
     QVariantList m_scripts;
     QUrl m_fileUrl;
     MediaListModel m_media;

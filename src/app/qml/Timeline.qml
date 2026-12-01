@@ -379,7 +379,8 @@ Rectangle {
                     id: drop
                     width: view.contentWidth
                     height: view.contentHeight
-                    keys: ["application/x-movix-media", "application/x-movix-title", "application/x-movix-generator", "application/x-movix-transition"]
+                    keys: ["application/x-movix-media", "application/x-movix-title", "application/x-movix-generator", "application/x-movix-transition",
+                           "application/x-movix-effect"]
                     property real frame: -1
                     property int row: -1
                     onPositionChanged: (d) => {
@@ -397,7 +398,10 @@ Rectangle {
                     }
                     onDropped: (d) => {
                         const trackId = timeline.trackIdAtRow(row)
-                        if (d.formats.indexOf("application/x-movix-transition") >= 0)
+                        if (d.formats.indexOf("application/x-movix-effect") >= 0)
+                            timeline.project.dropEffect(d.getDataAsString("application/x-movix-effect"), trackId,
+                                                        Math.max(0, Math.floor(d.x / timeline.pxPerFrame)))
+                        else if (d.formats.indexOf("application/x-movix-transition") >= 0)
                             timeline.project.dropTransition(d.getDataAsString("application/x-movix-transition"), trackId, frame)
                         else if (d.formats.indexOf("application/x-movix-title") >= 0)
                             timeline.project.addTitle(Number(d.getDataAsString("application/x-movix-title")),

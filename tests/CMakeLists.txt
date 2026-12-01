@@ -46,8 +46,10 @@ add_executable(movix_tests
     test_video_fix.cpp
     test_effects.cpp
     test_transitions.cpp
+    test_library.cpp
     ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.h ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.h ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.h ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.cpp
     # Controladores reales para las pruebas de integración de la IA (sin interfaz).
     ${PROJECT_SOURCE_DIR}/src/app/ProjectController.h ${PROJECT_SOURCE_DIR}/src/app/ProjectController.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ProjectControllerColor.cpp ${PROJECT_SOURCE_DIR}/src/app/ProjectControllerOfx.cpp

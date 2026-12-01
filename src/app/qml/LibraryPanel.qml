@@ -3,7 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MovixStudio
 
-// Biblioteca con pestañas: medios del proyecto, plantillas de título, transiciones y transcripción.
+// Biblioteca con pestañas: medios del proyecto, plantillas de título, efectos, transiciones y
+// transcripción.
 Rectangle {
     id: library
 
@@ -15,7 +16,7 @@ Rectangle {
     signal timelineRequested()
 
     // Hay palabras seleccionadas en la transcripción visible (la tecla Supr las corta).
-    readonly property bool wordSelectionActive: current === 3 && transcript.hasSelection
+    readonly property bool wordSelectionActive: current === 4 && transcript.hasSelection
     function deleteWordSelection() { transcript.deleteSelection() }
 
     color: Theme.surface
@@ -45,75 +46,6 @@ Rectangle {
         }
     }
 
-    // Tarjeta arrastrable de títulos y transiciones.
-    component LibraryCard: Rectangle {
-        id: card
-        property string label
-        property string mimeKey
-        property string mimeValue
-        property string glyph
-        property bool removable: false // plantilla del usuario: clic derecho para eliminarla
-        signal activated()
-        signal removeRequested()
-        implicitHeight: 74
-        radius: Theme.radius
-        color: hover.hovered ? Theme.surfaceHover : Theme.surfaceRaised
-        Drag.active: dragArea.drag.active
-        Drag.dragType: Drag.Automatic
-        Drag.supportedActions: Qt.CopyAction
-        Drag.mimeData: {
-            const m = {}
-            m[card.mimeKey] = card.mimeValue
-            return m
-        }
-        Column {
-            anchors.centerIn: parent
-            spacing: 6
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: card.glyph
-                color: Theme.accentHover
-                font.pixelSize: 22
-                font.bold: true
-            }
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(implicitWidth, card.width - 8)
-                elide: Text.ElideRight
-                text: card.label
-                color: Theme.text
-                font.pixelSize: Theme.fontSmall + 1
-            }
-        }
-        HoverHandler { id: hover }
-        MouseArea {
-            id: dragArea
-            anchors.fill: parent
-            drag.target: proxy
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onClicked: (mouse) => { if (mouse.button === Qt.RightButton && card.removable) cardMenu.popup() }
-            onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton) card.activated() }
-        }
-        Item { id: proxy }
-        Rectangle {
-            visible: card.removable
-            anchors.top: parent.top
-            anchors.right: parent.right
-            anchors.margins: 5
-            width: 6
-            height: 6
-            radius: 3
-            color: Theme.accent
-            ToolTip.visible: userHover.hovered
-            ToolTip.text: qsTr("Plantilla propia (clic derecho para eliminarla)")
-            HoverHandler { id: userHover }
-        }
-        Menu {
-            id: cardMenu
-            MenuItem { text: qsTr("Eliminar plantilla"); onTriggered: card.removeRequested() }
-        }
-    }
-
     property int current: 0
 
     ColumnLayout {
@@ -125,8 +57,9 @@ Rectangle {
             spacing: 0
             Tab { text: qsTr("Medios"); active: library.current === 0; onClicked: library.current = 0 }
             Tab { text: qsTr("Títulos"); active: library.current === 1; onClicked: library.current = 1 }
-            Tab { text: qsTr("Transiciones"); active: library.current === 2; onClicked: library.current = 2 }
-            Tab { text: qsTr("Texto"); active: library.current === 3; onClicked: library.current = 3 }
+            Tab { text: qsTr("Efectos"); active: library.current === 2; onClicked: library.current = 2 }
+            Tab { text: qsTr("Transiciones"); active: library.current === 3; onClicked: library.current = 3 }
+            Tab { text: qsTr("Texto"); active: library.current === 4; onClicked: library.current = 4 }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
 
@@ -141,156 +74,109 @@ Rectangle {
                 onPreviewRequested: (id) => library.previewRequested(id)
             }
 
-            ColumnLayout {
-                spacing: 8
-                Text {
-                    Layout.margins: 10
-                    Layout.bottomMargin: 0
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1 // que ajuste al panel en vez de ensancharlo
-                    wrapMode: Text.WordWrap
-                    text: qsTr("Arrastra un título a la línea de tiempo o haz doble clic para añadirlo en el cabezal. Guarda los tuyos como plantilla desde las propiedades de un título.")
-                    color: Theme.textMuted
-                    font.pixelSize: Theme.fontSmall + 1
-                }
-                GridLayout {
-                    Layout.margins: 10
-                    Layout.fillWidth: true
-                    columns: 2
-                    columnSpacing: 8
-                    rowSpacing: 8
-                    Repeater {
-                        model: library.project.titlePresets
-                        LibraryCard {
-                            required property var modelData
-                            required property int index
-                            Layout.fillWidth: true
-                            label: modelData.name
-                            glyph: "T"
-                            mimeKey: "application/x-movix-title"
-                            mimeValue: String(index)
-                            removable: modelData.user
-                            onActivated: library.project.addTitle(index)
-                            onRemoveRequested: library.project.removeTitleTemplate(index)
+            ScrollView {
+                id: titlesTab
+                contentWidth: availableWidth
+                clip: true
+
+                ColumnLayout {
+                    width: titlesTab.availableWidth
+                    spacing: 8
+                    Text {
+                        Layout.margins: 10
+                        Layout.bottomMargin: 0
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1 // que ajuste al panel en vez de ensancharlo
+                        wrapMode: Text.WordWrap
+                        text: qsTr("Arrastra un título a la línea de tiempo o haz doble clic para añadirlo en el cabezal. Guarda los tuyos como plantilla desde las propiedades de un título.")
+                        color: Theme.textMuted
+                        font.pixelSize: Theme.fontSmall + 1
+                    }
+                    GridLayout {
+                        Layout.margins: 10
+                        Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: 8
+                        rowSpacing: 8
+                        uniformCellWidths: true
+                        Repeater {
+                            model: library.project.titlePresets
+                            PreviewCard {
+                                required property var modelData
+                                required property int index
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                label: modelData.name
+                                preview: modelData.preview
+                                glyph: "T"
+                                mimeKey: "application/x-movix-title"
+                                mimeValue: String(index)
+                                removable: modelData.user
+                                onActivated: library.project.addTitle(index)
+                                onRemoveRequested: library.project.removeTitleTemplate(index)
+                            }
                         }
                     }
-                }
-                // Generadores OpenFX instalados (como los títulos: se arrastran o con doble clic).
-                Text {
-                    Layout.leftMargin: 10
-                    Layout.rightMargin: 10
-                    Layout.fillWidth: true
-                    visible: library.project.ofxGenerators.length > 0
-                    text: qsTr("Generadores OpenFX")
-                    color: Theme.textMuted
-                    font.pixelSize: Theme.fontSmall
-                    font.bold: true
-                }
-                GridLayout {
-                    Layout.leftMargin: 10
-                    Layout.rightMargin: 10
-                    Layout.fillWidth: true
-                    visible: library.project.ofxGenerators.length > 0
-                    columns: 2
-                    columnSpacing: 8
-                    rowSpacing: 8
-                    Repeater {
-                        model: library.project.ofxGenerators
-                        LibraryCard {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            label: modelData.label
-                            glyph: "✦"
-                            mimeKey: "application/x-movix-generator"
-                            mimeValue: modelData.id
-                            onActivated: library.project.addGenerator(modelData.id)
-                        }
-                    }
-                }
-                Item { Layout.fillHeight: true }
-            }
-
-            ColumnLayout {
-                id: transitionTab
-                spacing: 8
-
-                // Las propias y las de los plugins, filtradas por categoría y por nombre.
-                readonly property var all: library.project.transitionCatalog.concat(
-                    library.project.ofxTransitions.map(p => ({ type: "ofx:" + p.id, name: p.label, category: "OpenFX" })))
-                readonly property var categories: [qsTr("Todas")].concat(all.map(t => t.category).filter((c, i, list) => list.indexOf(c) === i))
-                readonly property var found: {
-                    const q = plain(transitionSearch.text.trim())
-                    const category = transitionCategory.currentIndex > 0 ? categories[transitionCategory.currentIndex] : ""
-                    return all.filter(t => (category === "" || t.category === category) && (q === "" || plain(t.name).indexOf(q) >= 0))
-                }
-                // Sin tildes ni mayúsculas, para buscar.
-                function plain(text) { return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") }
-                function glyphFor(category) {
-                    return { "Básicas": "◐", "Disolvencias": "◌", "Barridos": "▤", "Formas": "★", "Movimiento": "⇄", "3D": "◧",
-                             "Distorsión": "≋", "Luz": "☀", "Digital y retro": "▦" }[category] ?? "✦"
-                }
-
-                Text {
-                    Layout.margins: 10
-                    Layout.bottomMargin: 0
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1 // que ajuste al panel en vez de ensancharlo
-                    wrapMode: Text.WordWrap
-                    text: qsTr("Arrastra una transición al corte entre dos clips contiguos de la misma pista, o haz doble clic con el segundo seleccionado.")
-                    color: Theme.textMuted
-                    font.pixelSize: Theme.fontSmall + 1
-                }
-                RowLayout {
-                    Layout.leftMargin: 10
-                    Layout.rightMargin: 10
-                    Layout.fillWidth: true
-                    TextField {
-                        id: transitionSearch
+                    // Generadores OpenFX instalados (como los títulos: se arrastran o con doble clic).
+                    Text {
+                        Layout.leftMargin: 10
+                        Layout.rightMargin: 10
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        placeholderText: qsTr("Buscar")
+                        visible: library.project.ofxGenerators.length > 0
+                        text: qsTr("Generadores OpenFX")
+                        color: Theme.textMuted
+                        font.pixelSize: Theme.fontSmall
+                        font.bold: true
                     }
-                    ComboBox {
-                        id: transitionCategory
+                    GridLayout {
+                        Layout.leftMargin: 10
+                        Layout.rightMargin: 10
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        focusPolicy: Qt.NoFocus
-                        model: transitionTab.categories
-                    }
-                }
-                GridView {
-                    id: transitionGrid
-                    Layout.leftMargin: 10
-                    Layout.rightMargin: 2
-                    Layout.bottomMargin: 6
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    cellWidth: Math.floor((width - 8) / 2)
-                    cellHeight: 82
-                    model: transitionTab.found
-                    ScrollBar.vertical: ScrollBar {}
-                    delegate: Item {
-                        required property var modelData
-                        width: transitionGrid.cellWidth
-                        height: transitionGrid.cellHeight
-                        LibraryCard {
-                            width: parent.width - 8
-                            label: modelData.name
-                            glyph: transitionTab.glyphFor(modelData.category)
-                            mimeKey: "application/x-movix-transition"
-                            mimeValue: modelData.type
-                            // Doble clic: en el corte de entrada del clip seleccionado, si lo tiene.
-                            onActivated: {
-                                if (library.project.selection.length === 1)
-                                    library.project.setTransition(library.project.selection[0], modelData.type, 1.0)
+                        visible: library.project.ofxGenerators.length > 0
+                        columns: 2
+                        columnSpacing: 8
+                        rowSpacing: 8
+                        uniformCellWidths: true
+                        Repeater {
+                            model: library.project.ofxGenerators
+                            PreviewCard {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                label: modelData.label
+                                mimeKey: "application/x-movix-generator"
+                                mimeValue: modelData.id
+                                onActivated: library.project.addGenerator(modelData.id)
                             }
                         }
                     }
                 }
             }
 
+            CatalogBrowser {
+                project: library.project
+                hint: qsTr("Arrastra un efecto sobre un clip, o haz doble clic para añadirlo a los clips seleccionados. Se ajusta en la pestaña «Efectos» de las propiedades.")
+                mimeKey: "application/x-movix-effect"
+                items: library.project.effectCatalog.map(e => ({ key: "fx/" + e.id, value: e.id, name: e.name, category: e.category,
+                                                                 preview: "fx/" + e.id, glyph: "✦" }))
+                onActivated: (value) => library.project.addEffectToSelection(value)
+            }
+
+            CatalogBrowser {
+                project: library.project
+                hint: qsTr("Arrastra una transición al corte entre dos clips contiguos de la misma pista, o haz doble clic con el segundo seleccionado.")
+                mimeKey: "application/x-movix-transition"
+                // Las propias y las de los plugins OpenFX (estas sin miniatura).
+                items: library.project.transitionCatalog.map(t => ({ key: "tr/" + t.type, value: t.type, name: t.name, category: t.category,
+                                                                     preview: "tr/" + t.type, glyph: "◐" }))
+                       .concat(library.project.ofxTransitions.map(p => ({ key: "tr/ofx:" + p.id, value: "ofx:" + p.id, name: p.label,
+                                                                          category: "OpenFX", preview: "", glyph: "✦" })))
+                // Doble clic: en el corte de entrada del clip seleccionado, si lo tiene.
+                onActivated: (value) => {
+                    if (library.project.selection.length === 1)
+                        library.project.setTransition(library.project.selection[0], value, 1.0)
+                }
+            }
             TranscriptPanel {
                 id: transcript
                 ai: library.ai

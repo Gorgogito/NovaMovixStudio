@@ -5,6 +5,7 @@
 #include "ai/AudioSync.h"
 
 #include "EffectNames.h"
+#include "LibraryPreviews.h"
 
 #include "core/Edits.h"
 #include "core/Transitions.h"
@@ -1496,6 +1497,58 @@ bool ProjectController::setTransition(qint64 clipId, const QString& type, double
                  QStringLiteral("transition:%1").arg(clipId));
 }
 
+QStringList ProjectController::favorites() const
+{
+    return QSettings().value(QStringLiteral("biblioteca/favoritas")).toStringList();
+}
+
+void ProjectController::toggleFavorite(const QString& key)
+{
+    QStringList list = favorites();
+    if (!list.removeOne(key))
+        list.append(key);
+    QSettings().setValue(QStringLiteral("biblioteca/favoritas"), list);
+    emit favoritesChanged();
+}
+
+bool ProjectController::addEffectToSelection(const QString& type)
+{
+    std::vector<Id> clips;
+    for (const Id id : m_selection) {
+        const Track* t = project().trackOfClip(id);
+        if (t && t->kind == TrackKind::Video && !t->locked)
+            clips.push_back(id);
+    }
+    if (clips.empty()) {
+        emit notice(tr("Selecciona un clip de video o arrastra el efecto sobre él."));
+        return false;
+    }
+    const core::FxDef* def = core::findEffect(type.toStdString());
+    const QString name = def ? QString::fromStdString(def->name) : type;
+    return apply(tr("Añadir efecto «%1»").arg(name), [&](Project& p) {
+        bool any = false;
+        for (const Id id : clips)
+            any = edit::addEffect(p, id, type.toStdString()) >= 0 || any;
+        return any;
+    });
+}
+
+bool ProjectController::dropEffect(const QString& type, qint64 trackId, qint64 frame)
+{
+    const Track* t = project().findTrack(Id(trackId));
+    const Clip* c = t && t->kind == TrackKind::Video ? edit::clipAt(*t, frame) : nullptr;
+    if (!c) {
+        emit notice(tr("Suelta el efecto sobre un clip de video."));
+        return false;
+    }
+    if (std::find(m_selection.begin(), m_selection.end(), c->id) == m_selection.end()) {
+        m_selection = {c->id};
+        m_clips.sync(project(), m_selection);
+        emit selectionChanged();
+    }
+    return addEffectToSelection(type);
+}
+
 bool ProjectController::dropTransition(const QString& type, qint64 trackId, qint64 frame)
 {
     const Track* t = project().findTrack(Id(trackId));
@@ -1524,69 +1577,95 @@ bool ProjectController::dropTransition(const QString& type, qint64 trackId, qint
     return ok;
 }
 
+std::optional<TemplateStore::Title> ProjectController::titlePreset(int preset) const
+{
+    if (preset >= kBuiltinTitles) { // plantilla del usuario
+        const auto& titles = m_templates.titles();
+        if (preset - kBuiltinTitles >= int(titles.size()))
+            return std::nullopt;
+        return titles[size_t(preset - kBuiltinTitles)];
+    }
+    if (preset < 0)
+        return std::nullopt;
+    TemplateStore::Title t;
+    t.seconds = 5.0;
+    switch (preset) {
+    case 1: // rótulo inferior a la izquierda
+        t.name = tr("Rótulo inferior");
+        t.style.text = tr("Nombre Apellido").toStdString();
+        t.style.size = 0.06;
+        t.style.align = 0;
+        t.style.background = 0xB0101420;
+        t.x = -0.22;
+        t.y = 0.32;
+        break;
+    case 2:
+        t.name = tr("Título con fondo");
+        t.style.text = tr("Capítulo 1").toStdString();
+        t.style.size = 0.1;
+        t.style.background = 0xC07C6CFF;
+        break;
+    case 3: // subtítulo
+        t.name = tr("Subtítulo");
+        t.style.text = tr("Texto del subtítulo").toStdString();
+        t.style.size = 0.055;
+        t.style.bold = false;
+        t.style.outline = 0.08;
+        t.y = 0.38;
+        break;
+    default:
+        t.name = tr("Título");
+        t.style.text = tr("Título").toStdString();
+        break;
+    }
+    return t;
+}
+
 QVariantList ProjectController::titlePresets() const
 {
-    QVariantList list{
-        QVariantMap{{"name", tr("Título")}, {"text", tr("Título")}, {"user", false}},
-        QVariantMap{{"name", tr("Rótulo inferior")}, {"text", tr("Nombre Apellido")}, {"user", false}},
-        QVariantMap{{"name", tr("Título con fondo")}, {"text", tr("Capítulo 1")}, {"user", false}},
-        QVariantMap{{"name", tr("Subtítulo")}, {"text", tr("Texto del subtítulo")}, {"user", false}},
-    };
     static_assert(kBuiltinTitles == 4);
-    for (const TemplateStore::Title& t : m_templates.titles())
-        list.append(QVariantMap{{"name", t.name}, {"text", QString::fromStdString(t.style.text)}, {"user", true}});
+    QVariantList list;
+    const int count = kBuiltinTitles + int(m_templates.titles().size());
+    for (int i = 0; i < count; ++i) {
+        const TemplateStore::Title t = *titlePreset(i);
+        // Miniatura: el título sobre un lienzo pequeño, dos segundos con sus animaciones.
+        Project preview = Project::createDefault();
+        preview.settings.width = 2 * app::kPreviewWidth;
+        preview.settings.height = 2 * app::kPreviewHeight;
+        TitleStyle style = t.style; // las letras pequeñas se agrandan para que se lean
+        style.size *= std::clamp(0.12 / std::max(0.01, style.size), 1.0, 1.7);
+        const Id clip = edit::placeTitle(preview, preview.videoTracks[0].id, 0, 60, style);
+        if (Clip* c = preview.findClip(clip)) {
+            c->transform.x = t.x;
+            c->transform.y = t.y;
+            c->transform.scale = t.scale;
+            c->transform.rotation = t.rotation;
+            c->transform.opacity = t.opacity;
+        }
+        list.append(QVariantMap{{"name", t.name},
+                                {"text", QString::fromStdString(t.style.text)},
+                                {"user", i >= kBuiltinTitles},
+                                {"preview", QStringLiteral("title/") + app::titlePreviewData(preview)}});
+    }
     return list;
 }
 
 bool ProjectController::addTitle(int preset, qint64 trackId, qint64 frame)
 {
-    TitleStyle style;
+    const auto found = titlePreset(preset);
+    if (!found)
+        return false;
+    const auto& s = project().settings;
+    const TitleStyle style = found->style;
     Transform transform;
-    FramePos duration = project().settings.framesIn(5 * kUsPerSecond);
-    FramePos fadeIn = 0, fadeOut = 0;
-    if (preset >= kBuiltinTitles) { // plantilla del usuario
-        const auto& titles = m_templates.titles();
-        if (preset - kBuiltinTitles >= int(titles.size()))
-            return false;
-        const TemplateStore::Title& t = titles[size_t(preset - kBuiltinTitles)];
-        const auto& s = project().settings;
-        style = t.style;
-        transform.x = t.x;
-        transform.y = t.y;
-        transform.scale = t.scale;
-        transform.rotation = t.rotation;
-        transform.opacity = t.opacity;
-        duration = std::max<FramePos>(1, s.framesIn(TimeUs(t.seconds * kUsPerSecond)));
-        fadeIn = std::min(duration, s.timeToFrame(TimeUs(t.fadeIn * kUsPerSecond)));
-        fadeOut = std::min(duration - fadeIn, s.timeToFrame(TimeUs(t.fadeOut * kUsPerSecond)));
-    }
-    switch (preset < kBuiltinTitles ? preset : -1) {
-    case -1:
-        break;
-    case 1: // rótulo inferior a la izquierda
-        style.text = tr("Nombre Apellido").toStdString();
-        style.size = 0.06;
-        style.align = 0;
-        style.background = 0xB0101420;
-        transform.x = -0.22;
-        transform.y = 0.32;
-        break;
-    case 2:
-        style.text = tr("Capítulo 1").toStdString();
-        style.size = 0.1;
-        style.background = 0xC07C6CFF;
-        break;
-    case 3: // subtítulo
-        style.text = tr("Texto del subtítulo").toStdString();
-        style.size = 0.055;
-        style.bold = false;
-        style.outline = 0.08;
-        transform.y = 0.38;
-        break;
-    default:
-        style.text = tr("Título").toStdString();
-        break;
-    }
+    transform.x = found->x;
+    transform.y = found->y;
+    transform.scale = found->scale;
+    transform.rotation = found->rotation;
+    transform.opacity = found->opacity;
+    const FramePos duration = std::max<FramePos>(1, s.framesIn(TimeUs(found->seconds * kUsPerSecond)));
+    const FramePos fadeIn = std::min(duration, s.timeToFrame(TimeUs(found->fadeIn * kUsPerSecond)));
+    const FramePos fadeOut = std::min(duration - fadeIn, s.timeToFrame(TimeUs(found->fadeOut * kUsPerSecond)));
     const FramePos at = frame >= 0 ? frame : m_player->positionFrame();
     // Pista: la indicada o la superior si está libre en ese tramo; si no, una nueva encima de
     // todo (un título debajo de otro video quedaría tapado).

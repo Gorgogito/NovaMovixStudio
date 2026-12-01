@@ -167,5 +167,9 @@ struct TransitionSpan {
 TransitionSpan transitionSpan(const TransitionIn& t);
 // Primer fotograma de la transición de entrada del clip (el 0 de los keyframes de una OpenFX).
 FramePos transitionStart(const Clip& c);
+// Efecto de una transición propia con avance `t` (0..1) sobre la capa saliente y la entrante, y
+// cuáles hay que dibujar. Las OpenFX y las de la GPU no cambian las capas.
+void applyTransition(TransitionType type, double t, VideoLayer& outgoing, VideoLayer& incoming, bool& drawOutgoing,
+                     bool& drawIncoming);
 
 } // namespace movix::core

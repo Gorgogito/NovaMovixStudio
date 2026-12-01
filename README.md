@@ -16,6 +16,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
   apilables, con keyframes y buscador, en la pestaña «Efectos» de cada clip.
 - **90 transiciones nuevas** en la GPU (de la colección libre *gl-transitions*), con búsqueda y
   categorías en la biblioteca.
+- **Biblioteca nueva** con miniaturas animadas de efectos, transiciones y títulos, **favoritas** y
+  arrastrar efectos sobre los clips.
 
 **Novedades de la 0.5.0**
 - **Voz en off** grabada sobre la línea de tiempo.

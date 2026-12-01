@@ -8,6 +8,7 @@ qt_add_executable(MovixStudio WIN32
     EffectNames.h
     ColorWheelProvider.h
     ThumbnailProvider.h ThumbnailProvider.cpp
+    LibraryPreviews.h LibraryPreviews.cpp
     Waveform.h Waveform.cpp
     TimelineModels.h TimelineModels.cpp
     ProjectController.h ProjectController.cpp ProjectControllerColor.cpp ProjectControllerOfx.cpp ProjectControllerEffects.cpp
@@ -76,6 +77,8 @@ qt_add_qml_module(MovixStudio
         qml/CurveEditor.qml
         qml/EffectsPanel.qml
         qml/ClipEffects.qml
+        qml/PreviewCard.qml
+        qml/CatalogBrowser.qml
         qml/SliderRow.qml
         qml/SubtitlesDialog.qml
         qml/ModelsDialog.qml

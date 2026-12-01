@@ -170,6 +170,8 @@ void applyTextAnimation(const ProjectSettings& s, const TitleStyle& style, Frame
     apply(style.animOut, double(duration - rel) / double(frames));
 }
 
+} // namespace
+
 // Aplica el efecto de transición con progreso t ∈ (0, 1) a la capa saliente (a) y la entrante (b).
 // Devuelve qué capas deben dibujarse.
 void applyTransition(TransitionType type, double t, VideoLayer& a, VideoLayer& b, bool& drawA, bool& drawB)
@@ -213,8 +215,6 @@ void applyTransition(TransitionType type, double t, VideoLayer& a, VideoLayer& b
         break;
     }
 }
-
-} // namespace
 
 MulticamGrid multicamGridFor(int angles)
 {

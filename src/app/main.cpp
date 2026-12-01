@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "ColorWheelProvider.h"
+#include "LibraryPreviews.h"
 #include "ThumbnailProvider.h"
 
 #include <QCommandLineParser>
@@ -40,6 +41,7 @@ int main(int argc, char* argv[])
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("thumbs"), new ThumbnailProvider); // el motor toma la propiedad
     engine.addImageProvider(QStringLiteral("colorwheel"), new ColorWheelProvider);
+    engine.addImageProvider(QStringLiteral("library"), new movix::app::LibraryPreviewProvider);
 
     QCommandLineParser parser;
     parser.addHelpOption();

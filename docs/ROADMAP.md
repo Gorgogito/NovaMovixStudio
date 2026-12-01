@@ -576,8 +576,11 @@ ya no envía el fin de flujo: empuja silencio hasta recuperar toda la salida ret
       la vista. `scripts/importar-transiciones.ps1` incorpora más. Cuestan hasta unos 10 ms por
       fotograma a 1080p en una RTX 3050. `.mxproj` v15; en OTIO viajan solo entre copias de Nova
       MovixStudio (otros editores ven una transición genérica). Sus parámetros quedan en los valores
-      por defecto y en la biblioteca aún no tienen miniatura
-- [ ] Biblioteca nueva: miniaturas animadas, favoritos y búsqueda; arrastrar efectos a los clips
+      por defecto
+- [x] Biblioteca nueva: pestaña de efectos y miniaturas en efectos, transiciones y títulos,
+      calculadas en la GPU al verlas (con el mismo compositor que el video) y animadas al pasar el
+      ratón; favoritas y búsqueda por categoría; los efectos se arrastran a un clip o se añaden con
+      doble clic a toda la selección. Las OpenFX no tienen miniatura
 - [ ] Capas de ajuste y track matte
 - [ ] Animaciones de entrada, salida y combinadas para cualquier clip
 - [ ] Editor de curvas Bézier y desenfoque de movimiento
@@ -585,5 +588,6 @@ ya no envía el fin de flujo: empuja silencio hasta recuperar toda la salida ret
 - [ ] Formas, trazados, pantalla dividida y stickers animados
 - [ ] Probar efectos OpenFX libres (p. ej. openfx-misc)
 
-Pendiente de comprobar en la aplicación real: los efectos en el visor y al exportar con material
-propio (las pruebas componen en la GPU sin ventana y la interfaz se revisó con una captura).
+Pendiente de comprobar en la aplicación real: los efectos y transiciones en el visor y al exportar
+con material propio, y en la biblioteca la animación al pasar el ratón y el arrastre (las pruebas
+componen en la GPU sin ventana y la interfaz se revisó con capturas).
