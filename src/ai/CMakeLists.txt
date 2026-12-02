@@ -38,6 +38,7 @@ add_library(movix_ai STATIC
     PlanarTrack.h PlanarTrack.cpp
     Spelling.h Spelling.cpp
     ImageTags.h ImageTags.cpp
+    SkinParse.h SkinParse.cpp
 )
 
 # Etiquetas de contenido: nombres y vectores de CLIP (los genera tools/make_clip_labels.py).

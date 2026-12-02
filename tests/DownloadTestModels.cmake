@@ -26,6 +26,8 @@ set(MODELS
     "opus-mt-en-es/vocab.json|https://huggingface.co/Xenova/opus-mt-en-es/resolve/4b002a4c7edd54a7ced58877258b87f7efd3f892/vocab.json|b074b4cca0036ade5a39ea97faabd534e1015482c480fc2cb02c6481983eb163"
     # CLIP ViT-B/32, codificador de imagen (etiquetas por contenido).
     "clip-vit-b32-vision/model.onnx|https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/onnx/vision_model_quantized.onnx|583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299"
+    # BiSeNet ResNet18 (piel de la cara para el retoque).
+    "face-parsing-resnet18/model.onnx|https://github.com/yakhyo/face-parsing/releases/download/v0.0.2/resnet18.onnx|0d9bd318e46987c3bdbfacae9e2c0f461cae1c6ac6ea6d43bbe541a91727e33f"
     # Diccionarios Hunspell de LibreOffice (ortografía).
     "dict-es-pe/es_PE.dic|https://raw.githubusercontent.com/LibreOffice/dictionaries/79195b017e6d70151337856c59e7d13d311d6630/es/es_PE.dic|1d810a0a319fee329000538cf4df76621bb71228172558b87490f8b9c19b9d75"
     "dict-es-pe/es_PE.aff|https://raw.githubusercontent.com/LibreOffice/dictionaries/79195b017e6d70151337856c59e7d13d311d6630/es/es_PE.aff|d966cb748e4a688ed75ec84b50c0835ac438e5325ee4fce703a093794f9cba7e"

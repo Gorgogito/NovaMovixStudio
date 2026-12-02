@@ -102,6 +102,8 @@ AiController::AiController(QObject* parent)
             what = tr("Buscando el ritmo de «%1»…");
         else if (m_task == Task::Scenes)
             what = tr("Buscando cambios de escena en «%1»…");
+        else if (m_task == Task::Faces && stage == QLatin1String("skin"))
+            what = tr("Separando la piel en «%1»…");
         else if (m_task == Task::Faces)
             what = tr("Buscando caras en «%1»…");
         else
@@ -343,6 +345,12 @@ void AiController::continueTask()
             request["type"] = QLatin1String(ai::protocol::kDetectFaces);
             request["model"] = ai::modelPath(*detector);
             request["still"] = still;
+            // Retoque: el modelo que separa la piel y dónde dejar su mapa.
+            if (m_faceMode == 1) {
+                request["skinModel"] = ai::modelPath(*ai::findModel(ai::skinModel()));
+                request["skinOutput"] = QDir::toNativeSeparators(generatedFolder() + QLatin1Char('/') + QFileInfo(m_current.path).completeBaseName()
+                                                                 + QStringLiteral(" - piel %1.mp4").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"))));
+            }
             // Lo que se ve del clip, con medio segundo de margen a cada lado.
             request["from"] = qint64(std::max<TimeUs>(0, m_clip.shownFrom - 500'000));
             request["to"] = qint64(m_clip.shownTo + 500'000);
@@ -768,6 +776,11 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
             if (m_faceMode >= 0)
                 found.mode = m_faceMode == 1 ? FaceMode::Retouch : FaceMode::Pixelate;
             retouch = found.mode == FaceMode::Retouch;
+            if (retouch && result.contains("skin")) {
+                const QJsonObject skin = result["skin"].toObject();
+                found.skinPath = QDir::toNativeSeparators(skin["output"].toString()).toStdString();
+                found.skinStart = skin["start"].toInteger();
+            }
             ok = m_project->applyEdit(retouch ? tr("Retocar caras") : tr("Pixelar caras"), [&](Project& p) { return edit::setFaceBlur(p, m_clip.clipId, found); });
         }
         finishTask();
@@ -1225,7 +1238,10 @@ void AiController::startFaces()
     m_clip = *ctx;
     const MediaItem* m = m_project->project().findMedia(c->mediaId);
     std::tie(m_clip.shownFrom, m_clip.shownTo) = shownSourceRange(m_project->project().settings, *t, *c, m->duration);
-    startTask(Task::Faces, {{m->id, QString::fromStdString(m->path), QString::fromStdString(m->name)}}, {ai::faceModel()});
+    QStringList models{ai::faceModel()};
+    if (m_faceMode == 1)
+        models << ai::skinModel();
+    startTask(Task::Faces, {{m->id, QString::fromStdString(m->path), QString::fromStdString(m->name)}}, models);
 }
 
 void AiController::markBeats()

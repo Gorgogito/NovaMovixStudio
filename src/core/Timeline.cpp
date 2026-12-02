@@ -211,6 +211,8 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
         l.faceMode = c.faces->mode;
         l.faceSmooth = c.faces->smooth;
         l.faceShine = c.faces->shine;
+        l.faceSkin = c.faces->skinPath;
+        l.faceSkinStart = c.faces->skinStart;
     }
     if (c.relight.active() && l.media)
         l.relight = &c.relight;

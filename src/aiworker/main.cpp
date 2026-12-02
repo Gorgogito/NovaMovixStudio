@@ -4,6 +4,7 @@
 #include "ai/Beats.h"
 #include "ai/Depth.h"
 #include "ai/Faces.h"
+#include "ai/SkinParse.h"
 #include "ai/Inpaint.h"
 #include "ai/Onnx.h"
 #include "ai/Scenes.h"
@@ -172,13 +173,22 @@ void runJob(Queue& queue, const QJsonObject& job)
         const bool ok = job["still"].toBool()
             ? ai::analyzeStillFaces(modelPath, mediaPath, *data, &error)
             : ai::analyzeFaces(modelPath, mediaPath, job["from"].toInteger(), job["to"].toInteger(), *data, &error,
-                               progressIn(0.0, 1.0, "detect"), canceled);
+                               progressIn(0.0, job.contains("skinModel") ? 0.5 : 1.0, "detect"), canceled);
         if (!ok)
             return fail(error);
         core::FaceBlur faces;
         faces.data = core::FaceDataRef(std::shared_ptr<const core::FaceData>(std::move(data)));
         QJsonObject e = event(id, "result");
         e["faces"] = core::facesToJson(faces);
+        // Retoque: además, un mapa de la piel de esas caras en todo el tramo.
+        if (job.contains("skinModel") && !faces.data->tracks.empty()) {
+            ai::MatteResult skin;
+            if (!ai::analyzeSkin(job["skinModel"].toString().toStdString(), mediaPath, faces, job["from"].toInteger(), job["to"].toInteger(),
+                                 job["skinOutput"].toString().toStdString(), skin, &error, progressIn(0.5, 1.0, "skin"), canceled,
+                                 job["still"].toBool()))
+                return fail(error);
+            e["skin"] = QJsonObject{{"output", QString::fromStdString(skin.output)}, {"start", qint64(skin.start)}};
+        }
         send(e);
     } else if (type == QLatin1String(ai::protocol::kDetectBeats)) {
         ai::BeatResult beats;

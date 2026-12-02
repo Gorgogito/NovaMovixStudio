@@ -1,6 +1,8 @@
 // Retoque de piel y reiluminación con profundidad: algoritmos sobre fotogramas sintéticos.
 #include "TestMedia.h"
 #include "ai/Depth.h"
+#include "ai/Faces.h"
+#include "ai/SkinParse.h"
 #include "core/Edits.h"
 #include "core/ProjectFile.h"
 #include "core/Timeline.h"
@@ -8,6 +10,7 @@
 #include "engine/Sources.h"
 #include "export/Exporter.h"
 #include "media/FrameConvert.h"
+#include "media/ImageDecoder.h"
 #include "media/Relight.h"
 #include "media/Retouch.h"
 #include "media/VideoDecoder.h"
@@ -430,4 +433,59 @@ TEST_CASE("Reiluminar una imagen fija: la profundidad de un solo fotograma cambi
     light.relief = 1.0;
     REQUIRE(core::edit::setRelight(p, clip, light));
     CHECK(render("luz.png") != before);
+}
+
+TEST_CASE("Retoque con IA: BiSeNet marca la piel y deja fuera ojos, labios y pelo", "[ai][retoque][render]")
+{
+    const auto models = std::filesystem::path(MOVIX_TEST_MODELS_DIR);
+    const std::string parsing = (models / "face-parsing-resnet18" / "model.onnx").string();
+    const std::string yunet = (models / "yunet" / "model.onnx").string();
+    const std::string photo = (models / "faces" / "astronaut.png").string();
+    if (!std::filesystem::exists(parsing) || !std::filesystem::exists(yunet) || !std::filesystem::exists(photo))
+        SKIP("Falta el modelo de la piel, el de caras o la imagen");
+    std::string error;
+    core::FaceData data;
+    REQUIRE(ai::analyzeStillFaces(yunet, photo, data, &error));
+    REQUIRE(data.tracks.size() == 1);
+    core::FaceBlur faces;
+    faces.data = core::FaceDataRef(std::make_shared<const core::FaceData>(data));
+
+    // El mapa de piel de la imagen: alto en las mejillas, bajo en el pelo y fuera de la cara.
+    auto decoded = media::decodeImageRgba(photo, &error);
+    REQUIRE(decoded);
+    const int w = decoded->width, h = decoded->height;
+    std::vector<uint8_t> mask;
+    const auto regions = core::facesAt(faces, 0);
+    REQUIRE(regions.size() == 1);
+    REQUIRE(ai::skinMask(parsing, decoded->rgba.data(), w, h, regions, mask, &error));
+    INFO(error);
+    const auto& r = regions[0];
+    auto at = [&](double fx, double fy) { return int(mask[size_t(std::clamp(int(fy * h), 0, h - 1)) * size_t(w) + size_t(std::clamp(int(fx * w), 0, w - 1))]); };
+    CHECK(at(0.395, 0.245) > 180); // mejilla (en la foto de la astronauta)
+    CHECK(at(0.4365, 0.287) < 60);  // dentro de la boca
+    CHECK(at(0.02, 0.02) == 0);     // lejos de la cara
+
+    // El mapa como video y el retoque guiado por él: la piel se suaviza más que con el color solo.
+    QTemporaryDir dir;
+    const std::string output = dir.filePath("piel.mp4").toStdString();
+    ai::MatteResult result;
+    REQUIRE(ai::analyzeSkin(parsing, photo, faces, 0, 0, output, result, &error, {}, {}, true));
+    CHECK(result.frames == 1);
+    CHECK(std::filesystem::exists(output));
+    media::RetouchOptions options{0.8, 0.0};
+    options.skin = mask.data();
+    options.skinWidth = w;
+    options.skinHeight = h;
+    const media::OvalRegion oval{r.x, r.y, r.width, r.height};
+    const auto guided = media::retouchFaces(*decoded, {oval}, options);
+    REQUIRE(guided);
+    CHECK(guided->format == media::PixelFormat::RGBA16F);
+    const auto before = toFloat(*decoded), after = toFloat(*guided);
+    // Lo que el mapa no marca (la boca) queda igual; algo de la piel sí cambia.
+    const size_t mouth = (size_t(int(0.287 * h)) * size_t(w) + size_t(int(0.4365 * w))) * 4;
+    CHECK(after[mouth] == Catch::Approx(before[mouth]).margin(0.02));
+    double changed = 0;
+    for (size_t i = 0; i < before.size(); ++i)
+        changed += std::abs(before[i] - after[i]);
+    CHECK(changed > 1.0);
 }

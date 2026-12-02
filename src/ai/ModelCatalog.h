@@ -26,6 +26,7 @@ enum class ModelTask {
     Inpainting,    // relleno de huecos para borrar objetos: LaMa (ONNX)
     Depth,         // profundidad para reiluminar: Depth Anything V2 Small (ONNX)
     Dictionary,    // corrección ortográfica: diccionarios Hunspell de LibreOffice
+    SkinParsing,   // piel de la cara píxel a píxel para el retoque: BiSeNet (ONNX)
     Tagging,       // etiquetas por el contenido de la imagen: CLIP ViT-B/32 (ONNX)
 };
 
@@ -64,6 +65,7 @@ QString faceModel();
 QString inpaintModel();
 QString depthModel();
 QString tagModel();
+QString skinModel();
 // Modelo de traducción de `from` a `to` ("es", "en"); vacío si no hay.
 QString translationModel(const QString& from, const QString& to);
 // Diccionario ortográfico de un idioma ("es", "en"); vacío si no hay.

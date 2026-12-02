@@ -220,39 +220,47 @@ std::shared_ptr<const media::VideoFrame> VideoSources::frame(const core::VideoLa
     return relightFrame(layer, hideFaces(layer, std::move(result)));
 }
 
+const VideoSources::CachedDepth* VideoSources::grayFrame(std::uint64_t key, const std::string& path, TimeUs time)
+{
+    Entry& e = m_readers[key];
+    e.lastUse = ++m_tick;
+    if (!e.reader || e.path != path) {
+        e.reader = std::make_unique<VideoReader>();
+        e.path = path;
+        e.failed = !e.reader->open(e.path, m_hardware);
+    }
+    if (e.failed)
+        return nullptr;
+    const auto gray = e.reader->frameAt(time);
+    if (!gray || gray->format == media::PixelFormat::RGBA || gray->y.empty())
+        return nullptr;
+    CachedDepth& cached = m_depthCache[key];
+    if (cached.frame != gray) {
+        cached.frame = gray;
+        cached.width = gray->width;
+        cached.height = gray->height;
+        cached.depth.resize(size_t(cached.width) * size_t(cached.height));
+        const int bytes = gray->format == media::PixelFormat::P016 ? 2 : 1;
+        for (size_t i = 0; i < cached.depth.size(); ++i) {
+            int y = gray->y[i * bytes + (bytes - 1)];
+            if (!gray->fullRange)
+                y = std::clamp((y - 16) * 255 / 219, 0, 255);
+            cached.depth[i] = uint8_t(y);
+        }
+    }
+    return &cached;
+}
+
 std::shared_ptr<const media::VideoFrame> VideoSources::relightFrame(const core::VideoLayer& layer,
                                                                     std::shared_ptr<const media::VideoFrame> frame)
 {
     if (!frame || !layer.relight)
         return frame;
     const core::Relight& r = *layer.relight;
-    const std::uint64_t key = layer.instance ^ 0xD1B54A32D192ED03ull;
-    Entry& e = m_readers[key];
-    e.lastUse = ++m_tick;
-    if (!e.reader || e.path != r.path) {
-        e.reader = std::make_unique<VideoReader>();
-        e.path = r.path;
-        e.failed = !e.reader->open(e.path, m_hardware);
-    }
-    if (e.failed)
+    const CachedDepth* cachedDepth = grayFrame(layer.instance ^ 0xD1B54A32D192ED03ull, r.path, std::max<TimeUs>(0, layer.sourceTime - r.start));
+    if (!cachedDepth)
         return frame;
-    const auto depthFrame = e.reader->frameAt(std::max<TimeUs>(0, layer.sourceTime - r.start));
-    if (!depthFrame || depthFrame->format == media::PixelFormat::RGBA || depthFrame->y.empty())
-        return frame;
-    CachedDepth& cached = m_depthCache[key];
-    if (cached.frame != depthFrame) {
-        cached.frame = depthFrame;
-        cached.width = depthFrame->width;
-        cached.height = depthFrame->height;
-        cached.depth.resize(size_t(cached.width) * size_t(cached.height));
-        const int bytes = depthFrame->format == media::PixelFormat::P016 ? 2 : 1;
-        for (size_t i = 0; i < cached.depth.size(); ++i) {
-            int y = depthFrame->y[i * bytes + (bytes - 1)];
-            if (!depthFrame->fullRange)
-                y = std::clamp((y - 16) * 255 / 219, 0, 255);
-            cached.depth[i] = uint8_t(y);
-        }
-    }
+    const CachedDepth& cached = *cachedDepth;
     if (frame->onGpu())
         frame = media::downloadGpuFrame(*frame);
     if (!frame)
@@ -280,8 +288,18 @@ std::shared_ptr<const media::VideoFrame> VideoSources::hideFaces(const core::Vid
     std::vector<media::OvalRegion> regions;
     for (const core::FaceRegion& r : layer.faces)
         regions.push_back({r.x, r.y, r.width, r.height});
-    if (layer.faceMode == core::FaceMode::Retouch)
-        return media::retouchFaces(*frame, regions, {layer.faceSmooth, layer.faceShine});
+    if (layer.faceMode == core::FaceMode::Retouch) {
+        media::RetouchOptions o;
+        o.smooth = layer.faceSmooth;
+        o.shine = layer.faceShine;
+        if (!layer.faceSkin.empty())
+            if (const CachedDepth* skin = grayFrame(layer.instance ^ 0x5A17C0DE5EEDBEEFull, layer.faceSkin, std::max<TimeUs>(0, layer.sourceTime - layer.faceSkinStart))) {
+                o.skin = skin->depth.data();
+                o.skinWidth = skin->width;
+                o.skinHeight = skin->height;
+            }
+        return media::retouchFaces(*frame, regions, o);
+    }
     return media::pixelate(*frame, regions, layer.faceBlocks);
 }
 

@@ -280,6 +280,17 @@ const std::vector<ModelInfo>& modelCatalog()
                            "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299", 89117001)};
         list.push_back(clip);
 
+        ModelInfo skin;
+        skin.id = QStringLiteral("face-parsing-resnet18");
+        skin.task = ModelTask::SkinParsing;
+        skin.name = QStringLiteral("BiSeNet ResNet18 (partes de la cara)");
+        skin.description = QCoreApplication::translate("ModelCatalog", "Distingue la piel de los ojos, labios, pelo y barba para retocarla con precisión.");
+        skin.license = QStringLiteral("MIT");
+        skin.folder = skin.id;
+        skin.files = {file("model.onnx", QStringLiteral("https://github.com/yakhyo/face-parsing/releases/download/v0.0.2/resnet18.onnx"),
+                           "0d9bd318e46987c3bdbfacae9e2c0f461cae1c6ac6ea6d43bbe541a91727e33f", 53205364)};
+        list.push_back(skin);
+
         ModelInfo sam;
         sam.id = QStringLiteral("sam2-tiny");
         sam.task = ModelTask::Segmentation;
@@ -357,6 +368,11 @@ QString dictionaryModel(const QString& language)
 QString tagModel()
 {
     return QStringLiteral("clip-vit-b32-vision");
+}
+
+QString skinModel()
+{
+    return QStringLiteral("face-parsing-resnet18");
 }
 
 QString depthModel()

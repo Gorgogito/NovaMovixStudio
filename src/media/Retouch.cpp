@@ -53,6 +53,24 @@ void retouchOne(std::vector<float>& px, int w, int h, const OvalRegion& r, const
         std::copy_n(at(x0, y0 + y), size_t(bw) * 4, src.begin() + std::ptrdiff_t(size_t(y) * size_t(bw) * 4));
     auto s = [&](int x, int y) { return src.data() + (size_t(y) * size_t(bw) + size_t(x)) * 4; };
 
+    // Mapa de piel de la IA en esta caja (muestreo bilineal si su tamaño no coincide con el del fotograma).
+    std::vector<float> skinBox;
+    if (o.skin && o.skinWidth > 0 && o.skinHeight > 0) {
+        skinBox.resize(size_t(bw) * size_t(bh));
+        for (int y = 0; y < bh; ++y) {
+            const double fy = std::clamp((y0 + y + 0.5) * o.skinHeight / h - 0.5, 0.0, double(o.skinHeight - 1));
+            const int ya = int(fy), yb = std::min(ya + 1, o.skinHeight - 1);
+            const float wy = float(fy - ya);
+            for (int x = 0; x < bw; ++x) {
+                const double fx = std::clamp((x0 + x + 0.5) * o.skinWidth / w - 0.5, 0.0, double(o.skinWidth - 1));
+                const int xa = int(fx), xb = std::min(xa + 1, o.skinWidth - 1);
+                const float wx = float(fx - xa);
+                auto m = [&](int xx, int yy) { return float(o.skin[size_t(yy) * size_t(o.skinWidth) + size_t(xx)]); };
+                skinBox[size_t(y) * size_t(bw) + size_t(x)] = ((m(xa, ya) * (1 - wx) + m(xb, ya) * wx) * (1 - wy) + (m(xa, yb) * (1 - wx) + m(xb, yb) * wx) * wy) / 255.0f;
+            }
+        }
+    }
+
     // Luminancia del entorno amplio (desenfoque de caja): lo que la supera es un brillo.
     std::vector<float> wide(size_t(bw) * size_t(bh)), tmp(wide.size());
     for (int y = 0; y < bh; ++y)
@@ -85,7 +103,7 @@ void retouchOne(std::vector<float>& px, int w, int h, const OvalRegion& r, const
             if (feather <= 0.0f)
                 continue;
             const float* c = s(x, y);
-            const float m = feather * skinness(c);
+            const float m = feather * (skinBox.empty() ? skinness(c) : skinBox[size_t(y) * size_t(bw) + size_t(x)]);
             if (m <= 0.0f)
                 continue;
             // Filtro bilateral con muestras cada `step` píxeles.
@@ -98,7 +116,8 @@ void retouchOne(std::vector<float>& px, int w, int h, const OvalRegion& r, const
                     const float ds = float(i * i + j * j) / (2 * sigmaS * sigmaS);
                     const float dr = ((q[0] - c[0]) * (q[0] - c[0]) + (q[1] - c[1]) * (q[1] - c[1]) + (q[2] - c[2]) * (q[2] - c[2])) /
                                      (2 * sigmaR * sigmaR);
-                    const float wgt = std::exp(-ds - dr);
+                    // Con el mapa de la IA, lo que no es piel (pelo, ojos, labios) apenas cuenta.
+                    const float wgt = std::exp(-ds - dr) * (skinBox.empty() ? 1.0f : 0.05f + 0.95f * skinBox[size_t(yy) * size_t(bw) + size_t(xx)]);
                     for (int k = 0; k < 3; ++k)
                         sum[k] += q[k] * wgt;
                     wsum += wgt;

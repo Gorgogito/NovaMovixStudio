@@ -3,6 +3,7 @@
 #include "media/Time.h"
 
 #include <memory>
+#include <string>
 #include <vector>
 
 // Caras que se ocultan con un mosaico: dónde está cada una en el medio, según un análisis, y cómo
@@ -46,6 +47,9 @@ struct FaceBlur {
     FaceMode mode = FaceMode::Pixelate;
     double smooth = 0.6; // retoque: suavizado de la piel (0..1)
     double shine = 0.5;  // retoque: reducción de brillos (0..1)
+    // Mapa de piel (video en grises: la luma es cuánto es piel) hecho con IA; vacío = se adivina por el color.
+    std::string skinPath;
+    TimeUs skinStart = 0; // instante del medio del primer fotograma del mapa
     std::vector<int> excluded; // caras (índices de data->tracks) que no se tapan
     int blocks = 7;            // cuadros del mosaico a lo ancho de la cara (menos = más oculta)
     double margin = 0.3;       // cuánto más grande que la cara es la zona tapada

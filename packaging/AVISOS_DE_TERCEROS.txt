@@ -72,6 +72,10 @@ descargarlo.
 Detector de caras YuNet (OpenCV Zoo, models/face_detection_yunet), licencia MIT,
 Copyright (c) 2020 Shiqi Yu <shiqi.yu@gmail.com>. Entrenado con el conjunto de datos WIDER Face.
 
+Modelo de segmentación de la cara BiSeNet (ResNet18), de yakhyo/face-parsing (github.com/yakhyo/face-parsing),
+licencia MIT. Se entrenó con CelebAMask-HQ, un conjunto de datos de uso solo para investigación no comercial:
+si se distribuye esta aplicación con fines comerciales, ese modelo debe sustituirse.
+
 Modelo de etiquetas CLIP ViT-B/32 (Learning Transferable Visual Models From Natural Language
 Supervision), licencia MIT, Copyright (c) 2021 OpenAI. Pesos ONNX de Transformers.js
 (huggingface.co/Xenova/clip-vit-base-patch32). Los vectores de las etiquetas incluidos en la aplicación

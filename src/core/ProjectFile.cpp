@@ -652,8 +652,16 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
             o["trackMatte"] = QLatin1String(kTrackMatteNames[int(c.trackMatte)]);
         if (c.motionBlur > 0)
             o["motionBlur"] = c.motionBlur;
-        if (c.faces)
-            o["faces"] = facesToJson(*c.faces);
+        if (c.faces) {
+            QJsonObject faces = facesToJson(*c.faces);
+            if (!c.faces->skinPath.empty()) {
+                const QString path = QString::fromStdString(c.faces->skinPath);
+                faces["skin"] = QJsonObject{{"path", QDir::fromNativeSeparators(path)},
+                                            {"relativePath", projectDir.relativeFilePath(path)},
+                                            {"start", qint64(c.faces->skinStart)}};
+            }
+            o["faces"] = faces;
+        }
         if (c.transitionIn.active()) {
             QJsonObject ti{{"type", QLatin1String(kTransitionNames[int(c.transitionIn.type)])}, {"duration", qint64(c.transitionIn.duration)}};
             if (c.transitionIn.type == TransitionType::Ofx)
@@ -840,8 +848,22 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
             clip.adjustment = c["adjustment"].toBool();
         clip.trackMatte = enumFromName(c["trackMatte"].toString(), kTrackMatteNames, TrackMatte::None);
         clip.motionBlur = std::clamp(c["motionBlur"].toDouble(0.0), 0.0, kMaxMotionBlur);
-        if (c.contains("faces"))
+        if (c.contains("faces")) {
             clip.faces = facesFromJson(c["faces"].toObject());
+            if (c["faces"].toObject().contains("skin")) {
+                const QJsonObject m = c["faces"].toObject()["skin"].toObject();
+                QString path = m["path"].toString();
+                if (!QFileInfo::exists(path)) {
+                    const QString relative = projectDir.absoluteFilePath(m["relativePath"].toString());
+                    if (QFileInfo::exists(relative))
+                        path = QDir::cleanPath(relative);
+                    else if (!missing.contains(QDir::toNativeSeparators(path)))
+                        missing.append(QDir::toNativeSeparators(path));
+                }
+                clip.faces->skinPath = QDir::toNativeSeparators(path).toStdString();
+                clip.faces->skinStart = m["start"].toInteger();
+            }
+        }
         if (c.contains("transitionIn")) {
             const QJsonObject ti = c["transitionIn"].toObject();
             clip.transitionIn.type = enumFromName(ti["type"].toString(), kTransitionNames, TransitionType::None);

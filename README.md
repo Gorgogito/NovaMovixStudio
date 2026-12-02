@@ -30,7 +30,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 - **Color local**: con el recorte por IA, el color se aplica solo al sujeto o solo al fondo.
 - **Borrar objetos**: un clic sobre el objeto y la IA lo sigue y rellena el hueco en todo el clip.
 - **Visión nocturna**: un botón en el panel Color aclara una toma oscura y reduce el ruido.
-- **Retoque de piel**: suaviza la piel y baja los brillos en las caras detectadas.
+- **Retoque de piel**: suaviza la piel y baja los brillos en las caras detectadas; la IA separa la piel de ojos, labios y pelo para no tocarlos.
 - **Reiluminar**: una luz virtual (dirección, altura, intensidad y color) sobre el relieve que la IA
   estima de cada fotograma.
 - **Etiquetas por contenido**: la IA reconoce playas, perros, coches… en tus medios y los puedes

@@ -788,7 +788,17 @@ Windows 10.
       vibrar un poco entre fotogramas, se aplica en la CPU (la vista previa puede ir más lenta con
       fotogramas grandes) (las imágenes fijas se admiten desde después)
 - [x] Reiluminación de imágenes fijas: la profundidad de una imagen es un video de un solo fotograma
-- [ ] Retoque de piel con IA (no hecho: el actual es un filtro; haría falta otro modelo)
+- [x] Retoque de piel con IA («IA → Retocar caras»): BiSeNet ResNet18 de yakhyo/face-parsing (MIT, ONNX,
+      53 MB, se descarga al primer uso) separa píxel a píxel la piel (con nariz y orejas) de ojos,
+      cejas, labios, pelo y fondo en cada cara detectada, durante todo el clip. El mapa se guarda como
+      un video en grises junto al proyecto (como la profundidad de la reiluminación) y el retoque
+      (suavizado que conserva bordes y reducción de brillos) solo actúa donde el mapa marca piel y no
+      mezcla pelo ni labios con ella. Sin el mapa (retoques anteriores o si se cambia de pixelar a
+      retocar en el panel) sigue valiendo el filtro por color de piel. Sigue siendo un retoque con
+      filtros guiado por IA: no rehace la cara. Límites: el modelo se entrenó con CelebAMask-HQ
+      (investigación no comercial; ver AVISOS); caras muy pequeñas, de perfil o tapadas dan un mapa
+      peor; el mapa de cada fotograma se calcula por separado, sin suavizado en el tiempo; tarda más
+      que el filtro solo
 - [x] Clips cortos automáticos («IA → Clips cortos automáticos…», con un clip largo con audio
       seleccionado): busca los mejores tramos de 15 a 90 s (hasta 10) según lo que suena (cuánto se
       habla, con qué fuerza y cuánto varía) y, si el medio está transcrito, cuántas palabras se dicen.

@@ -102,6 +102,8 @@ struct VideoLayer {
     int faceBlocks = 7;
     FaceMode faceMode = FaceMode::Pixelate;
     double faceSmooth = 0.6, faceShine = 0.5;
+    std::string faceSkin; // mapa de piel del retoque (video en grises) y su instante inicial
+    TimeUs faceSkinStart = 0;
     // Reiluminación con profundidad (la imagen se necesita en memoria); el instante del mapa es el de `sourceTime`.
     const Relight* relight = nullptr;
     // Clavado a un plano: esquinas de la capa en el lienzo (fracciones) si `pinned`; sustituye a la transformación.
