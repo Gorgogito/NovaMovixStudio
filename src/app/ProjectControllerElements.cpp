@@ -385,6 +385,21 @@ void ProjectController::removeRelight(qint64 clipId)
     apply(tr("Quitar la reiluminación"), [&](Project& p) { return edit::setRelight(p, Id(clipId), r); });
 }
 
+void ProjectController::setPinEnabled(qint64 clipId, bool enabled)
+{
+    const Clip* c = project().findClip(Id(clipId));
+    if (!c)
+        return;
+    PlanarPin pin = c->pin;
+    pin.enabled = enabled;
+    apply(enabled ? tr("Clavar al plano") : tr("Soltar del plano"), [&](Project& p) { return edit::setPlanarPin(p, Id(clipId), pin); });
+}
+
+void ProjectController::removePin(qint64 clipId)
+{
+    apply(tr("Quitar el seguimiento de plano"), [&](Project& p) { return edit::setPlanarPin(p, Id(clipId), PlanarPin{}); });
+}
+
 void ProjectController::removeFaceBlur(qint64 clipId)
 {
     apply(tr("Quitar el pixelado de caras"), [&](Project& p) { return edit::setFaceBlur(p, Id(clipId), std::nullopt); });

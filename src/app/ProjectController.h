@@ -458,6 +458,9 @@ public:
     // Reiluminación del clip. values: {enabled, azimuth, elevation, intensity, relief, color}.
     Q_INVOKABLE void setRelightOptions(qint64 clipId, const QVariantMap& values);
     Q_INVOKABLE void removeRelight(qint64 clipId);
+    // Clavado a un plano seguido (ver AiController::trackPlane): activarlo o quitarlo.
+    Q_INVOKABLE void setPinEnabled(qint64 clipId, bool enabled);
+    Q_INVOKABLE void removePin(qint64 clipId);
     // Caras pixeladas o retocadas del clip. values: {enabled, blocks, margin, smooth, shine}.
     Q_INVOKABLE void setFaceOptions(qint64 clipId, const QVariantMap& values);
     Q_INVOKABLE void setFaceHidden(qint64 clipId, int index, bool hidden); // `hidden`: si se tapa

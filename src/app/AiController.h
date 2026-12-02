@@ -123,6 +123,9 @@ public:
     // imágenes) se mueven con ella. Con `scaleRotation`, la máscara y los clips adjuntos también
     // crecen y giran con el objeto.
     Q_INVOKABLE void trackMotion(bool scaleRotation = false);
+    // Seguimiento planar: el clip de imagen o video seleccionado (con el cabezal sobre él) se clava al
+    // plano que ocupa sobre el clip de video de debajo, y lo acompaña con perspectiva hasta el final.
+    Q_INVOKABLE void trackPlane();
     // Cambia el formato del proyecto (aspect: "9:16", "1:1" o "4:5") y anima la posición del clip
     // seleccionado para que su sujeto quede centrado.
     // Reencuadre a otra relación de aspecto ("9:16", "1:1", "4:5", "16:9"...): el clip elegido sigue
@@ -163,7 +166,7 @@ signals:
 private:
     enum class Task {
         None, Download, Transcribe, Silences, Duck, Beats, Scenes, Speak, Translate, Separate, Matte, Upscale, SlowMotion, Track,
-        Reframe, Faces, Erase, Depth
+        Reframe, Faces, Erase, Depth, Plane
     };
     // Clip sobre el que se analiza (pulsos, escenas) y cómo se lleva su tiempo a la línea de tiempo.
     struct ClipContext {
@@ -247,6 +250,7 @@ private:
     int m_factor = 2;
     movix::core::FramePos m_trackStartRel = 0; // fotograma (relativo al clip) donde empieza el seguimiento
     bool m_trackScaleRotation = false;
+    movix::core::Id m_planeBackground = movix::core::kNoId; // clip de debajo, el que se sigue
     QString m_aspect;
     bool m_reframeZoom = false;
     void startVideoJob(Task task, const QString& modelId, const char* type, const QString& suffix, int factor);

@@ -214,6 +214,10 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
     }
     if (c.relight.active() && l.media && !l.media->isStill)
         l.relight = &c.relight;
+    if (c.pin.active() && !c.adjustment) {
+        l.pinned = true;
+        l.pin = c.pin.at(rel);
+    }
     if (!c.ofx.empty() && !c.adjustment)
         l.ofx = &c.ofx;
     l.clipFrame = rel;

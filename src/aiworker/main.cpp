@@ -10,6 +10,7 @@
 #include "ai/Separation.h"
 #include "ai/Translate.h"
 #include "ai/Tts.h"
+#include "ai/PlanarTrack.h"
 #include "ai/Tracking.h"
 #include "ai/VideoAi.h"
 #include "ai/Vision.h"
@@ -291,6 +292,30 @@ void runJob(Queue& queue, const QJsonObject& job)
         e["height"] = video.height;
         e["fps"] = video.fps;
         e["frames"] = video.frames;
+        send(e);
+    } else if (type == QLatin1String(ai::protocol::kTrackPlane)) {
+        const QJsonArray q = job["quad"].toArray();
+        if (q.size() != 8)
+            return fail("Faltan las esquinas del plano.");
+        ai::PlaneQuad start;
+        for (int i = 0; i < 4; ++i) {
+            start.x[size_t(i)] = q.at(2 * i).toDouble();
+            start.y[size_t(i)] = q.at(2 * i + 1).toDouble();
+        }
+        std::vector<ai::PlaneKey> keys;
+        if (!ai::trackPlane(mediaPath, job["from"].toInteger(), job["to"].toInteger(), start, keys, &error,
+                            progressIn(0.0, 1.0, "track"), canceled))
+            return fail(error);
+        QJsonArray list;
+        for (const ai::PlaneKey& k : keys) {
+            QJsonArray a{qint64(k.time)};
+            for (size_t i = 0; i < 4; ++i)
+                a.append(k.quad.x[i]), a.append(k.quad.y[i]);
+            a.append(double(k.confidence));
+            list.append(a);
+        }
+        QJsonObject e = event(id, "result");
+        e["points"] = list;
         send(e);
     } else if (type == QLatin1String(ai::protocol::kTrack) || type == QLatin1String(ai::protocol::kSubjectCenters)) {
         std::vector<ai::TrackPoint> points;

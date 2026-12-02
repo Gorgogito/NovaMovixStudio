@@ -702,6 +702,16 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
                                        {"relief", r.relief},
                                        {"color", qint64(r.color)}};
         }
+        if (!c.pin.keys.empty()) {
+            QJsonArray keys;
+            for (const PinKey& k : c.pin.keys) {
+                QJsonArray corners;
+                for (double v : k.corners)
+                    corners.append(v);
+                keys.append(QJsonObject{{"frame", qint64(k.frame)}, {"corners", corners}});
+            }
+            o["pin"] = QJsonObject{{"enabled", c.pin.enabled}, {"keys", keys}};
+        }
         if (c.chromaKey != ChromaKey{}) {
             const ChromaKey& k = c.chromaKey;
             o["chromaKey"] = QJsonObject{{"enabled", k.enabled},
@@ -902,6 +912,21 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
             r.intensity = std::clamp(m["intensity"].toDouble(def.intensity), -1.0, 1.0);
             r.relief = std::clamp(m["relief"].toDouble(def.relief), 0.0, 1.0);
             r.color = std::uint32_t(m["color"].toInteger(qint64(def.color)));
+        }
+        if (c.contains("pin")) {
+            const QJsonObject m = c["pin"].toObject();
+            clip.pin.enabled = m["enabled"].toBool(true);
+            for (const QJsonValue& kv : m["keys"].toArray()) {
+                const QJsonObject ko = kv.toObject();
+                const QJsonArray corners = ko["corners"].toArray();
+                if (corners.size() != 8)
+                    continue;
+                PinKey key;
+                key.frame = ko["frame"].toInteger();
+                for (int i = 0; i < 8; ++i)
+                    key.corners[size_t(i)] = corners[i].toDouble();
+                clip.pin.keys.push_back(key);
+            }
         }
         if (c.contains("chromaKey")) {
             const QJsonObject k = c["chromaKey"].toObject();

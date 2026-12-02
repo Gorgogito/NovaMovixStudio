@@ -39,7 +39,7 @@ namespace movix::core {
 // Versión 22 (F10): caras pixeladas.
 // Versión 23: los videos se ven con su orientación (las medidas de los medios son las ya giradas).
 // Versión 24: etiquetas de los medios.
-// Versión 25 (F10): retoque de caras y reiluminación con un mapa de profundidad.
+// Versión 25 (F10): retoque de caras, reiluminación con un mapa de profundidad y clavado a un plano seguido.
 inline constexpr int kProjectFormatVersion = 25;
 inline constexpr int kOrientationFormatVersion = 23;
 inline constexpr const char* kProjectExtension = "mxproj";

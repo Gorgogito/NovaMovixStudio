@@ -147,6 +147,23 @@ struct Relight {
     bool operator==(const Relight&) const = default;
 };
 
+// Clavado de un clip a un plano (seguimiento planar): sus cuatro esquinas, en fracciones del lienzo
+// (y hacia abajo; arriba-izquierda, arriba-derecha, abajo-derecha, abajo-izquierda), en cada fotograma
+// medido. Con él la imagen del clip se deforma con perspectiva hasta llenar ese cuadrilátero.
+struct PinKey {
+    std::int64_t frame = 0; // fotograma dentro del clip
+    std::array<double, 8> corners{}; // x0, y0, x1, y1, x2, y2, x3, y3
+    bool operator==(const PinKey&) const = default;
+};
+struct PlanarPin {
+    bool enabled = true;
+    std::vector<PinKey> keys; // por fotograma creciente
+    bool active() const { return enabled && !keys.empty(); }
+    // Esquinas en el fotograma `frame` del clip (interpoladas; antes y después de las claves, las más cercanas).
+    std::array<double, 8> at(std::int64_t frame) const;
+    bool operator==(const PlanarPin&) const = default;
+};
+
 // Efecto OpenFX de un clip (plugin de terceros, ver ofx/OfxHost.h): el plugin y los valores de sus
 // parámetros, cada componente animable (los keyframes de un parámetro están en los mismos
 // fotogramas en todos sus componentes); los que faltan toman su valor por defecto. Se aplican en

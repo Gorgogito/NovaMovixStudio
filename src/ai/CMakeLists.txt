@@ -32,6 +32,7 @@ add_library(movix_ai STATIC
     Highlights.h Highlights.cpp
     Inpaint.h Inpaint.cpp
     Depth.h Depth.cpp
+    PlanarTrack.h PlanarTrack.cpp
 )
 
 target_include_directories(movix_ai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)

@@ -780,4 +780,15 @@ Windows 10.
       tiempo, cada una con un marcador «Corto N», en un solo paso de deshacer. El original no cambia.
       Sin modelo de IA: no entiende el contenido, solo el audio, así que un tramo muy hablado pero
       aburrido puntúa alto. Límite: clips a velocidad normal
-- [ ] Seguimiento planar
+- [x] Seguimiento planar («IA → Pegar a un plano que se mueve», o el panel «Pegar a un plano» de la
+      pestaña Clip): se coloca un clip de imagen o de video sobre una pantalla, un cartel o una pared de
+      un video de debajo, se pone el cabezal ahí y el programa sigue ese plano hasta el final del clip
+      (Lucas–Kanade con una homografía de ocho parámetros, de menor a mayor resolución, tolerante a
+      cambios de brillo y con un a priori que evita estirar o inclinar el plano donde la textura no lo
+      fija) y deforma el clip con perspectiva para que lo acompañe. Las esquinas se guardan por
+      fotograma (se reparten bien al dividir el clip y con cambios de velocidad del fondo). Se puede
+      desactivar, quitar y volver a seguir desde otro punto. Sin modelo de IA. Límites: el plano debe
+      tener textura y no taparse ni girar mucho (la plantilla no se adapta: si se pierde, avisa y se
+      divide el clip para seguir desde otra parte); el clip pegado no usa su posición, escala ni giro; el
+      fondo debe ser un video (no una imagen) en una pista inferior; no hay tiradores de esquinas en el
+      visor; no se admiten títulos ni formas

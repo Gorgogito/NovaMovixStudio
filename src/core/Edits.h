@@ -290,6 +290,9 @@ bool setFaceBlur(Project& p, Id clipId, std::optional<FaceBlur> faces);
 // Pone (con ruta de profundidad) o cambia la reiluminación de un clip de video; con una ruta vacía la quita.
 bool setRelight(Project& p, Id clipId, const Relight& relight);
 
+// Pone, cambia o quita (sin claves) el clavado de un clip a un plano seguido.
+bool setPlanarPin(Project& p, Id clipId, const PlanarPin& pin);
+
 // Montaje al ritmo: reparte los clips de video (o imágenes, títulos…) de `clipIds` en los tramos
 // que dejan los pulsos `beats` (fotogramas), con un corte cada `beatsPerCut` pulsos. Cada clip se
 // usa por trozos consecutivos de lo que tenga recortado; con `repeat` se repiten por turnos hasta

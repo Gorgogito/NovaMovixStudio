@@ -1,6 +1,7 @@
 #include "render/Compositor.h"
 
 #include "color/Hdr.h"
+#include "core/Homography.h"
 #include "media/ColorMatrix.h"
 #include "render/EffectPlan.h"
 
@@ -127,6 +128,35 @@ QMatrix4x4 placement(QRhi* rhi, QPointF c, QSizeF half, double rotationDeg, QSiz
     m.rotate(float(rotationDeg), 0.0f, 0.0f, 1.0f); // con y hacia abajo, positivo = horario
     m.scale(float(half.width()), float(-half.height())); // la parte superior del rectángulo (v = 0) arriba
     return m;
+}
+
+// Colocación de una capa clavada a un plano: lleva el rectángulo de la capa a las cuatro esquinas dadas
+// (fracciones del lienzo `canvas`, en píxeles del destino), con perspectiva. La coordenada w que sale
+// de la homografía hace que la textura se interpole bien en el cuadrilátero.
+QMatrix4x4 pinPlacement(QRhi* rhi, const QRectF& canvas, const std::array<double, 8>& c, QSize target)
+{
+    std::array<double, 4> x, y;
+    for (size_t i = 0; i < 4; ++i) {
+        x[i] = canvas.left() + c[2 * i] * canvas.width();
+        y[i] = canvas.top() + c[2 * i + 1] * canvas.height();
+    }
+    const core::Mat3 h = core::squareToQuad(x, y);
+    // (px, py, 1) del rectángulo de -1 a 1 (y hacia arriba) → (s, t, 1) del cuadrado unidad (t hacia abajo).
+    const core::Mat3 a = {0.5, 0.0, 0.5, 0.0, -0.5, 0.5, 0.0, 0.0, 1.0};
+    const core::Mat3 g = core::multiply(h, a);
+    const double tw = target.width(), th = target.height();
+    double rows[4][3];
+    for (int k = 0; k < 3; ++k) {
+        rows[0][k] = 2.0 / tw * g[size_t(k)] - g[size_t(6 + k)];
+        rows[1][k] = -2.0 / th * g[size_t(3 + k)] + g[size_t(6 + k)];
+        rows[2][k] = 0.0;
+        rows[3][k] = g[size_t(6 + k)];
+    }
+    QMatrix4x4 m(float(rows[0][0]), float(rows[0][1]), 0.0f, float(rows[0][2]),
+                 float(rows[1][0]), float(rows[1][1]), 0.0f, float(rows[1][2]),
+                 0.0f, 0.0f, 1.0f, 0.0f,
+                 float(rows[3][0]), float(rows[3][1]), 0.0f, float(rows[3][2]));
+    return rhi->clipSpaceCorrMatrix() * m;
 }
 
 void setVec(float* dst, float a, float b = 0, float c = 0, float d = 0)
@@ -888,6 +918,8 @@ void Compositor::prepare(const engine::FrameBundle& bundle, QRhiResourceUpdateBa
         slot.blurSamples = 0;
 
         auto placeAt = [&](const core::LayerTransform& t) {
+            if (layer.pinned)
+                return pinPlacement(m_rhi, canvas, layer.pin, canvasSize);
             const LayerGeometry g = layerGeometry(canvas, f.displayAspect(), t);
             return placement(m_rhi, g.center, g.halfSize, g.rotation, canvasSize);
         };

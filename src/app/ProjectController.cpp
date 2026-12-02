@@ -2344,6 +2344,7 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
          }()},
         {"colorActive", !c->color.isIdentity()},
         {"hasMatte", c->matte.active()},
+        {"pin", QVariantMap{{"tracked", !c->pin.keys.empty()}, {"enabled", c->pin.enabled}, {"frames", qint64(c->pin.keys.size())}}},
         {"relight", QVariantMap{{"analyzed", !c->relight.path.empty()},
                                 {"enabled", c->relight.enabled},
                                 {"azimuth", c->relight.azimuth},

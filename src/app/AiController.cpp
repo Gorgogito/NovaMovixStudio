@@ -26,6 +26,43 @@
 using namespace movix;
 using namespace movix::core;
 
+namespace {
+
+// Dónde está la capa de un clip con medio en el fotograma `rel` de él, en píxeles del lienzo.
+struct LayerSpot {
+    double cx = 0, cy = 0, hw = 1, hh = 1, rotation = 0; // rotación en radianes
+    bool flipX = false, flipY = false;
+
+    // Punto del medio (fracciones, y hacia abajo) → píxeles del lienzo.
+    std::pair<double, double> toCanvas(double u, double v) const
+    {
+        const double lx = (flipX ? 0.5 - u : u - 0.5) * 2 * hw, ly = (flipY ? 0.5 - v : v - 0.5) * 2 * hh;
+        return {cx + lx * std::cos(rotation) - ly * std::sin(rotation), cy + lx * std::sin(rotation) + ly * std::cos(rotation)};
+    }
+    // Píxel del lienzo → punto del medio.
+    std::pair<double, double> toMedia(double x, double y) const
+    {
+        const double dx = x - cx, dy = y - cy;
+        const double lx = dx * std::cos(rotation) + dy * std::sin(rotation), ly = -dx * std::sin(rotation) + dy * std::cos(rotation);
+        const double u = lx / (2 * hw), v = ly / (2 * hh);
+        return {flipX ? 0.5 - u : 0.5 + u, flipY ? 0.5 - v : 0.5 + v};
+    }
+};
+
+LayerSpot layerSpot(const Project& p, const Clip& c, FramePos rel)
+{
+    const ProjectSettings& s = p.settings;
+    const MediaItem* m = p.findMedia(c.mediaId);
+    const double aspect = m && m->height ? double(m->width) / m->height : double(s.width) / s.height;
+    const double canvasAspect = double(s.width) / s.height;
+    const double fitW = std::min(1.0, aspect / canvasAspect), fitH = std::min(1.0, canvasAspect / aspect);
+    const LayerTransform lt = layerTransformAt(c, rel, sourceTimeAt(s, c, c.start + rel), aspect);
+    const LayerPlacement at = placeLayer(lt, s.width, s.height, fitW * s.width, fitH * s.height);
+    return {at.centerX, at.centerY, at.halfWidth, at.halfHeight, at.rotation * std::numbers::pi / 180.0, lt.flipX, lt.flipY};
+}
+
+} // namespace
+
 // El audio (reproducción y exportación) usa el modelo de RNNoise si está instalado.
 static void publishDenoiseModel()
 {
@@ -262,7 +299,7 @@ std::vector<AiController::MediaJob> AiController::audibleMedia(bool onlyUntransc
 
 bool AiController::startTask(Task task, std::vector<MediaJob> media, QStringList models)
 {
-    if (task != Task::Separate && task != Task::Matte && task != Task::Upscale && task != Task::SlowMotion && task != Task::Erase && task != Task::Depth && task != Task::Track
+    if (task != Task::Separate && task != Task::Matte && task != Task::Upscale && task != Task::SlowMotion && task != Task::Erase && task != Task::Depth && task != Task::Track && task != Task::Plane
         && task != Task::Reframe)
         m_current = {};
     m_queue.assign(media.begin(), media.end());
@@ -332,7 +369,7 @@ void AiController::continueTask()
     }
     // 3. Trabajos que no recorren medios (texto a voz, traducción, separación): una sola petición.
     if ((m_task == Task::Speak || m_task == Task::Translate || m_task == Task::Separate || m_task == Task::Matte
-         || m_task == Task::Upscale || m_task == Task::SlowMotion || m_task == Task::Erase || m_task == Task::Depth || m_task == Task::Track || m_task == Task::Reframe)
+         || m_task == Task::Upscale || m_task == Task::SlowMotion || m_task == Task::Erase || m_task == Task::Depth || m_task == Task::Track || m_task == Task::Plane || m_task == Task::Reframe)
         && !m_request.isEmpty()) {
         m_currentJob = m_worker.submit(m_request);
         m_request = {};
@@ -344,6 +381,7 @@ void AiController::continueTask()
                          : m_task == Task::Depth     ? tr("Estimando la profundidad de «%1»…").arg(m_current.name)
                          : m_task == Task::SlowMotion ? tr("Creando fotogramas intermedios de «%1»…").arg(m_current.name)
                          : m_task == Task::Track      ? tr("Siguiendo el movimiento en «%1»…").arg(m_current.name)
+                         : m_task == Task::Plane      ? tr("Siguiendo el plano en «%1»…").arg(m_current.name)
                          : m_task == Task::Reframe    ? tr("Buscando el sujeto de «%1»…").arg(m_current.name)
                                                      : tr("Separando la voz de la música…"),
                  0.0);
@@ -444,6 +482,54 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
             emit notice(tr("Voz y música separadas en dos pistas nuevas."));
         else
             emit errorOccurred(tr("No se pudieron añadir las pistas separadas."));
+        return;
+    } else if (m_task == Task::Plane && sameMedia) {
+        const QJsonArray points = result["points"].toArray();
+        FramePos keys = 0, lostAt = -1;
+        m_project->applyEdit(tr("Seguir un plano"), [&](Project& p) {
+            const Clip* overlay = p.findClip(m_clip.clipId);
+            const Clip* background = p.findClip(m_planeBackground);
+            if (!overlay || !background || points.isEmpty())
+                return false;
+            const ProjectSettings& s = p.settings;
+            auto timeOf = [&](int i) { return TimeUs(points.at(i).toArray().at(0).toInteger()); };
+            PlanarPin pin;
+            int k = 0;
+            for (FramePos rel = m_trackStartRel; rel < overlay->duration; ++rel) {
+                const FramePos frame = overlay->start + rel;
+                if (frame < background->start || frame >= background->end())
+                    break;
+                const TimeUs source = sourceTimeAt(s, *background, frame);
+                while (k + 1 < points.size() && timeOf(k + 1) <= source)
+                    ++k;
+                const QJsonArray a = points.at(k).toArray(), b = points.at(std::min(k + 1, int(points.size()) - 1)).toArray();
+                const double span = double(b.at(0).toInteger() - a.at(0).toInteger());
+                const double t = span > 0 && timeOf(k) < source ? std::clamp(double(source - timeOf(k)) / span, 0.0, 1.0) : 0.0;
+                const LayerSpot spot = layerSpot(p, *background, frame - background->start);
+                PinKey key;
+                key.frame = rel;
+                for (int i = 0; i < 4; ++i) {
+                    const double u = a.at(1 + 2 * i).toDouble() * (1 - t) + b.at(1 + 2 * i).toDouble() * t;
+                    const double v = a.at(2 + 2 * i).toDouble() * (1 - t) + b.at(2 + 2 * i).toDouble() * t;
+                    const auto [x, y] = spot.toCanvas(u, v);
+                    key.corners[size_t(2 * i)] = x / s.width;
+                    key.corners[size_t(2 * i + 1)] = y / s.height;
+                }
+                if (lostAt < 0 && a.at(9).toDouble(1.0) < 0.5)
+                    lostAt = rel;
+                pin.keys.push_back(key);
+            }
+            keys = FramePos(pin.keys.size());
+            return edit::setPlanarPin(p, overlay->id, pin);
+        });
+        finishTask();
+        if (keys == 0)
+            emit errorOccurred(tr("No se pudo seguir el plano."));
+        else if (lostAt >= 0)
+            emit notice(tr("Plano seguido, pero se perdió hacia el segundo %1: revisa esa parte.")
+                            .arg(toSeconds(m_project->project().settings.frameToTime(lostAt)), 0, 'f', 1));
+        else
+            emit notice(tr("Plano seguido en %n fotogramas. Revisa el resultado en la vista previa.", nullptr, int(keys)));
         return;
     } else if (m_task == Task::Track && sameMedia) {
         const QJsonArray points = result["points"].toArray();
@@ -1491,6 +1577,76 @@ void AiController::trackMotion(bool scaleRotation)
     m_trackScaleRotation = scaleRotation;
     m_current = {media->id, QString::fromStdString(media->path), QString::fromStdString(media->name)};
     startTask(Task::Track, {}, {});
+}
+
+void AiController::trackPlane()
+{
+    if (busy() || !m_project)
+        return;
+    const FramePos playhead = m_project->player()->positionFrame();
+    const auto ctx = selectedClip([&](const Clip& c, const MediaItem& m) {
+        return m.hasVideo && !c.adjustment && !c.isCompound() && playhead >= c.start && playhead < c.end();
+    });
+    const Project& p = m_project->project();
+    const Track* overlayTrackPtr = ctx ? p.trackOfClip(ctx->clipId) : nullptr;
+    if (!ctx || !overlayTrackPtr || overlayTrackPtr->kind != TrackKind::Video) {
+        emit errorOccurred(tr("Selecciona el clip de imagen o de video que se pegará al plano y pon el cabezal sobre él."));
+        return;
+    }
+    // El fondo: el clip de video que se ve justo debajo, en el cabezal.
+    const Clip* background = nullptr;
+    const MediaItem* backgroundMedia = nullptr;
+    const int overlayTrack = int(overlayTrackPtr - p.videoTracks.data());
+    for (int ti = overlayTrack - 1; ti >= 0 && !background; --ti)
+        for (const Clip& c : p.videoTracks[size_t(ti)].clips) {
+            const MediaItem* m = c.isGenerated() || c.freeze || c.isCompound() ? nullptr : p.findMedia(c.mediaId);
+            if (c.enabled && m && m->hasVideo && !m->isStill && playhead >= c.start && playhead < c.end() - 1) {
+                background = &c;
+                backgroundMedia = m;
+                break;
+            }
+        }
+    if (!background) {
+        emit errorOccurred(tr("Debajo del clip, en el cabezal, tiene que haber un clip de video con el plano que se seguirá."));
+        return;
+    }
+    m_clip = *ctx;
+    const Clip& overlay = *p.findClip(ctx->clipId);
+    const ProjectSettings& s = p.settings;
+    const FramePos rel = playhead - overlay.start;
+    // Esquinas de partida en píxeles del lienzo: las del clavado actual o las del rectángulo del clip.
+    double corners[8];
+    if (overlay.pin.active()) {
+        const auto k = overlay.pin.at(rel);
+        for (int i = 0; i < 4; ++i) {
+            corners[2 * i] = k[size_t(2 * i)] * s.width;
+            corners[2 * i + 1] = k[size_t(2 * i + 1)] * s.height;
+        }
+    } else {
+        const LayerSpot spot = layerSpot(p, overlay, rel);
+        const double u[4] = {0, 1, 1, 0}, v[4] = {0, 0, 1, 1};
+        for (int i = 0; i < 4; ++i)
+            std::tie(corners[2 * i], corners[2 * i + 1]) = spot.toCanvas(u[i], v[i]);
+    }
+    const LayerSpot under = layerSpot(p, *background, playhead - background->start);
+    QJsonArray quad;
+    for (int i = 0; i < 4; ++i) {
+        const auto [u, v] = under.toMedia(corners[2 * i], corners[2 * i + 1]);
+        quad.append(u);
+        quad.append(v);
+    }
+    m_planeBackground = background->id;
+    m_trackStartRel = rel;
+    const FramePos until = std::min(overlay.end(), background->end());
+    m_request = QJsonObject{
+        {"type", QLatin1String(ai::protocol::kTrackPlane)},
+        {"media", QString::fromStdString(backgroundMedia->path)},
+        {"from", qint64(sourceTimeAt(s, *background, playhead))},
+        {"to", qint64(sourceTimeAt(s, *background, until))},
+        {"quad", quad},
+    };
+    m_current = {backgroundMedia->id, QString::fromStdString(backgroundMedia->path), QString::fromStdString(backgroundMedia->name)};
+    startTask(Task::Plane, {}, {});
 }
 
 void AiController::autoReframe(const QString& aspect, bool zoom)

@@ -28,6 +28,9 @@ struct LayerFrame {
     core::LayerTransform transform;
     double opacity = 1.0;
     core::CropRect crop;
+    // Clavada a un plano: esquinas en el lienzo (fracciones); sustituyen a `transform`.
+    bool pinned = false;
+    std::array<double, 8> pin{};
     std::shared_ptr<const color::Lut3D> lut; // corrección de color (nullptr = ninguna)
     core::ChromaKey chromaKey;
     // Una sola máscara geométrica se calcula en el shader (`masks`); varias, o alguna de forma

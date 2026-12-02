@@ -5,6 +5,24 @@
 
 namespace movix::core {
 
+std::array<double, 8> PlanarPin::at(std::int64_t frame) const
+{
+    if (keys.empty())
+        return {};
+    if (frame <= keys.front().frame)
+        return keys.front().corners;
+    if (frame >= keys.back().frame)
+        return keys.back().corners;
+    const auto next = std::upper_bound(keys.begin(), keys.end(), frame, [](std::int64_t f, const PinKey& k) { return f < k.frame; });
+    const PinKey& b = *next;
+    const PinKey& a = *(next - 1);
+    const double t = double(frame - a.frame) / double(std::max<std::int64_t>(1, b.frame - a.frame));
+    std::array<double, 8> r{};
+    for (size_t i = 0; i < 8; ++i)
+        r[i] = a.corners[i] + (b.corners[i] - a.corners[i]) * t;
+    return r;
+}
+
 bool ColorGrade::isIdentity() const
 {
     const bool basic = exposure == 0.0 && contrast == 0.0 && saturation == 0.0 && vibrance == 0.0 && temperature == 0.0

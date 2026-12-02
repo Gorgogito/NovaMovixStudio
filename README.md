@@ -33,6 +33,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 - **Retoque de piel**: suaviza la piel y baja los brillos en las caras detectadas.
 - **Reiluminar**: una luz virtual (dirección, altura, intensidad y color) sobre el relieve que la IA
   estima de cada fotograma.
+- **Seguimiento planar**: un clip se pega a una pantalla, un cartel o una pared de un video y lo
+  acompaña con perspectiva (sin modelo de IA).
 
 **Novedades de la 0.7.0**
 - Títulos con **degradado**, **brillo**, **texto en curva** y separación de letras, y **30

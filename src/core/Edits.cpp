@@ -88,6 +88,8 @@ void shiftKeys(Clip& c, FramePos delta)
     if (delta == 0)
         return;
     forEachKeyFrame(c, [&](std::int64_t& f) { f += delta; });
+    for (PinKey& k : c.pin.keys)
+        k.frame += delta;
 }
 
 // Inicio (en el medio) del tramo del clip tras avanzar `frames` fotogramas su comienzo: hacia delante
@@ -1408,6 +1410,23 @@ bool setRelight(Project& p, Id clipId, const Relight& relight)
     if (c->relight == next)
         return false;
     c->relight = std::move(next);
+    return true;
+}
+
+bool setPlanarPin(Project& p, Id clipId, const PlanarPin& pin)
+{
+    auto loc = p.locateClip(clipId);
+    Clip* c = loc.clip();
+    if (!c || loc.track->locked || loc.track->kind != TrackKind::Video || c->adjustment || c->isCompound())
+        return false;
+    PlanarPin next = pin;
+    std::erase_if(next.keys, [](const PinKey& k) {
+        return std::any_of(k.corners.begin(), k.corners.end(), [](double v) { return !std::isfinite(v) || std::abs(v) > 50.0; });
+    });
+    std::stable_sort(next.keys.begin(), next.keys.end(), [](const PinKey& a, const PinKey& b) { return a.frame < b.frame; });
+    if (c->pin == next)
+        return false;
+    c->pin = std::move(next);
     return true;
 }
 
