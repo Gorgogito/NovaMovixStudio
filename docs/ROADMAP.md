@@ -786,8 +786,9 @@ Windows 10.
       intensidad —negativa: luz inversa—, relieve y color). Lo plano y de frente no cambia. Límites: el
       relieve es una estimación (no ve sombras ni luces reales de la escena), la profundidad puede
       vibrar un poco entre fotogramas, se aplica en la CPU (la vista previa puede ir más lenta con
-      fotogramas grandes) y no admite imágenes fijas
-- [ ] Reiluminación de imágenes fijas y retoque con IA (no hecho)
+      fotogramas grandes) (las imágenes fijas se admiten desde después)
+- [x] Reiluminación de imágenes fijas: la profundidad de una imagen es un video de un solo fotograma
+- [ ] Retoque de piel con IA (no hecho: el actual es un filtro; haría falta otro modelo)
 - [x] Clips cortos automáticos («IA → Clips cortos automáticos…», con un clip largo con audio
       seleccionado): busca los mejores tramos de 15 a 90 s (hasta 10) según lo que suena (cuánto se
       habla, con qué fuerza y cuánto varía) y, si el medio está transcrito, cuántas palabras se dicen.

@@ -256,7 +256,7 @@ void runJob(Queue& queue, const QJsonObject& job)
     } else if (type == QLatin1String(ai::protocol::kEstimateDepth)) {
         ai::MatteResult depth;
         if (!ai::estimateDepth(modelPath, mediaPath, job["from"].toInteger(), job["to"].toInteger(), job["output"].toString().toStdString(),
-                               depth, &error, progressIn(0.0, 1.0, "depth"), canceled))
+                               depth, &error, progressIn(0.0, 1.0, "depth"), canceled, job["still"].toBool()))
             return fail(error);
         QJsonObject e = event(id, "result");
         e["output"] = QString::fromStdString(depth.output);

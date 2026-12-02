@@ -202,7 +202,7 @@ std::shared_ptr<const media::VideoFrame> VideoSources::frame(const core::VideoLa
     if (!layer.media)
         return nullptr;
     if (layer.media->isStill)
-        return hideFaces(layer, still(layer.media->path));
+        return relightFrame(layer, hideFaces(layer, still(layer.media->path)));
 
     Entry& e = m_readers[layer.instance];
     e.lastUse = ++m_tick;

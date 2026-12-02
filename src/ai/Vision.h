@@ -39,7 +39,8 @@ using MatteFn = std::function<bool(const uint8_t* rgba, int width, int height, T
                                    std::string* error)>;
 // Decodifica [from, to) y escribe el mate de cada fotograma como video en escala de grises.
 bool writeMatte(const std::string& mediaPath, TimeUs from, TimeUs to, const std::string& output, const MatteFn& matte,
-                MatteResult& result, std::string* error = nullptr, const ProgressFn& progress = {}, const CancelFn& cancel = {});
+                MatteResult& result, std::string* error = nullptr, const ProgressFn& progress = {}, const CancelFn& cancel = {},
+                bool still = false); // still: el medio es una imagen fija (un solo fotograma)
 
 // SAM 2.1 (hiera tiny): segmenta el objeto señalado por un punto (y, si la hay, una caja), en
 // fracciones del fotograma. `score`: confianza estimada de la máscara elegida.

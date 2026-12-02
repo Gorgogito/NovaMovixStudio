@@ -1413,7 +1413,7 @@ bool setRelight(Project& p, Id clipId, const Relight& relight)
     if (!c || loc.track->locked || loc.track->kind != TrackKind::Video || c->isGenerated())
         return false;
     const MediaItem* m = p.findMedia(c->mediaId);
-    if (!m || m->isStill)
+    if (!m || !m->hasVideo)
         return false;
     Relight next = relight;
     next.elevation = std::clamp(next.elevation, kMinRelightElevation, 90.0);

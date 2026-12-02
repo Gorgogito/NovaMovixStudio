@@ -1185,10 +1185,10 @@ void AiController::relight()
 {
     if (busy() || !m_project)
         return;
-    const auto ctx = selectedClip([&](const Clip&, const MediaItem& m) { return m.hasVideo && !m.isStill; });
+    const auto ctx = selectedClip([&](const Clip&, const MediaItem& m) { return m.hasVideo; });
     const Track* t = ctx ? m_project->project().trackOfClip(ctx->clipId) : nullptr;
     if (!ctx || !t || t->kind != TrackKind::Video) {
-        emit errorOccurred(tr("Selecciona en la línea de tiempo un clip de video."));
+        emit errorOccurred(tr("Selecciona en la línea de tiempo un clip de video o de imagen."));
         return;
     }
     m_clip = *ctx;
@@ -1199,6 +1199,7 @@ void AiController::relight()
     m_request = QJsonObject{
         {"type", QLatin1String(ai::protocol::kEstimateDepth)},
         {"model", ai::modelPath(*model)},
+        {"still", media->isStill},
         {"media", QString::fromStdString(media->path)},
         {"from", qint64(ctx->sourceIn)},
         {"to", qint64(ctx->sourceIn + TimeUs(double(p.settings.frameToTime(ctx->duration)) * ctx->speed))},

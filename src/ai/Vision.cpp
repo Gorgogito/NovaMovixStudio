@@ -4,6 +4,7 @@
 #include "core/Edits.h"
 #include "media/Encoder.h"
 #include "media/FrameConvert.h"
+#include "media/ImageDecoder.h"
 #include "media/VideoDecoder.h"
 
 #include <QByteArray>
@@ -115,12 +116,18 @@ bool matteFrame(const std::string& modelPath, MatteModel model, const uint8_t* r
 }
 
 bool writeMatte(const std::string& mediaPath, TimeUs from, TimeUs to, const std::string& output, const MatteFn& matte,
-                MatteResult& result, std::string* error, const ProgressFn& progress, const CancelFn& cancel)
+                MatteResult& result, std::string* error, const ProgressFn& progress, const CancelFn& cancel, bool still)
 {
     result = MatteResult{};
     media::VideoDecoder decoder;
-    if (!decoder.open(mediaPath, {}, error))
+    std::shared_ptr<media::VideoFrame> stillFrame;
+    if (still) {
+        stillFrame = media::decodeImageRgba(mediaPath, error);
+        if (!stillFrame)
+            return false;
+    } else if (!decoder.open(mediaPath, {}, error)) {
         return false;
+    }
     if (to <= from)
         to = decoder.duration();
     if (from > 0)
@@ -129,8 +136,8 @@ bool writeMatte(const std::string& mediaPath, TimeUs from, TimeUs to, const std:
     media::Encoder encoder;
     bool encoderOpen = false;
     std::vector<uint8_t> rgba, alpha, gray;
-    while (auto frame = decoder.decodeNext()) {
-        if (frame->pts >= to)
+    while (auto frame = still ? std::exchange(stillFrame, nullptr) : decoder.decodeNext()) {
+        if (!still && frame->pts >= to)
             break;
         if (cancel && cancel()) {
             encoder.abort();

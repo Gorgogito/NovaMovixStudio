@@ -26,6 +26,6 @@ bool depthFrame(const std::string& modelPath, const uint8_t* rgba, int width, in
 // Mapa de profundidad de todo el tramo [from, to) del medio (to <= from: hasta el final), como video en
 // escala de grises (H.264) al mismo ritmo que la fuente.
 bool estimateDepth(const std::string& modelPath, const std::string& mediaPath, TimeUs from, TimeUs to, const std::string& output,
-                   MatteResult& result, std::string* error = nullptr, const ProgressFn& progress = {}, const CancelFn& cancel = {});
+                   MatteResult& result, std::string* error = nullptr, const ProgressFn& progress = {}, const CancelFn& cancel = {}, bool still = false);
 
 } // namespace movix::ai

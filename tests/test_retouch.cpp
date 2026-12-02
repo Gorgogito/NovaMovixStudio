@@ -391,3 +391,43 @@ TEST_CASE("Reiluminar: Depth Anything da un mapa con relieve y la luz cambia el 
             lit2 += std::abs(qRed(lit.pixel(x, y)) - qRed(before.pixel(x, y)));
     CHECK(lit2 / n > diff / n + 1.0);
 }
+
+TEST_CASE("Reiluminar una imagen fija: la profundidad de un solo fotograma cambia la imagen exportada", "[ai][reiluminar][render]")
+{
+    const std::string photo = (std::filesystem::path(MOVIX_TEST_MODELS_DIR) / "faces" / "astronaut.png").string();
+    if (!std::filesystem::exists(depthModelPath()) || !std::filesystem::exists(photo))
+        SKIP("Falta el modelo de profundidad o la imagen");
+    QTemporaryDir dir;
+    const std::string output = dir.filePath("profundidad.mp4").toStdString();
+    ai::MatteResult result;
+    std::string error;
+    const bool depthOk = ai::estimateDepth(depthModelPath(), photo, 0, 0, output, result, &error, {}, {}, true);
+    INFO(error);
+    REQUIRE(depthOk);
+    CHECK(result.frames == 1);
+
+    auto p = core::Project::createDefault();
+    p.settings.width = 640;
+    p.settings.height = 360;
+    p.settings.frameRate = {30, 1};
+    auto item = engine::probeMediaItem(photo, &error);
+    REQUIRE(item);
+    REQUIRE(item->isStill);
+    const core::Id clip = core::edit::placeClip(p, p.videoTracks[0].id, core::edit::addMedia(p, *item), 0);
+    REQUIRE(clip != core::kNoId);
+    auto render = [&](const char* name) {
+        const QString path = dir.filePath(name);
+        QString message;
+        REQUIRE(exporting::saveFrameImage(p, 5, path, &message));
+        QImage image(path);
+        REQUIRE_FALSE(image.isNull());
+        return image;
+    };
+    const QImage before = render("antes.png");
+    core::Relight light;
+    light.path = output;
+    light.intensity = 1.0;
+    light.relief = 1.0;
+    REQUIRE(core::edit::setRelight(p, clip, light));
+    CHECK(render("luz.png") != before);
+}

@@ -92,7 +92,7 @@ bool depthFrame(const std::string& modelPath, const uint8_t* rgba, int width, in
 }
 
 bool estimateDepth(const std::string& modelPath, const std::string& mediaPath, TimeUs from, TimeUs to, const std::string& output,
-                   MatteResult& result, std::string* error, const ProgressFn& progress, const CancelFn& cancel)
+                   MatteResult& result, std::string* error, const ProgressFn& progress, const CancelFn& cancel, bool still)
 {
     DepthRange range;
     return writeMatte(
@@ -100,7 +100,7 @@ bool estimateDepth(const std::string& modelPath, const std::string& mediaPath, T
         [&](const uint8_t* rgba, int w, int h, TimeUs, std::vector<uint8_t>& depth, std::string* err) {
             return depthFrame(modelPath, rgba, w, h, range, depth, err);
         },
-        result, error, progress, cancel);
+        result, error, progress, cancel, still);
 }
 
 } // namespace movix::ai

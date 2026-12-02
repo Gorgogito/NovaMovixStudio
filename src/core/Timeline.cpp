@@ -212,7 +212,7 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
         l.faceSmooth = c.faces->smooth;
         l.faceShine = c.faces->shine;
     }
-    if (c.relight.active() && l.media && !l.media->isStill)
+    if (c.relight.active() && l.media)
         l.relight = &c.relight;
     if (c.pin.active() && !c.adjustment) {
         l.pinned = true;
