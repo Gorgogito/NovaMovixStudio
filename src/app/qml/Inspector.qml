@@ -273,6 +273,15 @@ Rectangle {
                     info: inspector.info
                 }
 
+                // ---- Reiluminación ----
+                RelightPanel {
+                    Layout.fillWidth: true
+                    visible: inspector.info.isVideoTrack === true && inspector.info.canRamp === true
+                    project: inspector.project
+                    ai: inspector.ai
+                    info: inspector.info
+                }
+
                 // ---- Forma o sticker ----
                 GraphicPanel {
                     Layout.fillWidth: true

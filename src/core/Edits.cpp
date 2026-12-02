@@ -1360,6 +1360,8 @@ bool replaceClipMedia(Project& p, Id clipId, Id mediaId, TimeUs sourceIn)
     c->mediaId = mediaId;
     c->sourceIn = sourceIn;
     c->matte = {}; // el mate era del medio anterior
+    c->relight.path.clear(); // y la profundidad también (se conservan los ajustes de la luz)
+    c->relight.start = 0;
     // El análisis de caras también: se conserva el ajuste, pero hay que volver a analizar.
     if (c->faces) {
         c->faces->data.reset();
@@ -1377,6 +1379,8 @@ bool setFaceBlur(Project& p, Id clipId, std::optional<FaceBlur> faces)
     if (faces) {
         faces->blocks = std::clamp(faces->blocks, kMinFaceBlocks, kMaxFaceBlocks);
         faces->margin = std::clamp(faces->margin, 0.0, 1.5);
+        faces->smooth = std::clamp(faces->smooth, 0.0, 1.0);
+        faces->shine = std::clamp(faces->shine, 0.0, 1.0);
         std::sort(faces->excluded.begin(), faces->excluded.end());
         faces->excluded.erase(std::unique(faces->excluded.begin(), faces->excluded.end()), faces->excluded.end());
         const int count = faces->data ? int(faces->data->tracks.size()) : 0;
@@ -1385,6 +1389,25 @@ bool setFaceBlur(Project& p, Id clipId, std::optional<FaceBlur> faces)
     if (c->faces == faces)
         return false;
     c->faces = std::move(faces);
+    return true;
+}
+
+bool setRelight(Project& p, Id clipId, const Relight& relight)
+{
+    auto loc = p.locateClip(clipId);
+    Clip* c = loc.clip();
+    if (!c || loc.track->locked || loc.track->kind != TrackKind::Video || c->isGenerated())
+        return false;
+    const MediaItem* m = p.findMedia(c->mediaId);
+    if (!m || m->isStill)
+        return false;
+    Relight next = relight;
+    next.elevation = std::clamp(next.elevation, kMinRelightElevation, 90.0);
+    next.intensity = std::clamp(next.intensity, -1.0, 1.0);
+    next.relief = std::clamp(next.relief, 0.0, 1.0);
+    if (c->relight == next)
+        return false;
+    c->relight = std::move(next);
     return true;
 }
 

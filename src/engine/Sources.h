@@ -142,6 +142,14 @@ private:
     std::shared_ptr<const media::VideoFrame> still(const std::string& path);
     // La imagen con las caras del clip convertidas en mosaico.
     std::shared_ptr<const media::VideoFrame> hideFaces(const core::VideoLayer& layer, std::shared_ptr<const media::VideoFrame> frame);
+    // Reilumina el fotograma con el mapa de profundidad del instante de la capa (sin él, tal cual).
+    std::shared_ptr<const media::VideoFrame> relightFrame(const core::VideoLayer& layer, std::shared_ptr<const media::VideoFrame> frame);
+    struct CachedDepth {
+        std::shared_ptr<const media::VideoFrame> frame; // el fotograma de profundidad del que salió
+        std::vector<std::uint8_t> depth;
+        int width = 0, height = 0;
+    };
+    std::unordered_map<std::uint64_t, CachedDepth> m_depthCache; // por aparición del clip
     std::shared_ptr<const media::VideoFrame> title(const core::TitleStyle& style, int w, int h, int chars = -1, int word = -1);
     std::shared_ptr<const media::VideoFrame> shape(const core::ShapeStyle& style, int w, int h, double progress);
     std::shared_ptr<const color::Lut3D> lut(const core::ColorGrade& grade);

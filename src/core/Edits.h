@@ -287,6 +287,8 @@ Id addSubtitleTrack(Project& p, const std::vector<Cue>& cues, const TitleStyle& 
                     double offsetY = kSubtitleOffsetY);
 // Pone, cambia o quita (nullopt) el pixelado de caras de un clip de video o de imagen.
 bool setFaceBlur(Project& p, Id clipId, std::optional<FaceBlur> faces);
+// Pone (con ruta de profundidad) o cambia la reiluminación de un clip de video; con una ruta vacía la quita.
+bool setRelight(Project& p, Id clipId, const Relight& relight);
 
 // Montaje al ritmo: reparte los clips de video (o imágenes, títulos…) de `clipIds` en los tramos
 // que dejan los pulsos `beats` (fotogramas), con un corte cada `beatsPerCut` pulsos. Cada clip se

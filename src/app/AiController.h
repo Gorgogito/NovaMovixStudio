@@ -133,6 +133,12 @@ public:
     Q_INVOKABLE void segmentObject(double u, double v);
     // Busca las caras del clip de video o imagen seleccionado (por su tramo) y las pixela.
     Q_INVOKABLE void pixelateFaces();
+    // Igual, pero para retocar la piel de las caras en lugar de taparlas.
+    Q_INVOKABLE void retouchFaces();
+    // Vuelve a analizar las caras de un clip que ya las pixela o retoca, conservando lo que hacía.
+    Q_INVOKABLE void reanalyzeFaces();
+    // Estima la profundidad del clip de video seleccionado (por su tramo) para reiluminarlo con una luz virtual.
+    Q_INVOKABLE void relight();
     Q_INVOKABLE void cancel();
 
     // Edición por texto: elimina de la línea de tiempo lo que ocupan las palabras [first, last].
@@ -157,7 +163,7 @@ signals:
 private:
     enum class Task {
         None, Download, Transcribe, Silences, Duck, Beats, Scenes, Speak, Translate, Separate, Matte, Upscale, SlowMotion, Track,
-        Reframe, Faces, Erase
+        Reframe, Faces, Erase, Depth
     };
     // Clip sobre el que se analiza (pulsos, escenas) y cómo se lleva su tiempo a la línea de tiempo.
     struct ClipContext {
@@ -203,6 +209,7 @@ private:
     QPointer<ProjectController> m_project;
     movix::ai::ModelDownloader m_downloader;
     movix::ai::AiWorkerClient m_worker;
+    void startFaces(); // análisis de caras según m_faceMode
     Task m_task = Task::None;
     QString m_status;
     double m_progress = -1.0;
@@ -226,6 +233,7 @@ private:
     std::map<movix::core::Id, std::vector<movix::core::SpeechRange>> m_speech;
     ClipContext m_clip;
     bool m_findingShorts = false;
+    int m_faceMode = -1;  // la tarea de caras es para: 0 pixelar, 1 retocar, -1 lo que ya hace el clip
     int m_localColor = 0; // la tarea de recorte en curso es para color local: 0 no, 1 sujeto, 2 fondo
     QVariantList m_shortsList;
     movix::core::Id m_shortsClip = movix::core::kNoId;

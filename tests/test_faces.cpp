@@ -541,4 +541,27 @@ TEST_CASE("Caras: desde la aplicación, con el proceso de IA", "[ai][app][caras]
     CHECK(layers[0].faces.size() == 1);
     project.removeFaceBlur(qint64(still));
     CHECK_FALSE(project.project().findClip(still)->faces);
+
+    // Retocar en lugar de pixelar: mismo análisis, otro tratamiento; volver a analizar lo conserva.
+    project.select(qint64(still), false);
+    ai.retouchFaces();
+    REQUIRE(QTest::qWaitFor([&] { return !ai.busy(); }, 120000));
+    REQUIRE(errors.isEmpty());
+    c = project.project().findClip(still);
+    REQUIRE(c->faces);
+    CHECK(c->faces->mode == core::FaceMode::Retouch);
+    CHECK(project.clipInfo(qint64(still))["faces"].toMap()["retouch"].toBool());
+    project.setFaceOptions(qint64(still), {{"smooth", 0.9}, {"shine", 0.2}});
+    project.endInteraction();
+    ai.reanalyzeFaces();
+    REQUIRE(QTest::qWaitFor([&] { return !ai.busy(); }, 120000));
+    REQUIRE(errors.isEmpty());
+    c = project.project().findClip(still);
+    CHECK(c->faces->mode == core::FaceMode::Retouch);
+    CHECK(c->faces->smooth == Approx(0.9));
+    CHECK(c->faces->shine == Approx(0.2));
+    // Pixelar de nuevo cambia el modo.
+    ai.pixelateFaces();
+    REQUIRE(QTest::qWaitFor([&] { return !ai.busy(); }, 120000));
+    CHECK(project.project().findClip(still)->faces->mode == core::FaceMode::Pixelate);
 }

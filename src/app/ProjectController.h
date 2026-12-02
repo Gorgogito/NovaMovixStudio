@@ -455,7 +455,10 @@ public:
     // «Pulso» (o, si no hay, todos). montageInfo(): {beats, clips}.
     Q_INVOKABLE QVariantMap montageInfo() const;
     Q_INVOKABLE bool beatMontage(int beatsPerCut, bool repeat, bool muteClips);
-    // Caras pixeladas del clip. values: {enabled, blocks, margin}.
+    // Reiluminación del clip. values: {enabled, azimuth, elevation, intensity, relief, color}.
+    Q_INVOKABLE void setRelightOptions(qint64 clipId, const QVariantMap& values);
+    Q_INVOKABLE void removeRelight(qint64 clipId);
+    // Caras pixeladas o retocadas del clip. values: {enabled, blocks, margin, smooth, shine}.
     Q_INVOKABLE void setFaceOptions(qint64 clipId, const QVariantMap& values);
     Q_INVOKABLE void setFaceHidden(qint64 clipId, int index, bool hidden); // `hidden`: si se tapa
     Q_INVOKABLE void removeFaceBlur(qint64 clipId);

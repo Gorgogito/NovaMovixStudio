@@ -227,6 +227,19 @@ const std::vector<ModelInfo>& modelCatalog()
                            "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6", 208044816)};
         list.push_back(lama);
 
+        ModelInfo depth;
+        depth.id = QStringLiteral("depth-anything-v2-small");
+        depth.task = ModelTask::Depth;
+        depth.name = QStringLiteral("Depth Anything V2 Small");
+        depth.description = QCoreApplication::translate("ModelCatalog", "Estima la profundidad de la imagen para reiluminarla.");
+        depth.license = QStringLiteral("Apache-2.0");
+        depth.folder = depth.id;
+        depth.files = {file("model.onnx",
+                            QStringLiteral("https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/"
+                                           "4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model.onnx"),
+                            "afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c", 99060839)};
+        list.push_back(depth);
+
         ModelInfo sam;
         sam.id = QStringLiteral("sam2-tiny");
         sam.task = ModelTask::Segmentation;
@@ -294,6 +307,11 @@ QString faceModel()
 QString inpaintModel()
 {
     return QStringLiteral("lama");
+}
+
+QString depthModel()
+{
+    return QStringLiteral("depth-anything-v2-small");
 }
 
 QString portraitMatteModel()

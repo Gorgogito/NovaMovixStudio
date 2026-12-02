@@ -11,6 +11,8 @@ add_library(movix_media STATIC
     Encoder.h Encoder.cpp
     FrameConvert.h FrameConvert.cpp
     Pixelate.h Pixelate.cpp
+    Retouch.h Retouch.cpp
+    Relight.h Relight.cpp
     Orientation.h Orientation.cpp
     ImageDecoder.h ImageDecoder.cpp
     AudioFilter.h AudioFilter.cpp

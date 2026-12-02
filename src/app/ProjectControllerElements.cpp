@@ -331,7 +331,11 @@ void ProjectController::setFaceOptions(qint64 clipId, const QVariantMap& v)
         f.blocks = v["blocks"].toInt();
     if (v.contains("margin"))
         f.margin = v["margin"].toDouble();
-    apply(tr("Pixelado de caras"), [&](Project& p) { return edit::setFaceBlur(p, Id(clipId), f); },
+    if (v.contains("smooth"))
+        f.smooth = v["smooth"].toDouble();
+    if (v.contains("shine"))
+        f.shine = v["shine"].toDouble();
+    apply(f.mode == FaceMode::Retouch ? tr("Retoque de caras") : tr("Pixelado de caras"), [&](Project& p) { return edit::setFaceBlur(p, Id(clipId), f); },
           QStringLiteral("faces:%1:%2").arg(clipId).arg(v.keys().join(QLatin1Char(','))));
 }
 
@@ -346,6 +350,39 @@ void ProjectController::setFaceHidden(qint64 clipId, int index, bool hidden)
         f.excluded.push_back(index);
     apply(hidden ? tr("Pixelar una cara") : tr("Dejar visible una cara"),
           [&](Project& p) { return edit::setFaceBlur(p, Id(clipId), f); });
+}
+
+void ProjectController::setRelightOptions(qint64 clipId, const QVariantMap& v)
+{
+    const Clip* c = project().findClip(Id(clipId));
+    if (!c || c->relight.path.empty())
+        return;
+    Relight r = c->relight;
+    if (v.contains("enabled"))
+        r.enabled = v["enabled"].toBool();
+    if (v.contains("azimuth"))
+        r.azimuth = std::fmod(std::fmod(v["azimuth"].toDouble(), 360.0) + 360.0, 360.0);
+    if (v.contains("elevation"))
+        r.elevation = v["elevation"].toDouble();
+    if (v.contains("intensity"))
+        r.intensity = v["intensity"].toDouble();
+    if (v.contains("relief"))
+        r.relief = v["relief"].toDouble();
+    if (v.contains("color"))
+        r.color = colorValue(v["color"], r.color);
+    apply(tr("Reiluminar"), [&](Project& p) { return edit::setRelight(p, Id(clipId), r); },
+          QStringLiteral("relight:%1:%2").arg(clipId).arg(v.keys().join(QLatin1Char(','))));
+}
+
+void ProjectController::removeRelight(qint64 clipId)
+{
+    const Clip* c = project().findClip(Id(clipId));
+    if (!c)
+        return;
+    Relight r = c->relight;
+    r.path.clear();
+    r.start = 0;
+    apply(tr("Quitar la reiluminación"), [&](Project& p) { return edit::setRelight(p, Id(clipId), r); });
 }
 
 void ProjectController::removeFaceBlur(qint64 clipId)

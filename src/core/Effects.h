@@ -131,6 +131,22 @@ struct AiMatte {
     bool operator==(const AiMatte&) const = default;
 };
 
+// Reiluminación de un clip: una luz virtual sobre el relieve que sale de un mapa de profundidad
+// (video en escala de grises generado por IA, más claro = más cerca).
+inline constexpr double kMinRelightElevation = 5.0;
+struct Relight {
+    std::string path;       // ruta absoluta UTF-8 del video de profundidad ("" = sin análisis)
+    std::int64_t start = 0; // µs del medio en que empieza ese video
+    bool enabled = true;
+    double azimuth = 315.0;  // grados: de dónde llega la luz (0 = derecha, 90 = arriba, 180 = izquierda)
+    double elevation = 45.0; // grados sobre el plano de la imagen (90 = de frente)
+    double intensity = 0.6;  // -1..1
+    double relief = 0.5;     // 0..1
+    std::uint32_t color = 0xFFFFFFFFu; // ARGB de la luz
+    bool active() const { return !path.empty() && enabled; }
+    bool operator==(const Relight&) const = default;
+};
+
 // Efecto OpenFX de un clip (plugin de terceros, ver ofx/OfxHost.h): el plugin y los valores de sus
 // parámetros, cada componente animable (los keyframes de un parámetro están en los mismos
 // fotogramas en todos sus componentes); los que faltan toman su valor por defecto. Se aplican en

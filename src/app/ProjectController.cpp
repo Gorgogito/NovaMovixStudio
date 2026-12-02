@@ -2344,6 +2344,13 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
          }()},
         {"colorActive", !c->color.isIdentity()},
         {"hasMatte", c->matte.active()},
+        {"relight", QVariantMap{{"analyzed", !c->relight.path.empty()},
+                                {"enabled", c->relight.enabled},
+                                {"azimuth", c->relight.azimuth},
+                                {"elevation", c->relight.elevation},
+                                {"intensity", c->relight.intensity},
+                                {"relief", c->relight.relief},
+                                {"color", colorName(c->relight.color)}}},
         {"matteInvert", c->matte.invert},
         {"chromaKey", QVariantMap{{"enabled", c->chromaKey.enabled},
                                   {"color", colorName(c->chromaKey.color)},
@@ -2389,6 +2396,7 @@ QVariantMap ProjectController::clipInfo(qint64 clipId) const
             }
         const Track* track = project().trackOfClip(c->id);
         info["faces"] = QVariantMap{{"enabled", f.enabled}, {"blocks", f.blocks}, {"margin", f.margin}, {"tracks", tracks},
+                                    {"retouch", f.mode == FaceMode::Retouch}, {"smooth", f.smooth}, {"shine", f.shine},
                                     {"still", m && m->isStill},
                                     {"outdated", track && facesNeedAnalysis(project(), *track, *c)}};
     }

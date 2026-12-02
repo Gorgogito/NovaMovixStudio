@@ -94,6 +94,7 @@ qt_add_qml_module(MovixStudio
         qml/CatalogBrowser.qml
         qml/AnimationPanel.qml
         qml/SliderRow.qml
+        qml/RelightPanel.qml
         qml/SubtitlesDialog.qml
         qml/ModelsDialog.qml
         qml/AiStatus.qml

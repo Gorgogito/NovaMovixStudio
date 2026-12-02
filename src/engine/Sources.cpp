@@ -4,6 +4,8 @@
 #include "media/FrameConvert.h"
 #include "media/GpuFrames.h"
 #include "media/Pixelate.h"
+#include "media/Relight.h"
+#include "media/Retouch.h"
 #include "media/ImageDecoder.h"
 
 #include <algorithm>
@@ -44,6 +46,7 @@ void VideoSources::clear()
     m_cubeFiles.clear();
     m_maskCache.clear();
     m_matteCache.clear();
+    m_depthCache.clear();
     m_ofx.clear();
 }
 
@@ -204,7 +207,7 @@ std::shared_ptr<const media::VideoFrame> VideoSources::frame(const core::VideoLa
     Entry& e = m_readers[layer.instance];
     e.lastUse = ++m_tick;
     // Los efectos OpenFX trabajan con la imagen en memoria: esos clips no usan la copia cero.
-    void* device = layer.ofx || layer.faceBlur || m_inMemory > 0 ? nullptr : m_gpuDevice;
+    void* device = layer.ofx || layer.faceBlur || layer.relight || m_inMemory > 0 ? nullptr : m_gpuDevice;
     const std::string path = m_pathMapper ? m_pathMapper(*layer.media) : layer.media->path;
     if (!e.reader || e.path != path || e.device != device) {
         e.reader = std::make_unique<VideoReader>();
@@ -214,7 +217,54 @@ std::shared_ptr<const media::VideoFrame> VideoSources::frame(const core::VideoLa
     }
     std::shared_ptr<const media::VideoFrame> result = e.failed ? nullptr : e.reader->frameAt(layer.sourceTime);
     evictLeastRecentlyUsed(m_readers, m_maxOpen);
-    return hideFaces(layer, std::move(result));
+    return relightFrame(layer, hideFaces(layer, std::move(result)));
+}
+
+std::shared_ptr<const media::VideoFrame> VideoSources::relightFrame(const core::VideoLayer& layer,
+                                                                    std::shared_ptr<const media::VideoFrame> frame)
+{
+    if (!frame || !layer.relight)
+        return frame;
+    const core::Relight& r = *layer.relight;
+    const std::uint64_t key = layer.instance ^ 0xD1B54A32D192ED03ull;
+    Entry& e = m_readers[key];
+    e.lastUse = ++m_tick;
+    if (!e.reader || e.path != r.path) {
+        e.reader = std::make_unique<VideoReader>();
+        e.path = r.path;
+        e.failed = !e.reader->open(e.path, m_hardware);
+    }
+    if (e.failed)
+        return frame;
+    const auto depthFrame = e.reader->frameAt(std::max<TimeUs>(0, layer.sourceTime - r.start));
+    if (!depthFrame || depthFrame->format == media::PixelFormat::RGBA || depthFrame->y.empty())
+        return frame;
+    CachedDepth& cached = m_depthCache[key];
+    if (cached.frame != depthFrame) {
+        cached.frame = depthFrame;
+        cached.width = depthFrame->width;
+        cached.height = depthFrame->height;
+        cached.depth.resize(size_t(cached.width) * size_t(cached.height));
+        const int bytes = depthFrame->format == media::PixelFormat::P016 ? 2 : 1;
+        for (size_t i = 0; i < cached.depth.size(); ++i) {
+            int y = depthFrame->y[i * bytes + (bytes - 1)];
+            if (!depthFrame->fullRange)
+                y = std::clamp((y - 16) * 255 / 219, 0, 255);
+            cached.depth[i] = uint8_t(y);
+        }
+    }
+    if (frame->onGpu())
+        frame = media::downloadGpuFrame(*frame);
+    if (!frame)
+        return nullptr;
+    media::RelightOptions o;
+    o.azimuth = r.azimuth;
+    o.elevation = r.elevation;
+    o.intensity = r.intensity;
+    o.relief = r.relief;
+    o.color = {float((r.color >> 16) & 0xFF) / 255.0f, float((r.color >> 8) & 0xFF) / 255.0f, float(r.color & 0xFF) / 255.0f};
+    auto out = media::relight(*frame, cached.depth.data(), cached.width, cached.height, o);
+    return out ? std::shared_ptr<const media::VideoFrame>(out) : frame;
 }
 
 std::shared_ptr<const media::VideoFrame> VideoSources::hideFaces(const core::VideoLayer& layer,
@@ -230,6 +280,8 @@ std::shared_ptr<const media::VideoFrame> VideoSources::hideFaces(const core::Vid
     std::vector<media::OvalRegion> regions;
     for (const core::FaceRegion& r : layer.faces)
         regions.push_back({r.x, r.y, r.width, r.height});
+    if (layer.faceMode == core::FaceMode::Retouch)
+        return media::retouchFaces(*frame, regions, {layer.faceSmooth, layer.faceShine});
     return media::pixelate(*frame, regions, layer.faceBlocks);
 }
 

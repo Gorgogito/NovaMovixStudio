@@ -178,6 +178,11 @@ TitleStyle titleFromJson(const QJsonObject& o)
 QJsonObject facesToJson(const FaceBlur& faces)
 {
     QJsonObject o{{"blocks", faces.blocks}, {"margin", faces.margin}, {"enabled", faces.enabled}};
+    if (faces.mode == FaceMode::Retouch) {
+        o["mode"] = QStringLiteral("retouch");
+        o["smooth"] = faces.smooth;
+        o["shine"] = faces.shine;
+    }
     QJsonArray excluded;
     for (int i : faces.excluded)
         excluded.append(i);
@@ -207,6 +212,11 @@ FaceBlur facesFromJson(const QJsonObject& o)
     faces.blocks = std::clamp(o["blocks"].toInt(faces.blocks), kMinFaceBlocks, kMaxFaceBlocks);
     faces.margin = std::clamp(o["margin"].toDouble(faces.margin), 0.0, 1.5);
     faces.enabled = o["enabled"].toBool(true);
+    if (o["mode"].toString() == QLatin1String("retouch")) {
+        faces.mode = FaceMode::Retouch;
+        faces.smooth = std::clamp(o["smooth"].toDouble(faces.smooth), 0.0, 1.0);
+        faces.shine = std::clamp(o["shine"].toDouble(faces.shine), 0.0, 1.0);
+    }
     if (!o.contains("tracks"))
         return faces; // sin análisis
     auto data = std::make_shared<FaceData>();
@@ -679,6 +689,19 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
                                      {"start", qint64(c.matte.start)},
                                      {"invert", c.matte.invert}};
         }
+        if (c.relight.active()) {
+            const QString path = QString::fromStdString(c.relight.path);
+            const Relight& r = c.relight;
+            o["relight"] = QJsonObject{{"path", QDir::fromNativeSeparators(path)},
+                                       {"relativePath", projectDir.relativeFilePath(path)},
+                                       {"start", qint64(r.start)},
+                                       {"enabled", r.enabled},
+                                       {"azimuth", r.azimuth},
+                                       {"elevation", r.elevation},
+                                       {"intensity", r.intensity},
+                                       {"relief", r.relief},
+                                       {"color", qint64(r.color)}};
+        }
         if (c.chromaKey != ChromaKey{}) {
             const ChromaKey& k = c.chromaKey;
             o["chromaKey"] = QJsonObject{{"enabled", k.enabled},
@@ -858,6 +881,27 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
             clip.matte.path = QDir::toNativeSeparators(path).toStdString();
             clip.matte.start = m["start"].toInteger();
             clip.matte.invert = m["invert"].toBool();
+        }
+        if (c.contains("relight")) {
+            const QJsonObject m = c["relight"].toObject();
+            QString path = m["path"].toString();
+            if (!QFileInfo::exists(path)) {
+                const QString relative = projectDir.absoluteFilePath(m["relativePath"].toString());
+                if (QFileInfo::exists(relative))
+                    path = QDir::cleanPath(relative);
+                else if (!missing.contains(QDir::toNativeSeparators(path)))
+                    missing.append(QDir::toNativeSeparators(path));
+            }
+            Relight& r = clip.relight;
+            const Relight def;
+            r.path = QDir::toNativeSeparators(path).toStdString();
+            r.start = m["start"].toInteger();
+            r.enabled = m["enabled"].toBool(true);
+            r.azimuth = m["azimuth"].toDouble(def.azimuth);
+            r.elevation = std::clamp(m["elevation"].toDouble(def.elevation), kMinRelightElevation, 90.0);
+            r.intensity = std::clamp(m["intensity"].toDouble(def.intensity), -1.0, 1.0);
+            r.relief = std::clamp(m["relief"].toDouble(def.relief), 0.0, 1.0);
+            r.color = std::uint32_t(m["color"].toInteger(qint64(def.color)));
         }
         if (c.contains("chromaKey")) {
             const QJsonObject k = c["chromaKey"].toObject();

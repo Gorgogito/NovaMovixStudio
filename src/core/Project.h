@@ -284,7 +284,8 @@ struct Clip {
     ChromaKey chromaKey;
     std::vector<Mask> masks; // se combinan en orden (ver MaskMode)
     AiMatte matte;           // recorte por IA (se multiplica con las máscaras)
-    std::optional<FaceBlur> faces; // caras pixeladas (clips de un video o una imagen)
+    std::optional<FaceBlur> faces; // caras pixeladas o retocadas (clips de un video o una imagen)
+    Relight relight;               // reiluminación con profundidad (clips de video)
     std::vector<OfxEffect> ofx; // efectos OpenFX, en orden
     std::vector<ClipEffect> effects; // efectos propios, en orden (después de la corrección de color)
     BlendMode blend = BlendMode::Normal;

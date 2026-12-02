@@ -262,7 +262,7 @@ std::vector<AiController::MediaJob> AiController::audibleMedia(bool onlyUntransc
 
 bool AiController::startTask(Task task, std::vector<MediaJob> media, QStringList models)
 {
-    if (task != Task::Separate && task != Task::Matte && task != Task::Upscale && task != Task::SlowMotion && task != Task::Erase && task != Task::Track
+    if (task != Task::Separate && task != Task::Matte && task != Task::Upscale && task != Task::SlowMotion && task != Task::Erase && task != Task::Depth && task != Task::Track
         && task != Task::Reframe)
         m_current = {};
     m_queue.assign(media.begin(), media.end());
@@ -332,7 +332,7 @@ void AiController::continueTask()
     }
     // 3. Trabajos que no recorren medios (texto a voz, traducción, separación): una sola petición.
     if ((m_task == Task::Speak || m_task == Task::Translate || m_task == Task::Separate || m_task == Task::Matte
-         || m_task == Task::Upscale || m_task == Task::SlowMotion || m_task == Task::Erase || m_task == Task::Track || m_task == Task::Reframe)
+         || m_task == Task::Upscale || m_task == Task::SlowMotion || m_task == Task::Erase || m_task == Task::Depth || m_task == Task::Track || m_task == Task::Reframe)
         && !m_request.isEmpty()) {
         m_currentJob = m_worker.submit(m_request);
         m_request = {};
@@ -341,6 +341,7 @@ void AiController::continueTask()
                          : m_task == Task::Matte     ? tr("Recortando el fondo de «%1»…").arg(m_current.name)
                          : m_task == Task::Upscale   ? tr("Aumentando la resolución de «%1»…").arg(m_current.name)
                          : m_task == Task::Erase     ? tr("Borrando el objeto de «%1»…").arg(m_current.name)
+                         : m_task == Task::Depth     ? tr("Estimando la profundidad de «%1»…").arg(m_current.name)
                          : m_task == Task::SlowMotion ? tr("Creando fotogramas intermedios de «%1»…").arg(m_current.name)
                          : m_task == Task::Track      ? tr("Siguiendo el movimiento en «%1»…").arg(m_current.name)
                          : m_task == Task::Reframe    ? tr("Buscando el sujeto de «%1»…").arg(m_current.name)
@@ -654,6 +655,7 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
         return;
     } else if (m_task == Task::Faces && sameMedia) {
         FaceBlur found = facesFromJson(result["faces"].toObject());
+        bool retouch = false;
         const int count = found.data ? int(found.data->tracks.size()) : 0;
         const Clip* c = m_project->project().findClip(m_clip.clipId);
         bool ok = false;
@@ -662,8 +664,14 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
             if (c->faces) {
                 found.blocks = c->faces->blocks;
                 found.margin = c->faces->margin;
+                found.mode = c->faces->mode;
+                found.smooth = c->faces->smooth;
+                found.shine = c->faces->shine;
             }
-            ok = m_project->applyEdit(tr("Pixelar caras"), [&](Project& p) { return edit::setFaceBlur(p, m_clip.clipId, found); });
+            if (m_faceMode >= 0)
+                found.mode = m_faceMode == 1 ? FaceMode::Retouch : FaceMode::Pixelate;
+            retouch = found.mode == FaceMode::Retouch;
+            ok = m_project->applyEdit(retouch ? tr("Retocar caras") : tr("Pixelar caras"), [&](Project& p) { return edit::setFaceBlur(p, m_clip.clipId, found); });
         }
         finishTask();
         if (!c)
@@ -671,8 +679,25 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
         else if (count == 0)
             emit notice(tr("No se encontraron caras en el clip."));
         else if (ok)
-            emit notice((count == 1 ? tr("Una cara pixelada.") : tr("%1 caras pixeladas.").arg(count))
-                        + QLatin1Char(' ') + tr("Revisa el video completo: la detección puede fallar."));
+            emit notice(retouch ? (count == 1 ? tr("Una cara retocada.") : tr("%1 caras retocadas.").arg(count)) + QLatin1Char(' ')
+                                      + tr("Ajusta el suavizado y los brillos en la pestaña Clip.")
+                                : (count == 1 ? tr("Una cara pixelada.") : tr("%1 caras pixeladas.").arg(count)) + QLatin1Char(' ')
+                                      + tr("Revisa el video completo: la detección puede fallar."));
+        return;
+    } else if (m_task == Task::Depth && sameMedia) {
+        Relight relight;
+        if (const Clip* c = m_project->project().findClip(m_clip.clipId))
+            relight = c->relight; // se conservan los ajustes de la luz
+        relight.path = QDir::toNativeSeparators(result["output"].toString()).toStdString();
+        relight.start = result["start"].toInteger();
+        relight.enabled = true;
+        bool ok = false;
+        m_project->applyEdit(tr("Reiluminar"), [&](Project& p) { return ok = edit::setRelight(p, m_clip.clipId, relight); });
+        finishTask();
+        if (ok)
+            emit notice(tr("Profundidad lista (%n fotogramas). Mueve la luz en la pestaña Clip.", nullptr, result["frames"].toInt()));
+        else
+            emit errorOccurred(tr("El clip ya no existe."));
         return;
     } else if (m_task == Task::Beats && sameMedia) {
         std::vector<FramePos> frames;
@@ -937,6 +962,53 @@ FramePos AiController::toTimeline(TimeUs source) const
 }
 
 void AiController::pixelateFaces()
+{
+    m_faceMode = 0;
+    startFaces();
+}
+
+void AiController::retouchFaces()
+{
+    m_faceMode = 1;
+    startFaces();
+}
+
+void AiController::reanalyzeFaces()
+{
+    m_faceMode = -1;
+    startFaces();
+}
+
+void AiController::relight()
+{
+    if (busy() || !m_project)
+        return;
+    const auto ctx = selectedClip([&](const Clip&, const MediaItem& m) { return m.hasVideo && !m.isStill; });
+    const Track* t = ctx ? m_project->project().trackOfClip(ctx->clipId) : nullptr;
+    if (!ctx || !t || t->kind != TrackKind::Video) {
+        emit errorOccurred(tr("Selecciona en la línea de tiempo un clip de video."));
+        return;
+    }
+    m_clip = *ctx;
+    const Project& p = m_project->project();
+    const MediaItem* media = p.findMedia(p.findClip(ctx->clipId)->mediaId);
+    const ai::ModelInfo* model = ai::findModel(ai::depthModel());
+    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+    m_request = QJsonObject{
+        {"type", QLatin1String(ai::protocol::kEstimateDepth)},
+        {"model", ai::modelPath(*model)},
+        {"media", QString::fromStdString(media->path)},
+        {"from", qint64(ctx->sourceIn)},
+        {"to", qint64(ctx->sourceIn + TimeUs(double(p.settings.frameToTime(ctx->duration)) * ctx->speed))},
+        {"output", QDir::toNativeSeparators(generatedFolder() + QLatin1Char('/')
+                                            + QFileInfo(QString::fromStdString(media->path)).completeBaseName()
+                                            + QStringLiteral(" - profundidad %1.mp4").arg(stamp))},
+    };
+    m_current = {media->id, QString::fromStdString(media->path), QString::fromStdString(media->name)};
+    startTask(Task::Depth, {}, {model->id});
+}
+
+void AiController::startFaces()
 {
     if (busy() || !m_project)
         return;

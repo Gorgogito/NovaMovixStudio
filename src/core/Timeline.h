@@ -100,6 +100,10 @@ struct VideoLayer {
     bool faceBlur = false;
     std::vector<FaceRegion> faces;
     int faceBlocks = 7;
+    FaceMode faceMode = FaceMode::Pixelate;
+    double faceSmooth = 0.6, faceShine = 0.5;
+    // Reiluminación con profundidad (la imagen se necesita en memoria); el instante del mapa es el de `sourceTime`.
+    const Relight* relight = nullptr;
     // Efectos OpenFX del clip (nullptr si no tiene) y el fotograma dentro del clip que se evalúa.
     const std::vector<OfxEffect>* ofx = nullptr;
     FramePos clipFrame = 0;

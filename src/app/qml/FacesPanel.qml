@@ -13,6 +13,7 @@ ColumnLayout {
     property var info: ({})
     readonly property var faces: info.faces ?? ({})
     readonly property var tracks: faces.tracks ?? []
+    readonly property bool retouch: faces.retouch === true
 
     function set(key, value) {
         const v = {}
@@ -24,7 +25,7 @@ ColumnLayout {
 
     Text {
         Layout.topMargin: 10
-        text: qsTr("Caras pixeladas")
+        text: panel.retouch ? qsTr("Retoque de caras") : qsTr("Caras pixeladas")
         color: Theme.accentHover
         font.pixelSize: Theme.fontSmall
         font.bold: true
@@ -44,7 +45,7 @@ ColumnLayout {
         Layout.fillWidth: true
         CheckBox {
             Layout.fillWidth: true
-            text: qsTr("Pixelar")
+            text: panel.retouch ? qsTr("Retocar") : qsTr("Pixelar")
             checked: panel.faces.enabled ?? true
             focusPolicy: Qt.NoFocus
             onToggled: panel.set("enabled", checked)
@@ -54,7 +55,7 @@ ColumnLayout {
             enabled: visible && !panel.ai.busy
             text: qsTr("Volver a analizar")
             focusPolicy: Qt.NoFocus
-            onClicked: panel.ai.pixelateFaces()
+            onClicked: panel.ai.reanalyzeFaces()
         }
         Button {
             text: qsTr("Quitar")
@@ -63,6 +64,23 @@ ColumnLayout {
         }
     }
     SliderRow {
+        visible: panel.retouch
+        label: qsTr("Suavizado de la piel")
+        from: 0; to: 1; defaultValue: 0.6; suffix: "%"
+        value: panel.faces.smooth ?? 0.6
+        onMoved: (v) => panel.set("smooth", v)
+        onReleased: panel.project.endInteraction()
+    }
+    SliderRow {
+        visible: panel.retouch
+        label: qsTr("Reducción de brillos")
+        from: 0; to: 1; defaultValue: 0.5; suffix: "%"
+        value: panel.faces.shine ?? 0.5
+        onMoved: (v) => panel.set("shine", v)
+        onReleased: panel.project.endInteraction()
+    }
+    SliderRow {
+        visible: !panel.retouch
         label: qsTr("Cuadros por cara (menos oculta más)")
         from: 3; to: 24; defaultValue: 7; displayScale: 1
         value: panel.faces.blocks ?? 7
@@ -82,7 +100,8 @@ ColumnLayout {
         wrapMode: Text.WordWrap
         color: Theme.textMuted
         font.pixelSize: Theme.fontSmall
-        text: qsTr("Desmarca las caras que deban verse. «Ver» lleva el cabezal a cada una. Revisa el video completo antes de publicarlo: la detección puede fallar.")
+        text: panel.retouch ? qsTr("Desmarca las caras que no deban retocarse. «Ver» lleva el cabezal a cada una. El retoque solo afecta a los tonos de piel dentro de la cara.")
+                            : qsTr("Desmarca las caras que deban verse. «Ver» lleva el cabezal a cada una. Revisa el video completo antes de publicarlo: la detección puede fallar.")
     }
     Repeater {
         model: panel.tracks.length

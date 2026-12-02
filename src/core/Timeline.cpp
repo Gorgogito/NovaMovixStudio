@@ -208,7 +208,12 @@ VideoLayer makeLayer(const Project& p, const Clip& c, int trackIndex, FramePos f
         l.faceBlur = true;
         l.faces = facesAt(*c.faces, l.sourceTime);
         l.faceBlocks = c.faces->blocks;
+        l.faceMode = c.faces->mode;
+        l.faceSmooth = c.faces->smooth;
+        l.faceShine = c.faces->shine;
     }
+    if (c.relight.active() && l.media && !l.media->isStill)
+        l.relight = &c.relight;
     if (!c.ofx.empty() && !c.adjustment)
         l.ofx = &c.ofx;
     l.clipFrame = rel;

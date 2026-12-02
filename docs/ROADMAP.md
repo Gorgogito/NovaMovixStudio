@@ -758,7 +758,19 @@ Windows 10.
       conteniendo las luces y llevando la mediana a un valor visible, y activa la reducción de ruido de la
       imagen en proporción a lo que se aclara; todo en un solo paso de deshacer. Es una corrección de
       color y ruido, no una reconstrucción con IA: una toma casi negra seguirá con grano
-- [ ] Retoque y reiluminación (requieren modelos nuevos)
+- [x] Retoque de piel («IA → Retocar la piel de las caras»): usa el mismo análisis de caras que el
+      pixelado (YuNet) y, dentro de cada cara, suaviza la piel conservando bordes (ojos, labios, pelo)
+      y baja los brillos; solo toca los tonos de piel. Suavizado, brillos, margen y qué caras se retocan
+      son ajustables. Sin modelo nuevo. Límites: es un filtro, no un retoque con IA (no cambia rasgos);
+      la detección puede fallar en caras pequeñas, de perfil o tapadas, y el retoque se hace en la CPU
+- [x] Reiluminación («IA → Reiluminar…», pestaña Clip): Depth Anything V2 Small (ONNX, Apache-2.0, 99 MB)
+      estima la profundidad de cada fotograma (video en escala de grises junto a los demás medios
+      generados) y de ella salen las normales sobre las que cae una luz virtual (dirección, altura,
+      intensidad —negativa: luz inversa—, relieve y color). Lo plano y de frente no cambia. Límites: el
+      relieve es una estimación (no ve sombras ni luces reales de la escena), la profundidad puede
+      vibrar un poco entre fotogramas, se aplica en la CPU (la vista previa puede ir más lenta con
+      fotogramas grandes) y no admite imágenes fijas
+- [ ] Reiluminación de imágenes fijas y retoque con IA (no hecho)
 - [x] Clips cortos automáticos («IA → Clips cortos automáticos…», con un clip largo con audio
       seleccionado): busca los mejores tramos de 15 a 90 s (hasta 10) según lo que suena (cuánto se
       habla, con qué fuerza y cuánto varía) y, si el medio está transcrito, cuántas palabras se dicen.

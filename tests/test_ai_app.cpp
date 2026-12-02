@@ -190,6 +190,27 @@ TEST_CASE("Aplicación: pulsos, escenas, subtítulos y silencios con el proceso 
             CHECK(p().findClip(clip)->mediaId == before);
         }
 
+        // Reiluminar: se estima la profundidad (video del mismo tramo) y la luz queda ajustable.
+        {
+            run([&] { ai.relight(); });
+            const core::Clip* c = p().findClip(clip);
+            REQUIRE(c);
+            CHECK(c->relight.active());
+            CHECK(c->relight.path.find("profundidad") != std::string::npos);
+            CHECK(c->relight.start == 0);
+            project.setRelightOptions(qint64(clip), {{"azimuth", 90.0}, {"intensity", -0.5}});
+            CHECK(p().findClip(clip)->relight.azimuth == Catch::Approx(90.0));
+            CHECK(p().findClip(clip)->relight.intensity == Catch::Approx(-0.5));
+            CHECK(project.clipInfo(qint64(clip))["relight"].toMap()["analyzed"].toBool());
+            project.removeRelight(qint64(clip));
+            CHECK_FALSE(p().findClip(clip)->relight.active());
+            project.undo();
+            CHECK(p().findClip(clip)->relight.active());
+            project.undo();
+            project.undo();
+            CHECK(p().findClip(clip)->relight.path.empty());
+        }
+
         // Objeto con un clic (cabezal a mitad del clip, clic en el centro de la bola): el mate cubre
         // todo el clip, también lo anterior al cabezal.
         project.player()->seekFrame(p().settings.timeToFrame(fromSeconds(0.5)));

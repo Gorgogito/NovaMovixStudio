@@ -2,6 +2,7 @@
 // de memoria aquí no cierra el editor). Ver ai/WorkerProtocol.h.
 
 #include "ai/Beats.h"
+#include "ai/Depth.h"
 #include "ai/Faces.h"
 #include "ai/Inpaint.h"
 #include "ai/Onnx.h"
@@ -249,6 +250,16 @@ void runJob(Queue& queue, const QJsonObject& job)
         e["output"] = QString::fromStdString(matte.output);
         e["start"] = qint64(matte.start);
         e["frames"] = matte.frames;
+        send(e);
+    } else if (type == QLatin1String(ai::protocol::kEstimateDepth)) {
+        ai::MatteResult depth;
+        if (!ai::estimateDepth(modelPath, mediaPath, job["from"].toInteger(), job["to"].toInteger(), job["output"].toString().toStdString(),
+                               depth, &error, progressIn(0.0, 1.0, "depth"), canceled))
+            return fail(error);
+        QJsonObject e = event(id, "result");
+        e["output"] = QString::fromStdString(depth.output);
+        e["start"] = qint64(depth.start);
+        e["frames"] = depth.frames;
         send(e);
     } else if (type == QLatin1String(ai::protocol::kEraseObject)) {
         ai::VideoResult video;

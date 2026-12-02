@@ -30,6 +30,9 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 - **Color local**: con el recorte por IA, el color se aplica solo al sujeto o solo al fondo.
 - **Borrar objetos**: un clic sobre el objeto y la IA lo sigue y rellena el hueco en todo el clip.
 - **Visión nocturna**: un botón en el panel Color aclara una toma oscura y reduce el ruido.
+- **Retoque de piel**: suaviza la piel y baja los brillos en las caras detectadas.
+- **Reiluminar**: una luz virtual (dirección, altura, intensidad y color) sobre el relieve que la IA
+  estima de cada fotograma.
 
 **Novedades de la 0.7.0**
 - Títulos con **degradado**, **brillo**, **texto en curva** y separación de letras, y **30

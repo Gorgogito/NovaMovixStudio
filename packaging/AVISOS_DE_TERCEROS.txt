@@ -62,6 +62,10 @@ descargarlo.
 Detector de caras YuNet (OpenCV Zoo, models/face_detection_yunet), licencia MIT,
 Copyright (c) 2020 Shiqi Yu <shiqi.yu@gmail.com>. Entrenado con el conjunto de datos WIDER Face.
 
+Modelo de profundidad Depth Anything V2 Small (Depth Anything V2), licencia Apache 2.0, Copyright (c) 2024
+Lihe Yang et al. (HKU, TikTok). Exportado a ONNX por el proyecto Transformers.js
+(huggingface.co/onnx-community/depth-anything-v2-small).
+
 Modelo de relleno LaMa «big-lama» (Resolution-robust Large Mask Inpainting with Fourier Convolutions),
 licencia Apache 2.0, Copyright (c) 2021 Samsung Research. Exportado a ONNX por Carve
 (huggingface.co/Carve/LaMa-ONNX). Entrenado con el conjunto de datos Places2.

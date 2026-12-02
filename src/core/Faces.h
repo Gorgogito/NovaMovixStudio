@@ -37,9 +37,15 @@ struct FaceDataRef : std::shared_ptr<const FaceData> {
     bool operator==(const FaceDataRef& o) const { return get() == o.get() || (get() && o.get() && *get() == *o.get()); }
 };
 
-// Pixelado de caras de un clip.
+// Qué se hace con las caras detectadas: taparlas con un mosaico o retocar su piel.
+enum class FaceMode { Pixelate, Retouch };
+
+// Pixelado de caras de un clip (o su retoque: mismo análisis, otro tratamiento).
 struct FaceBlur {
     FaceDataRef data;
+    FaceMode mode = FaceMode::Pixelate;
+    double smooth = 0.6; // retoque: suavizado de la piel (0..1)
+    double shine = 0.5;  // retoque: reducción de brillos (0..1)
     std::vector<int> excluded; // caras (índices de data->tracks) que no se tapan
     int blocks = 7;            // cuadros del mosaico a lo ancho de la cara (menos = más oculta)
     double margin = 0.3;       // cuánto más grande que la cara es la zona tapada
