@@ -77,6 +77,22 @@ TEST_CASE("Color automático: aclara una imagen oscura", "[color][autocolor]")
     CHECK(after == Catch::Approx(0.45).margin(0.12));
 }
 
+TEST_CASE("Visión nocturna: aclara una toma muy oscura más que el automático", "[color][autocolor]")
+{
+    const auto dark = scene(0.0f, 0.12f);
+    const auto night = graded(dark, color::nightGrade(dark));
+    const auto automatic = graded(dark, color::autoGrade(dark));
+    CHECK(summary(night).luma > summary(dark).luma + 0.15);
+    CHECK(summary(night).luma >= summary(automatic).luma - 0.02);
+    const auto grade = color::nightGrade(dark);
+    CHECK(grade.shadows > 0.0);
+    CHECK(grade.highlights < 0.0);
+    CHECK(color::nightDenoise(grade) > 0.2);
+    CHECK(color::nightDenoise(grade) <= 0.85);
+    CHECK(color::nightDenoise({}) == Catch::Approx(0.2)); // sin cambios de exposición ni sombras
+    CHECK(color::nightGrade({}).isIdentity());
+}
+
 TEST_CASE("Color automático: oscurece una imagen quemada", "[color][autocolor]")
 {
     const auto bright = scene(0.55f, 1.0f);
@@ -172,6 +188,14 @@ TEST_CASE("Color automático: desde la aplicación", "[app][autocolor]")
     CHECK_FALSE(project.project().findClip(a)->color.isIdentity());
     project.undo();
     CHECK(project.project().findClip(a)->color.isIdentity());
+
+    CHECK(project.nightVision(qint64(a)));
+    CHECK(errors.isEmpty());
+    CHECK_FALSE(project.project().findClip(a)->color.isIdentity());
+    CHECK(project.project().findClip(a)->fix.denoise > 0.0);
+    project.undo(); // un solo paso: color y ruido
+    CHECK(project.project().findClip(a)->color.isIdentity());
+    CHECK(project.project().findClip(a)->fix.denoise == 0.0);
 
     CHECK(project.matchColor(qint64(a), qint64(b)));
     CHECK(errors.isEmpty());

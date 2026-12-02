@@ -754,7 +754,11 @@ Windows 10.
       en CPU); el relleno es una estimación y puede notarse o variar entre fotogramas, sobre todo con
       cámara en movimiento o fondos con detalle: conviene revisarlo; no admite clips al revés ni con
       rampa de velocidad; si el objeto sale del encuadre o cambia de aspecto, la máscara puede perderlo
-- [ ] Retoque, reiluminación y visión nocturna
+- [x] Visión nocturna (botón «Noche» del panel Color): aclara una toma oscura levantando las sombras,
+      conteniendo las luces y llevando la mediana a un valor visible, y activa la reducción de ruido de la
+      imagen en proporción a lo que se aclara; todo en un solo paso de deshacer. Es una corrección de
+      color y ruido, no una reconstrucción con IA: una toma casi negra seguirá con grano
+- [ ] Retoque y reiluminación (requieren modelos nuevos)
 - [x] Clips cortos automáticos («IA → Clips cortos automáticos…», con un clip largo con audio
       seleccionado): busca los mejores tramos de 15 a 90 s (hasta 10) según lo que suena (cuánto se
       habla, con qué fuerza y cuánto varía) y, si el medio está transcrito, cuántas palabras se dicen.

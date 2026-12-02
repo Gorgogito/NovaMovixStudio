@@ -214,6 +214,34 @@ bool ProjectController::autoColor(qint64 clipId)
     return apply(tr("Corrección automática"), [&](Project& p) { return edit::setColorGrade(p, Id(clipId), grade, rel); });
 }
 
+bool ProjectController::nightVision(qint64 clipId)
+{
+    const Clip* c = project().findClip(Id(clipId));
+    if (!c || c->isGenerated()) {
+        emit errorOccurred(tr("Seleccione un clip de video o una imagen."));
+        return false;
+    }
+    if (c->color.isAnimated()) {
+        emit errorOccurred(tr("Este clip tiene el color animado: quite los keyframes de color antes de aplicar la visión nocturna."));
+        return false;
+    }
+    const auto samples = clipSamples(project(), *c);
+    if (samples.size() < 16) {
+        emit errorOccurred(tr("No se pudo leer la imagen del clip."));
+        return false;
+    }
+    const FramePos rel = std::clamp<FramePos>(playheadRel(*c), 0, c->duration - 1);
+    const ColorGrade grade = movix::color::nightGrade(samples, c->color.valueAt(rel));
+    const double noise = movix::color::nightDenoise(grade);
+    return apply(tr("Visión nocturna"), [&](Project& p) {
+        bool changed = edit::setColorGrade(p, Id(clipId), grade, rel);
+        VideoFix fix = p.findClip(Id(clipId))->fix;
+        fix.denoise = std::max(fix.denoise, noise);
+        changed = edit::setVideoFix(p, Id(clipId), fix) || changed;
+        return changed;
+    });
+}
+
 bool ProjectController::matchColor(qint64 clipId, qint64 referenceClipId)
 {
     const Clip* c = project().findClip(Id(clipId));

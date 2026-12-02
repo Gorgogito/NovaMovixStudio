@@ -20,6 +20,13 @@ std::vector<Rgb> samplesFromRgba(const std::vector<std::uint8_t>& rgba, std::siz
 // blanco si la imagen no los usa. Conserva de `base` lo demás (ruedas, curvas, HSL, LUT).
 core::ColorGrade autoGrade(const std::vector<Rgb>& pixels, const core::ColorGrade& base = {});
 
+// Visión nocturna: como autoGrade, pero para tomas oscuras: levanta las sombras, contiene las luces
+// (faroles, pantallas) y lleva la mediana de luminancia a un valor visible. Conserva de `base` lo demás.
+core::ColorGrade nightGrade(const std::vector<Rgb>& pixels, const core::ColorGrade& base = {});
+
+// Reducción de ruido de la imagen (0..1) que conviene tras `nightGrade`: cuanto más se aclara, más ruido sale.
+double nightDenoise(const core::ColorGrade& grade);
+
 // Acerca el aspecto de `source` al de `reference`: iguala luminancia media, balance de color,
 // contraste y saturación medios con la corrección básica. Conserva de `base` lo demás.
 core::ColorGrade matchGrade(const std::vector<Rgb>& source, const std::vector<Rgb>& reference, const core::ColorGrade& base = {});

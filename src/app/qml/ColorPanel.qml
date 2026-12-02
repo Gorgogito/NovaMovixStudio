@@ -82,6 +82,15 @@ ColumnLayout {
             onClicked: panel.project.autoColor(panel.clipId)
         }
         Button {
+            text: qsTr("Noche")
+            focusPolicy: Qt.NoFocus
+            Layout.fillWidth: true
+            ToolTip.visible: hovered
+            ToolTip.delay: 600
+            ToolTip.text: qsTr("Visión nocturna: aclara una toma oscura (sombras, exposición y color) y reduce el ruido de la imagen. Sustituye los ajustes de la sección Básica.")
+            onClicked: panel.project.nightVision(panel.clipId)
+        }
+        Button {
             text: qsTr("Igualar")
             enabled: parent.other !== undefined
             focusPolicy: Qt.NoFocus

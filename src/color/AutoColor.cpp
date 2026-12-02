@@ -180,6 +180,31 @@ core::ColorGrade autoGrade(const std::vector<Rgb>& pixels, const core::ColorGrad
     return g;
 }
 
+core::ColorGrade nightGrade(const std::vector<Rgb>& pixels, const core::ColorGrade& base)
+{
+    core::ColorGrade g = autoGrade(pixels, base);
+    if (pixels.size() < 16)
+        return g;
+    g.shadows = 0.55;
+    g.highlights = -0.25;
+    g.exposure = 0.0;
+    // La mediana, a un valor visible sin llegar a una imagen «de día».
+    constexpr double kTarget = 0.36;
+    if (statsOf(graded(pixels, g)).median < kTarget) {
+        core::ColorGrade t = g;
+        const double e = solve([&](double x) { t.exposure = x; return statsOf(graded(pixels, t)).median; }, kTarget, 0.0, 2.5);
+        g.exposure = std::clamp(e, 0.0, 2.5);
+    }
+    // Lo oscuro pierde color al aclararse: se compensa un poco.
+    g.vibrance = std::max(g.vibrance, 0.25);
+    return g;
+}
+
+double nightDenoise(const core::ColorGrade& grade)
+{
+    return std::clamp(0.2 + 0.25 * std::max(0.0, grade.exposure) + 0.2 * std::max(0.0, grade.shadows), 0.0, 0.85);
+}
+
 core::ColorGrade matchGrade(const std::vector<Rgb>& source, const std::vector<Rgb>& reference, const core::ColorGrade& base)
 {
     core::ColorGrade g = base;
