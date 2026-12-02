@@ -143,6 +143,9 @@ public:
     // Seguimiento planar: el clip de imagen o video seleccionado (con el cabezal sobre él) se clava al
     // plano que ocupa sobre el clip de video de debajo, y lo acompaña con perspectiva hasta el final.
     Q_INVOKABLE void trackPlane();
+    // Etiqueta por lo que se ve los medios de la biblioteca que sean imagen o video: los seleccionados
+    // en la línea de tiempo o, si no hay, los que aún no tienen etiquetas de contenido.
+    Q_INVOKABLE void tagByContent();
     // Cambia el formato del proyecto (aspect: "9:16", "1:1" o "4:5") y anima la posición del clip
     // seleccionado para que su sujeto quede centrado.
     // Reencuadre a otra relación de aspecto ("9:16", "1:1", "4:5", "16:9"...): el clip elegido sigue
@@ -183,7 +186,7 @@ signals:
 private:
     enum class Task {
         None, Download, Transcribe, Silences, Duck, Beats, Scenes, Speak, Translate, Separate, Matte, Upscale, SlowMotion, Track,
-        Reframe, Faces, Erase, Depth, Plane
+        Reframe, Faces, Erase, Depth, Plane, Tags
     };
     // Clip sobre el que se analiza (pulsos, escenas) y cómo se lleva su tiempo a la línea de tiempo.
     struct ClipContext {
@@ -270,6 +273,7 @@ private:
     std::unique_ptr<movix::ai::Speller> m_speller;
     QString m_spellerLanguage;
     QSet<QString> m_ignoredWords;
+    int m_tagged = 0, m_taggedMedia = 0; // etiquetas puestas y medios etiquetados en la tarea
     movix::core::Id m_planeBackground = movix::core::kNoId; // clip de debajo, el que se sigue
     QString m_aspect;
     bool m_reframeZoom = false;

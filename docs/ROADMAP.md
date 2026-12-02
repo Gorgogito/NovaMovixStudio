@@ -749,8 +749,18 @@ Windows 10.
       «Etiquetas…», varias a la vez con Ctrl+clic) y automáticas que salen de los datos del medio
       (video, audio, imagen, vertical, horizontal, 4K, Full HD, HD, corto, largo, con o sin audio,
       transcrito, en uso, sin usar); botones de filtro rápido con las etiquetas más usadas.
-      `.mxproj` v24. Límite: no reconoce lo que se ve en la imagen (personas, lugares...); eso
-      necesitaría un modelo de IA de imágenes
+      `.mxproj` v24. (Lo que se ve en la imagen se etiqueta aparte, con IA: ver más abajo)
+- [x] Etiquetas por el contenido de la imagen («IA → Etiquetar los medios por su contenido»): CLIP
+      ViT-B/32 de OpenAI (MIT, ONNX cuantizado, 89 MB, se descarga al primer uso) compara hasta 6
+      fotogramas repartidos por cada video (o la imagen) con 208 etiquetas en español (lugares,
+      personas y actividades, animales, vehículos, objetos, comida, clima, estilos…); salen hasta 5,
+      las que superan el 12 % de probabilidad entre todas, y se tratan como las etiquetas
+      automáticas: se buscan, salen en los filtros rápidos y se guardan en el proyecto (`.mxproj`
+      v25). Sin selección etiqueta los medios que aún no tienen; con clips seleccionados, vuelve a
+      etiquetar los suyos. Los vectores de las etiquetas se calculan una sola vez con el codificador
+      de texto (`tools/make_clip_labels.py`; no se distribuye ni se descarga). Límites: solo reconoce
+      lo de su lista; si la imagen es ambigua no pone nada; confunde cosas parecidas; entiende mejor
+      objetos y escenas grandes que detalles pequeños
 - [x] Borrar objetos (propiedades de un clip de video → Efectos → «Borrar un objeto con un clic»; el
       cabezal sobre el clip y clic en el objeto): SAM 2.1 lo sigue en todo el clip y LaMa (Apache 2.0,
       208 MB, ONNX) rellena cada fotograma: solo una ventana alrededor del objeto, a la resolución del

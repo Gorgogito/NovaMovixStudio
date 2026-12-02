@@ -97,6 +97,8 @@ struct MediaItem {
     TranscriptRef transcript;
     // Etiquetas puestas a mano (ver core/MediaSearch.h); las automáticas se calculan al vuelo.
     std::vector<std::string> tags;
+    // Etiquetas por lo que se ve en la imagen (IA, ver ai/ImageTags.h); se tratan como las automáticas.
+    std::vector<std::string> contentTags;
     bool operator==(const MediaItem&) const = default;
 };
 

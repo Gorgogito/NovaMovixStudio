@@ -268,6 +268,18 @@ const std::vector<ModelInfo>& modelCatalog()
                              "e746c882dd6f303c2c46e7452804b9201115a6942cfeb15f18f8edf774d2e24e", 3205)};
         list.push_back(dictEn);
 
+        ModelInfo clip;
+        clip.id = QStringLiteral("clip-vit-b32-vision");
+        clip.task = ModelTask::Tagging;
+        clip.name = QStringLiteral("CLIP ViT-B/32 (imagen)");
+        clip.description = QCoreApplication::translate("ModelCatalog", "Etiqueta los medios por lo que se ve (playa, perro, coche…).");
+        clip.license = QStringLiteral("MIT");
+        clip.folder = clip.id;
+        clip.files = {file("model.onnx",
+                           hf("Xenova/clip-vit-base-patch32", "6b7c523703ae26e39be4b03774966f8571c7f523", QStringLiteral("onnx/vision_model_quantized.onnx")),
+                           "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299", 89117001)};
+        list.push_back(clip);
+
         ModelInfo sam;
         sam.id = QStringLiteral("sam2-tiny");
         sam.task = ModelTask::Segmentation;
@@ -340,6 +352,11 @@ QString inpaintModel()
 QString dictionaryModel(const QString& language)
 {
     return language == QLatin1String("es") ? QStringLiteral("dict-es-pe") : language == QLatin1String("en") ? QStringLiteral("dict-en-us") : QString();
+}
+
+QString tagModel()
+{
+    return QStringLiteral("clip-vit-b32-vision");
 }
 
 QString depthModel()

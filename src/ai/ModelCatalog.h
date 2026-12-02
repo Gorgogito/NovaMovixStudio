@@ -26,6 +26,7 @@ enum class ModelTask {
     Inpainting,    // relleno de huecos para borrar objetos: LaMa (ONNX)
     Depth,         // profundidad para reiluminar: Depth Anything V2 Small (ONNX)
     Dictionary,    // corrección ortográfica: diccionarios Hunspell de LibreOffice
+    Tagging,       // etiquetas por el contenido de la imagen: CLIP ViT-B/32 (ONNX)
 };
 
 struct ModelFile {
@@ -62,6 +63,7 @@ QString segmentationModel();
 QString faceModel();
 QString inpaintModel();
 QString depthModel();
+QString tagModel();
 // Modelo de traducción de `from` a `to` ("es", "en"); vacío si no hay.
 QString translationModel(const QString& from, const QString& to);
 // Diccionario ortográfico de un idioma ("es", "en"); vacío si no hay.

@@ -1029,6 +1029,14 @@ QByteArray serializeProject(const Project& p, const QString& projectFilePath)
             o["tags"] = tags;
             media.replace(media.size() - 1, o);
         }
+        if (!m.contentTags.empty()) {
+            QJsonArray tags;
+            for (const std::string& t : m.contentTags)
+                tags.append(QString::fromStdString(t));
+            QJsonObject o = media.last().toObject();
+            o["contentTags"] = tags;
+            media.replace(media.size() - 1, o);
+        }
         if (m.transcript) {
             QJsonObject o = media.last().toObject();
             o["transcript"] = transcriptToJson(*m.transcript);
@@ -1145,6 +1153,12 @@ LoadResult deserializeProject(const QByteArray& json, const QString& projectFile
             for (const QJsonValue& t : o["tags"].toArray())
                 tags.push_back(t.toString().toStdString());
             m.tags = cleanTags(tags);
+        }
+        {
+            std::vector<std::string> tags;
+            for (const QJsonValue& t : o["contentTags"].toArray())
+                tags.push_back(t.toString().toStdString());
+            m.contentTags = cleanTags(tags);
         }
         if (o.contains("transcript"))
             m.transcript = std::make_shared<const Transcript>(transcriptFromJson(o["transcript"].toObject()));

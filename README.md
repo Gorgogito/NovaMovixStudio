@@ -33,6 +33,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 - **Retoque de piel**: suaviza la piel y baja los brillos en las caras detectadas.
 - **Reiluminar**: una luz virtual (dirección, altura, intensidad y color) sobre el relieve que la IA
   estima de cada fotograma.
+- **Etiquetas por contenido**: la IA reconoce playas, perros, coches… en tus medios y los puedes
+  buscar por eso.
 - **Ortografía**: revisa los títulos y subtítulos con diccionarios de LibreOffice, sin IA.
 - **Seguimiento planar**: un clip se pega a una pantalla, un cartel o una pared de un video y lo
   acompaña con perspectiva (sin modelo de IA).

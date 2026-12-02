@@ -918,6 +918,18 @@ bool removeMedia(Project& p, Id mediaId)
     return true;
 }
 
+bool setMediaContentTags(Project& p, Id mediaId, const std::vector<std::string>& tags)
+{
+    MediaItem* m = p.findMedia(mediaId);
+    if (!m)
+        return false;
+    const std::vector<std::string> clean = cleanTags(tags);
+    if (m->contentTags == clean)
+        return false;
+    m->contentTags = clean;
+    return true;
+}
+
 bool setMediaTags(Project& p, Id mediaId, const std::vector<std::string>& tags)
 {
     MediaItem* m = p.findMedia(mediaId);

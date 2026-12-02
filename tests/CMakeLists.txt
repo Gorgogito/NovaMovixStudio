@@ -11,6 +11,7 @@ add_executable(movix_tests
     test_retouch.cpp
     test_planar.cpp
     test_spelling.cpp
+    test_imagetags.cpp
     test_shorts.cpp
     test_mediasearch.cpp
     test_color_matrix.cpp

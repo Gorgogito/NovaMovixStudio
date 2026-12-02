@@ -58,6 +58,7 @@ inline constexpr const char* kRemoveBackground = "removeBackground";
 inline constexpr const char* kUpscale = "upscale";
 inline constexpr const char* kInterpolate = "interpolate";
 inline constexpr const char* kTrack = "track";
+inline constexpr const char* kTagMedia = "tagMedia";
 inline constexpr const char* kTrackPlane = "trackPlane";
 inline constexpr const char* kSubjectCenters = "subjectCenters";
 inline constexpr const char* kSegmentObject = "segmentObject";

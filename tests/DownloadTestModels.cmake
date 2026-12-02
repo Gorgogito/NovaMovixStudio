@@ -24,6 +24,8 @@ set(MODELS
     "opus-mt-en-es/source.spm|https://huggingface.co/Xenova/opus-mt-en-es/resolve/4b002a4c7edd54a7ced58877258b87f7efd3f892/source.spm|4dd547c24816a335e7b0b2e63376a8f1b3cbfc671eda5ab808dd44fdadaa8791"
     "opus-mt-en-es/target.spm|https://huggingface.co/Xenova/opus-mt-en-es/resolve/4b002a4c7edd54a7ced58877258b87f7efd3f892/target.spm|e236ee6d866b635c0142114f8647f39831f9d92534aa2aad75c942f6a78ad0e3"
     "opus-mt-en-es/vocab.json|https://huggingface.co/Xenova/opus-mt-en-es/resolve/4b002a4c7edd54a7ced58877258b87f7efd3f892/vocab.json|b074b4cca0036ade5a39ea97faabd534e1015482c480fc2cb02c6481983eb163"
+    # CLIP ViT-B/32, codificador de imagen (etiquetas por contenido).
+    "clip-vit-b32-vision/model.onnx|https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/onnx/vision_model_quantized.onnx|583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299"
     # Diccionarios Hunspell de LibreOffice (ortografía).
     "dict-es-pe/es_PE.dic|https://raw.githubusercontent.com/LibreOffice/dictionaries/79195b017e6d70151337856c59e7d13d311d6630/es/es_PE.dic|1d810a0a319fee329000538cf4df76621bb71228172558b87490f8b9c19b9d75"
     "dict-es-pe/es_PE.aff|https://raw.githubusercontent.com/LibreOffice/dictionaries/79195b017e6d70151337856c59e7d13d311d6630/es/es_PE.aff|d966cb748e4a688ed75ec84b50c0835ac438e5325ee4fce703a093794f9cba7e"

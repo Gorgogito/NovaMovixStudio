@@ -17,6 +17,8 @@ Id addMedia(Project& p, MediaItem item);         // asigna el id
 bool removeMedia(Project& p, Id mediaId);        // elimina también sus clips
 // Sustituye las etiquetas de un medio (se limpian: sin vacías ni repetidas). false si no cambia nada.
 bool setMediaTags(Project& p, Id mediaId, const std::vector<std::string>& tags);
+// Pone las etiquetas de contenido (de la IA) de un medio; vacías, las quita.
+bool setMediaContentTags(Project& p, Id mediaId, const std::vector<std::string>& tags);
 
 // --- Ajustes ---
 // Cambia la velocidad del proyecto convirtiendo las posiciones de los clips para que conserven

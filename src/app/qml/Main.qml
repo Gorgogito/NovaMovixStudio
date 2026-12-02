@@ -368,6 +368,7 @@ ApplicationWindow {
             MenuItem { text: qsTr("Clips cortos auto&máticos…"); enabled: !ai.busy && project.selection.length > 0; onTriggered: shortsDialog.open() }
             MenuItem { text: qsTr("Pixelar &caras"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.pixelateFaces() }
             MenuItem { text: qsTr("&Retocar la piel de las caras"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.retouchFaces() }
+            MenuItem { text: qsTr("Etiquetar los medios por su &contenido"); enabled: !ai.busy && project.durationFrames >= 0; onTriggered: ai.tagByContent() }
             MenuItem { text: qsTr("Pegar a un &plano que se mueve"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.trackPlane() }
             MenuItem { text: qsTr("Re&iluminar con una luz virtual"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.relight() }
             MenuItem { text: qsTr("Dividir en &escenas"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.splitScenes() }

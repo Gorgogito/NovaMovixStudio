@@ -300,7 +300,7 @@ std::vector<AiController::MediaJob> AiController::audibleMedia(bool onlyUntransc
 
 bool AiController::startTask(Task task, std::vector<MediaJob> media, QStringList models)
 {
-    if (task != Task::Separate && task != Task::Matte && task != Task::Upscale && task != Task::SlowMotion && task != Task::Erase && task != Task::Depth && task != Task::Track && task != Task::Plane
+    if (task != Task::Separate && task != Task::Matte && task != Task::Upscale && task != Task::SlowMotion && task != Task::Erase && task != Task::Depth && task != Task::Track && task != Task::Plane && task != Task::Tags
         && task != Task::Reframe)
         m_current = {};
     m_queue.assign(media.begin(), media.end());
@@ -333,7 +333,10 @@ void AiController::continueTask()
         m_queue.pop_front();
         const ai::ModelInfo* vad = ai::findModel(ai::defaultVadModel());
         QJsonObject request{{"media", m_current.path}};
-        if (m_task == Task::Faces) {
+        if (m_task == Task::Tags) {
+            request["type"] = QLatin1String(ai::protocol::kTagMedia);
+            request["model"] = ai::modelPath(*ai::findModel(ai::tagModel()));
+        } else if (m_task == Task::Faces) {
             const ai::ModelInfo* detector = ai::findModel(ai::faceModel());
             const MediaItem* media = m_project->project().findMedia(m_current.mediaId);
             const bool still = media && media->isStill;
@@ -364,7 +367,9 @@ void AiController::continueTask()
         }
         m_currentJob = m_worker.submit(request);
         const int done = m_totalJobs - int(m_queue.size()) - 1;
-        const QString first = m_task == Task::Faces ? tr("Buscando caras en «%1»…") : tr("Leyendo el audio de «%1»…");
+        const QString first = m_task == Task::Faces  ? tr("Buscando caras en «%1»…")
+                              : m_task == Task::Tags ? tr("Mirando «%1»…")
+                                                     : tr("Leyendo el audio de «%1»…");
         setState(m_task, first.arg(m_current.name), double(done) / m_totalJobs);
         return;
     }
@@ -395,7 +400,12 @@ void AiController::continueTask()
         completeSilences();
     else if (m_task == Task::Duck)
         completeDucking();
-    else
+    else if (m_task == Task::Tags) {
+        const int media = m_taggedMedia, tags = m_tagged;
+        finishTask();
+        emit notice(media == 0 ? tr("No se reconoció nada en los medios. Prueba a etiquetarlos a mano.")
+                               : tr("Etiquetados %n medios (%1 etiquetas). Búscalos por su contenido en la biblioteca.", nullptr, media).arg(tags));
+    } else
         finishTask(); // el medio cambió durante el análisis: no hay nada que aplicar
 }
 
@@ -827,6 +837,15 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
         emit notice(frames.empty() ? tr("No se encontraron cambios de escena en el clip.")
                                    : tr("Se encontraron %n cambios de escena.", nullptr, int(frames.size())));
         return;
+    } else if (m_task == Task::Tags && sameMedia) {
+        std::vector<std::string> names;
+        for (const QJsonValue& v : result["tags"].toArray())
+            names.push_back(v.toObject()["name"].toString().toStdString());
+        m_project->applyEdit(tr("Etiquetar por contenido"), [&](Project& p) { return edit::setMediaContentTags(p, m_current.mediaId, names); });
+        if (!names.empty()) {
+            ++m_taggedMedia;
+            m_tagged += int(names.size());
+        }
     } else if ((m_task == Task::Silences || m_task == Task::Duck) && sameMedia) {
         std::vector<SpeechRange>& spans = m_speech[m_current.mediaId];
         for (const QJsonValue& v : result["speech"].toArray()) {
@@ -1744,6 +1763,31 @@ void AiController::trackPlane()
     };
     m_current = {backgroundMedia->id, QString::fromStdString(backgroundMedia->path), QString::fromStdString(backgroundMedia->name)};
     startTask(Task::Plane, {}, {});
+}
+
+void AiController::tagByContent()
+{
+    if (busy() || !m_project)
+        return;
+    const Project& p = m_project->project();
+    std::set<Id> wanted;
+    for (Id clip : m_project->selectedClips())
+        if (const Clip* c = p.findClip(clip); c && !c->isGenerated())
+            wanted.insert(c->mediaId);
+    std::vector<MediaJob> jobs;
+    for (const MediaItem& m : p.media) {
+        const bool picked = wanted.empty() ? m.contentTags.empty() : wanted.contains(m.id);
+        if (picked && m.hasVideo)
+            jobs.push_back({m.id, QString::fromStdString(m.path), QString::fromStdString(m.name)});
+    }
+    if (jobs.empty()) {
+        emit notice(wanted.empty() ? tr("Todos los medios ya tienen etiquetas de contenido. Selecciona clips para volver a etiquetar sus medios.")
+                                   : tr("Los clips seleccionados no tienen imagen que etiquetar."));
+        return;
+    }
+    m_tagged = 0;
+    m_taggedMedia = 0;
+    startTask(Task::Tags, std::move(jobs), {ai::tagModel()});
 }
 
 void AiController::autoReframe(const QString& aspect, bool zoom)

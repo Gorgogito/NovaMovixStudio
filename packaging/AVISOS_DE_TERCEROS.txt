@@ -72,6 +72,11 @@ descargarlo.
 Detector de caras YuNet (OpenCV Zoo, models/face_detection_yunet), licencia MIT,
 Copyright (c) 2020 Shiqi Yu <shiqi.yu@gmail.com>. Entrenado con el conjunto de datos WIDER Face.
 
+Modelo de etiquetas CLIP ViT-B/32 (Learning Transferable Visual Models From Natural Language
+Supervision), licencia MIT, Copyright (c) 2021 OpenAI. Pesos ONNX de Transformers.js
+(huggingface.co/Xenova/clip-vit-base-patch32). Los vectores de las etiquetas incluidos en la aplicación
+(src/ai/clip) se calcularon con el codificador de texto de ese mismo modelo.
+
 Modelo de profundidad Depth Anything V2 Small (Depth Anything V2), licencia Apache 2.0, Copyright (c) 2024
 Lihe Yang et al. (HKU, TikTok). Exportado a ONNX por el proyecto Transformers.js
 (huggingface.co/onnx-community/depth-anything-v2-small).

@@ -10,6 +10,7 @@
 #include "ai/Separation.h"
 #include "ai/Translate.h"
 #include "ai/Tts.h"
+#include "ai/ImageTags.h"
 #include "ai/PlanarTrack.h"
 #include "ai/Tracking.h"
 #include "ai/VideoAi.h"
@@ -292,6 +293,16 @@ void runJob(Queue& queue, const QJsonObject& job)
         e["height"] = video.height;
         e["fps"] = video.fps;
         e["frames"] = video.frames;
+        send(e);
+    } else if (type == QLatin1String(ai::protocol::kTagMedia)) {
+        std::vector<ai::ContentTag> tags;
+        if (!ai::tagMedia(modelPath, mediaPath, tags, &error, canceled))
+            return fail(error);
+        QJsonArray list;
+        for (const ai::ContentTag& t : tags)
+            list.append(QJsonObject{{"name", t.name}, {"probability", double(t.probability)}});
+        QJsonObject e = event(id, "result");
+        e["tags"] = list;
         send(e);
     } else if (type == QLatin1String(ai::protocol::kTrackPlane)) {
         const QJsonArray q = job["quad"].toArray();

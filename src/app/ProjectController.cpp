@@ -163,11 +163,12 @@ void ProjectController::updateMediaTags()
 {
     std::map<std::string, std::pair<int, std::string>> count; // clave sin acentos → usos y la etiqueta tal como se escribió
     for (const MediaItem& m : project().media)
-        for (const std::string& t : m.tags) {
-            auto& entry = count[foldForSearch(t)];
-            ++entry.first;
-            entry.second = t;
-        }
+        for (const auto* list : {&m.tags, &m.contentTags})
+            for (const std::string& t : *list) {
+                auto& entry = count[foldForSearch(t)];
+                ++entry.first;
+                entry.second = t;
+            }
     std::vector<std::pair<int, std::string>> sorted;
     for (const auto& [key, entry] : count)
         sorted.push_back({-entry.first, entry.second});

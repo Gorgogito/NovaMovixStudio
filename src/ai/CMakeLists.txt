@@ -37,6 +37,14 @@ add_library(movix_ai STATIC
     Depth.h Depth.cpp
     PlanarTrack.h PlanarTrack.cpp
     Spelling.h Spelling.cpp
+    ImageTags.h ImageTags.cpp
+)
+
+# Etiquetas de contenido: nombres y vectores de CLIP (los genera tools/make_clip_labels.py).
+qt_add_resources(movix_ai "movix_clip_labels"
+    PREFIX "/movix/clip"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/clip"
+    FILES clip/labels.json clip/vectors.bin
 )
 
 target_include_directories(movix_ai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)

@@ -245,6 +245,7 @@ std::vector<std::string> automaticTags(const MediaItem& m, int usage)
     if (m.transcript && !m.transcript->words.empty())
         tags.push_back("transcrito");
     tags.push_back(usage > 0 ? "en uso" : "sin usar");
+    tags.insert(tags.end(), m.contentTags.begin(), m.contentTags.end());
     return tags;
 }
 
