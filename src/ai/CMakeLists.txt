@@ -9,6 +9,9 @@ find_package(absl CONFIG REQUIRED)
 find_library(SENTENCEPIECE_LIBRARY sentencepiece REQUIRED)
 find_path(ESPEAKNG_INCLUDE_DIR espeak-ng/speak_lib.h REQUIRED)
 find_library(ESPEAKNG_LIBRARY espeak-ng REQUIRED)
+# Hunspell (vcpkg) no trae configuración CMake: ortografía de títulos y subtítulos.
+find_path(HUNSPELL_INCLUDE_DIR hunspell/hunspell.hxx REQUIRED)
+find_library(HUNSPELL_LIBRARY NAMES hunspell-1.7 hunspell REQUIRED)
 
 add_library(movix_ai STATIC
     ModelCatalog.h ModelCatalog.cpp
@@ -33,13 +36,14 @@ add_library(movix_ai STATIC
     Inpaint.h Inpaint.cpp
     Depth.h Depth.cpp
     PlanarTrack.h PlanarTrack.cpp
+    Spelling.h Spelling.cpp
 )
 
 target_include_directories(movix_ai PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
-target_include_directories(movix_ai PRIVATE ${ESPEAKNG_INCLUDE_DIR})
+target_include_directories(movix_ai PRIVATE ${ESPEAKNG_INCLUDE_DIR} ${HUNSPELL_INCLUDE_DIR}/hunspell)
 target_link_libraries(movix_ai
     PUBLIC movix_core movix_media Qt6::Core Qt6::Network onnxruntime::onnxruntime
-    PRIVATE whisper ${ESPEAKNG_LIBRARY})
+    PRIVATE whisper ${ESPEAKNG_LIBRARY} ${HUNSPELL_LIBRARY})
 target_link_libraries(movix_ai PRIVATE ${SENTENCEPIECE_LIBRARY} protobuf::libprotobuf-lite absl::flags absl::flags_marshalling absl::flags_reflection)
 
 # Datos de eSpeak NG (fonemas y diccionarios de todos los idiomas): van junto al ejecutable.

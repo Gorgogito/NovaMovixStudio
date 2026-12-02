@@ -712,7 +712,14 @@ Windows 10.
       borrosas), así que hay que revisar el video antes de publicarlo; una cara perdida más de medio
       segundo se cuenta como otra; esos clips se decodifican en memoria (sin copia cero); las
       miniaturas y el visor del medio muestran el original; el archivo original no cambia
-- [ ] Traducción a más idiomas y corrección ortográfica
+- [x] Corrección ortográfica de títulos y subtítulos («IA → Revisar la ortografía…»): Hunspell con los
+      diccionarios de LibreOffice (español de Perú e inglés de EE. UU., unos 0,9 MB y 0,6 MB, se
+      descargan al primer uso y no van en el instalador). Lista las palabras dudosas de todos los
+      títulos con sus propuestas (sin espacios, para no romper el tiempo de las palabras), y permite
+      cambiarlas (un paso de deshacer), ignorarlas en la sesión o añadirlas a un diccionario personal.
+      Sin IA: no corrige gramática, ni nombres propios ni palabras de otro idioma; se salta siglas,
+      letras sueltas y lo pegado a números
+- [ ] Traducción a más idiomas (pendiente: el usuario prefirió no añadir pares por ahora)
 - [x] Mejorar la voz (propiedades de un clip con audio → «Mejorar la voz»): con un solo botón sube la
       reducción de ruido al menos a la mitad, aplica un ecualizador para voz (menos graves, más
       dicción), un compresor 3:1 y lleva la sonoridad a −16 LUFS sin pasar de −1 dBFS de pico. Son

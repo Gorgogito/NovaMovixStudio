@@ -25,6 +25,7 @@ enum class ModelTask {
     Faces,         // detección de caras: YuNet (ONNX)
     Inpainting,    // relleno de huecos para borrar objetos: LaMa (ONNX)
     Depth,         // profundidad para reiluminar: Depth Anything V2 Small (ONNX)
+    Dictionary,    // corrección ortográfica: diccionarios Hunspell de LibreOffice
 };
 
 struct ModelFile {
@@ -63,6 +64,8 @@ QString inpaintModel();
 QString depthModel();
 // Modelo de traducción de `from` a `to` ("es", "en"); vacío si no hay.
 QString translationModel(const QString& from, const QString& to);
+// Diccionario ortográfico de un idioma ("es", "en"); vacío si no hay.
+QString dictionaryModel(const QString& language);
 
 QString modelsDirectory(); // la crea si no existe
 QString modelFolder(const ModelInfo& model);

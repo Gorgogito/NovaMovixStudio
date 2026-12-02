@@ -402,6 +402,7 @@ ApplicationWindow {
             }
             MenuSeparator {}
             MenuItem { text: qsTr("Te&xto a voz…"); enabled: !ai.busy; onTriggered: ttsDialog.open() }
+            MenuItem { text: qsTr("Revisar la &ortografía…"); enabled: !ai.busy; onTriggered: spellingDialog.open() }
             MenuItem { text: qsTr("T&raducir subtítulos…"); enabled: !ai.busy && project.durationFrames > 0; onTriggered: translateDialog.open() }
             MenuSeparator {}
             MenuItem { text: qsTr("&Importar subtítulos (SRT)…"); onTriggered: srtImportDialog.open() }
@@ -737,6 +738,7 @@ ApplicationWindow {
     }
     TtsDialog { id: ttsDialog; ai: ai }
     TranslateDialog { id: translateDialog; ai: ai }
+    SpellingDialog { id: spellingDialog; ai: ai }
     FileDialog {
         id: srtImportDialog
         title: qsTr("Importar subtítulos")

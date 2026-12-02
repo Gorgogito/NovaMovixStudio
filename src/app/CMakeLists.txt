@@ -97,6 +97,7 @@ qt_add_qml_module(MovixStudio
         qml/RelightPanel.qml
         qml/PinPanel.qml
         qml/SubtitlesDialog.qml
+        qml/SpellingDialog.qml
         qml/ModelsDialog.qml
         qml/AiStatus.qml
         qml/TranscriptPanel.qml

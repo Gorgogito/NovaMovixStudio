@@ -4,12 +4,14 @@
 #include "ai/AiWorkerClient.h"
 #include "ai/Highlights.h"
 #include "ai/ModelDownloader.h"
+#include "ai/Spelling.h"
 #include "core/Project.h"
 #include "core/Transcript.h"
 
 #include <QJsonObject>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QUrl>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
@@ -17,6 +19,7 @@
 #include <atomic>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <map>
 
@@ -60,6 +63,20 @@ public:
     bool denoiseAvailable() const;
 
     Q_INVOKABLE void downloadModel(const QString& id);
+    // Ortografía de los títulos y subtítulos (Hunspell, sin IA). `language`: "es" o "en".
+    // Hay diccionario instalado para ese idioma.
+    Q_INVOKABLE bool spellingAvailable(const QString& language) const;
+    // Descarga el diccionario del idioma.
+    Q_INVOKABLE void installDictionary(const QString& language);
+    // Palabras dudosas de todos los clips de título, en orden de la línea de tiempo:
+    // [{clipId, word, start, length, text (del título), seconds, suggestions}]. Vacío si falta el diccionario.
+    Q_INVOKABLE QVariantList checkSpelling(const QString& language);
+    // Cambia la palabra en `start`/`length` del título (si sigue siendo `word`). Un solo paso de deshacer por título.
+    Q_INVOKABLE bool replaceMisspelling(qint64 clipId, int start, int length, const QString& word, const QString& replacement);
+    // La palabra deja de marcarse en esta sesión.
+    Q_INVOKABLE void ignoreWord(const QString& word);
+    // La palabra se guarda en el diccionario personal (para siempre, en todos los proyectos).
+    Q_INVOKABLE void addToDictionary(const QString& word);
     Q_INVOKABLE void removeModel(const QString& id);
     Q_INVOKABLE void openModelsFolder() const;
     // Idiomas de transcripción: [{code, name}] ("auto" = detectar).
@@ -250,6 +267,9 @@ private:
     int m_factor = 2;
     movix::core::FramePos m_trackStartRel = 0; // fotograma (relativo al clip) donde empieza el seguimiento
     bool m_trackScaleRotation = false;
+    std::unique_ptr<movix::ai::Speller> m_speller;
+    QString m_spellerLanguage;
+    QSet<QString> m_ignoredWords;
     movix::core::Id m_planeBackground = movix::core::kNoId; // clip de debajo, el que se sigue
     QString m_aspect;
     bool m_reframeZoom = false;

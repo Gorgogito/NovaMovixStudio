@@ -16,6 +16,7 @@
 #include <QJsonArray>
 #include <QDateTime>
 #include <QSaveFile>
+#include <QSettings>
 #include <QThreadPool>
 #include <QStandardPaths>
 
@@ -1011,6 +1012,102 @@ void AiController::completeDucking()
         emit notice(tr("Música atenuada bajo la voz en %n clips.", nullptr, clips));
     else
         emit notice(tr("La voz no coincide en el tiempo con los clips elegidos."));
+}
+
+// --- Ortografía ---
+
+bool AiController::spellingAvailable(const QString& language) const
+{
+    const ai::ModelInfo* m = ai::findModel(ai::dictionaryModel(language));
+    return m && ai::isModelInstalled(*m);
+}
+
+void AiController::installDictionary(const QString& language)
+{
+    if (const QString id = ai::dictionaryModel(language); !id.isEmpty())
+        downloadModel(id);
+}
+
+QVariantList AiController::checkSpelling(const QString& language)
+{
+    QVariantList out;
+    const ai::ModelInfo* model = ai::findModel(ai::dictionaryModel(language));
+    if (!m_project || !model || !ai::isModelInstalled(*model))
+        return out;
+    if (!m_speller || m_spellerLanguage != language) {
+        auto speller = std::make_unique<ai::Speller>();
+        const QString folder = ai::modelFolder(*model);
+        QString error;
+        // El .dic es el primero; el .aff comparte nombre.
+        const QString dic = folder + QLatin1Char('/') + model->files[0].name;
+        if (!speller->load(QString(dic).replace(QStringLiteral(".dic"), QStringLiteral(".aff")), dic, &error)) {
+            emit errorOccurred(tr("No se pudo cargar el diccionario: %1").arg(error));
+            return out;
+        }
+        for (const QString& w : QSettings().value(QStringLiteral("ortografia/personal")).toStringList())
+            speller->addWord(w);
+        m_speller = std::move(speller);
+        m_spellerLanguage = language;
+    }
+    struct Found {
+        Id clip;
+        FramePos start;
+        QString text;
+        ai::Misspelling issue;
+    };
+    std::vector<Found> found;
+    const Project& p = m_project->project();
+    for (const Track& t : p.videoTracks)
+        for (const Clip& c : t.clips) {
+            if (!c.title || !c.enabled)
+                continue;
+            const QString text = QString::fromStdString(c.title->text);
+            for (const ai::Misspelling& m : ai::findMisspellings(*m_speller, text))
+                if (!m_ignoredWords.contains(m.word.toLower()))
+                    found.push_back({c.id, c.start, text, m});
+        }
+    std::stable_sort(found.begin(), found.end(), [](const Found& a, const Found& b) { return a.start < b.start; });
+    for (const Found& f : found)
+        out.append(QVariantMap{{"clipId", qint64(f.clip)},
+                               {"word", f.issue.word},
+                               {"start", f.issue.start},
+                               {"length", f.issue.length},
+                               {"text", f.text},
+                               {"seconds", toSeconds(p.settings.frameToTime(f.start))},
+                               {"suggestions", m_speller->suggest(f.issue.word)}});
+    return out;
+}
+
+bool AiController::replaceMisspelling(qint64 clipId, int start, int length, const QString& word, const QString& replacement)
+{
+    if (!m_project)
+        return false;
+    const Clip* c = m_project->project().findClip(Id(clipId));
+    if (!c || !c->title)
+        return false;
+    QString text = QString::fromStdString(c->title->text);
+    if (start < 0 || length <= 0 || start + length > text.size() || text.mid(start, length) != word)
+        return false;
+    text.replace(start, length, replacement);
+    m_project->setTitleStyle(clipId, {{"text", text}});
+    return true;
+}
+
+void AiController::ignoreWord(const QString& word)
+{
+    m_ignoredWords.insert(word.toLower());
+}
+
+void AiController::addToDictionary(const QString& word)
+{
+    QSettings settings;
+    QStringList words = settings.value(QStringLiteral("ortografia/personal")).toStringList();
+    if (!words.contains(word)) {
+        words.append(word);
+        settings.setValue(QStringLiteral("ortografia/personal"), words);
+    }
+    if (m_speller)
+        m_speller->addWord(word);
 }
 
 // --- Pulsos y escenas ---

@@ -58,10 +58,11 @@ install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/packaging/A
 install(FILES "${PROJECT_SOURCE_DIR}/packaging/licenses/LGPL-3.0.txt" DESTINATION licenses/qt)
 install(FILES "${PROJECT_SOURCE_DIR}/packaging/licenses/misaki/LICENSE" DESTINATION licenses/misaki)
 install(FILES "${PROJECT_SOURCE_DIR}/packaging/licenses/gl-transitions/LICENSE.txt" DESTINATION licenses/gl-transitions)
+install(DIRECTORY "${PROJECT_SOURCE_DIR}/packaging/licenses/dictionaries-libreoffice/" DESTINATION licenses/dictionaries-libreoffice)
 install(FILES "${_ffmpeg_bin}/../LICENSE.txt" DESTINATION licenses/ffmpeg)
 install(FILES ${ONNXRUNTIME_LICENSE_FILES} DESTINATION licenses/onnxruntime)
 install(FILES ${ONNXRUNTIME_WEBGPU_LICENSE_FILES} DESTINATION licenses/onnxruntime-webgpu)
-foreach(_port abseil bzip2 espeak-ng expat ggml imath liblzma miniaudio minizip-ng opencolorio openfx protobuf
+foreach(_port abseil bzip2 espeak-ng expat ggml hunspell imath libiconv liblzma miniaudio minizip-ng opencolorio openfx protobuf
               pystring sentencepiece thorvg vulkan-loader whisper-cpp yaml-cpp zlib zstd)
     set(_copyright "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${_port}/copyright")
     if(NOT EXISTS "${_copyright}")

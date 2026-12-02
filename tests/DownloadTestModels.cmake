@@ -24,6 +24,11 @@ set(MODELS
     "opus-mt-en-es/source.spm|https://huggingface.co/Xenova/opus-mt-en-es/resolve/4b002a4c7edd54a7ced58877258b87f7efd3f892/source.spm|4dd547c24816a335e7b0b2e63376a8f1b3cbfc671eda5ab808dd44fdadaa8791"
     "opus-mt-en-es/target.spm|https://huggingface.co/Xenova/opus-mt-en-es/resolve/4b002a4c7edd54a7ced58877258b87f7efd3f892/target.spm|e236ee6d866b635c0142114f8647f39831f9d92534aa2aad75c942f6a78ad0e3"
     "opus-mt-en-es/vocab.json|https://huggingface.co/Xenova/opus-mt-en-es/resolve/4b002a4c7edd54a7ced58877258b87f7efd3f892/vocab.json|b074b4cca0036ade5a39ea97faabd534e1015482c480fc2cb02c6481983eb163"
+    # Diccionarios Hunspell de LibreOffice (ortografía).
+    "dict-es-pe/es_PE.dic|https://raw.githubusercontent.com/LibreOffice/dictionaries/79195b017e6d70151337856c59e7d13d311d6630/es/es_PE.dic|1d810a0a319fee329000538cf4df76621bb71228172558b87490f8b9c19b9d75"
+    "dict-es-pe/es_PE.aff|https://raw.githubusercontent.com/LibreOffice/dictionaries/79195b017e6d70151337856c59e7d13d311d6630/es/es_PE.aff|d966cb748e4a688ed75ec84b50c0835ac438e5325ee4fce703a093794f9cba7e"
+    "dict-en-us/en_US.dic|https://raw.githubusercontent.com/LibreOffice/dictionaries/79195b017e6d70151337856c59e7d13d311d6630/en/en_US.dic|f0b1a234bd178bdd01875b2a392a9647f888b8fe879f79c52aae62c2759b3647"
+    "dict-en-us/en_US.aff|https://raw.githubusercontent.com/LibreOffice/dictionaries/79195b017e6d70151337856c59e7d13d311d6630/en/en_US.aff|e746c882dd6f303c2c46e7452804b9201115a6942cfeb15f18f8edf774d2e24e"
     # HTDemucs (separación de voz y música).
     # Caras (F10): el detector y una foto de dominio público (NASA, la astronauta Eileen Collins).
     "yunet/model.onnx|https://media.githubusercontent.com/media/opencv/opencv_zoo/eb9f4f2d4b79b58e5513b5d25d5f0243a8357bf4/models/face_detection_yunet/face_detection_yunet_2026may.onnx|ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0"

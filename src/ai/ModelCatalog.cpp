@@ -240,6 +240,34 @@ const std::vector<ModelInfo>& modelCatalog()
                             "afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c", 99060839)};
         list.push_back(depth);
 
+        // Diccionarios Hunspell de LibreOffice (fijados a un commit): el .dic es el archivo principal.
+        constexpr const char* kDictionaries = "https://raw.githubusercontent.com/LibreOffice/dictionaries/79195b017e6d70151337856c59e7d13d311d6630/";
+        ModelInfo dictEs;
+        dictEs.id = QStringLiteral("dict-es-pe");
+        dictEs.task = ModelTask::Dictionary;
+        dictEs.name = QStringLiteral("Diccionario de español (Perú)");
+        dictEs.description = QCoreApplication::translate("ModelCatalog", "Revisa la ortografía de los títulos y subtítulos en español.");
+        dictEs.license = QStringLiteral("GPL-3.0 / LGPL-3.0 / MPL-1.1");
+        dictEs.folder = dictEs.id;
+        dictEs.files = {file("es_PE.dic", QLatin1String(kDictionaries) + QStringLiteral("es/es_PE.dic"),
+                             "1d810a0a319fee329000538cf4df76621bb71228172558b87490f8b9c19b9d75", 715404),
+                        file("es_PE.aff", QLatin1String(kDictionaries) + QStringLiteral("es/es_PE.aff"),
+                             "d966cb748e4a688ed75ec84b50c0835ac438e5325ee4fce703a093794f9cba7e", 160081)};
+        list.push_back(dictEs);
+
+        ModelInfo dictEn;
+        dictEn.id = QStringLiteral("dict-en-us");
+        dictEn.task = ModelTask::Dictionary;
+        dictEn.name = QStringLiteral("Diccionario de inglés (EE. UU.)");
+        dictEn.description = QCoreApplication::translate("ModelCatalog", "Revisa la ortografía de los títulos y subtítulos en inglés.");
+        dictEn.license = QStringLiteral("SCOWL (permisiva)");
+        dictEn.folder = dictEn.id;
+        dictEn.files = {file("en_US.dic", QLatin1String(kDictionaries) + QStringLiteral("en/en_US.dic"),
+                             "f0b1a234bd178bdd01875b2a392a9647f888b8fe879f79c52aae62c2759b3647", 551762),
+                        file("en_US.aff", QLatin1String(kDictionaries) + QStringLiteral("en/en_US.aff"),
+                             "e746c882dd6f303c2c46e7452804b9201115a6942cfeb15f18f8edf774d2e24e", 3205)};
+        list.push_back(dictEn);
+
         ModelInfo sam;
         sam.id = QStringLiteral("sam2-tiny");
         sam.task = ModelTask::Segmentation;
@@ -307,6 +335,11 @@ QString faceModel()
 QString inpaintModel()
 {
     return QStringLiteral("lama");
+}
+
+QString dictionaryModel(const QString& language)
+{
+    return language == QLatin1String("es") ? QStringLiteral("dict-es-pe") : language == QLatin1String("en") ? QStringLiteral("dict-en-us") : QString();
 }
 
 QString depthModel()
