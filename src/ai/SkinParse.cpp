@@ -124,6 +124,15 @@ bool skinMask(const std::string& modelPath, const uint8_t* rgba, int width, int 
     return true;
 }
 
+void blendSkin(std::vector<uint8_t>& mask, const std::vector<uint8_t>& previous, float keep)
+{
+    if (mask.size() != previous.size())
+        return;
+    keep = std::clamp(keep, 0.0f, 1.0f);
+    for (size_t i = 0; i < mask.size(); ++i)
+        mask[i] = uint8_t(std::lround(mask[i] * (1.0f - keep) + previous[i] * keep));
+}
+
 bool analyzeSkin(const std::string& modelPath, const std::string& mediaPath, const core::FaceBlur& faces, TimeUs from, TimeUs to,
                  const std::string& output, MatteResult& result, std::string* error, const ProgressFn& progress, const CancelFn& cancel,
                  bool still)
@@ -131,11 +140,27 @@ bool analyzeSkin(const std::string& modelPath, const std::string& mediaPath, con
     core::FaceBlur all = faces;
     all.excluded.clear();
     all.enabled = true;
+    // Entre fotogramas parecidos se mezcla con el mapa anterior para que los bordes no parpadeen; si la cara
+    // se movió mucho (o hay un corte) se parte de cero para no dejar rastro.
+    std::vector<uint8_t> previous;
+    std::vector<core::FaceRegion> before;
     return writeMatte(
         mediaPath, from, to, output,
         [&](const uint8_t* rgba, int w, int h, TimeUs pts, std::vector<uint8_t>& mask, std::string* err) {
             const std::vector<core::FaceRegion> regions = core::facesAt(all, still ? 0 : pts);
-            return skinMask(modelPath, rgba, w, h, regions, mask, err);
+            if (!skinMask(modelPath, rgba, w, h, regions, mask, err))
+                return false;
+            bool steady = !previous.empty() && regions.size() == before.size();
+            for (size_t i = 0; steady && i < regions.size(); ++i) {
+                const double size = std::max<double>(regions[i].width, regions[i].height);
+                steady = std::abs(regions[i].x - before[i].x) < size * 0.08 && std::abs(regions[i].y - before[i].y) < size * 0.08 &&
+                         std::abs(regions[i].width - before[i].width) < size * 0.1;
+            }
+            if (steady)
+                blendSkin(mask, previous, 0.45f);
+            previous = mask;
+            before = regions;
+            return true;
         },
         result, error, progress, cancel, still);
 }

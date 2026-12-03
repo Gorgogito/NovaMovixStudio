@@ -435,6 +435,19 @@ TEST_CASE("Reiluminar una imagen fija: la profundidad de un solo fotograma cambi
     CHECK(render("luz.png") != before);
 }
 
+TEST_CASE("Retoque con IA: el mapa de piel se suaviza en el tiempo", "[retoque]")
+{
+    std::vector<uint8_t> now{0, 100, 200, 255}, before{255, 100, 0, 255};
+    ai::blendSkin(now, before, 0.5f);
+    CHECK(now == std::vector<uint8_t>{128, 100, 100, 255});
+    std::vector<uint8_t> other{10, 20};
+    ai::blendSkin(other, before, 0.5f); // tamaños distintos: no hace nada
+    CHECK(other == std::vector<uint8_t>{10, 20});
+    std::vector<uint8_t> same{10, 20};
+    ai::blendSkin(same, {250, 250}, 0.0f);
+    CHECK(same == std::vector<uint8_t>{10, 20});
+}
+
 TEST_CASE("Retoque con IA: BiSeNet marca la piel y deja fuera ojos, labios y pelo", "[ai][retoque][render]")
 {
     const auto models = std::filesystem::path(MOVIX_TEST_MODELS_DIR);

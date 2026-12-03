@@ -797,7 +797,7 @@ Windows 10.
       retocar en el panel) sigue valiendo el filtro por color de piel. Sigue siendo un retoque con
       filtros guiado por IA: no rehace la cara. Límites: el modelo se entrenó con CelebAMask-HQ
       (investigación no comercial; ver AVISOS); caras muy pequeñas, de perfil o tapadas dan un mapa
-      peor; el mapa de cada fotograma se calcula por separado, sin suavizado en el tiempo; tarda más
+      peor; entre fotogramas parecidos el mapa se mezcla con el anterior (45 %) para que los bordes no parpadeen, y se parte de cero si la cara se mueve mucho; tarda más
       que el filtro solo
 - [x] Clips cortos automáticos («IA → Clips cortos automáticos…», con un clip largo con audio
       seleccionado): busca los mejores tramos de 15 a 90 s (hasta 10) según lo que suena (cuánto se
