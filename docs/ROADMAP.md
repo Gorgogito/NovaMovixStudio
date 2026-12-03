@@ -670,9 +670,12 @@ arrastre (las pruebas componen en la GPU sin ventana y la interfaz se revisó co
       graba, con colores, grosor, deshacer, trazos que se desvanecen y modo «Usar el equipo», en el
       que los clics llegan a los programas (Ctrl+Mayús+F7; Ctrl+Mayús+F6 borra). Salen al grabar la
       pantalla o una región, no al grabar una sola ventana
-- [ ] Comprobar en el equipo real: grabar la pantalla, una cámara, el micrófono y el audio del
-      sistema, los atajos globales, las anotaciones dentro de una grabación de pantalla y la
-      sincronía de una grabación de 30 minutos
+- [x] Comprobado en el equipo real (`movix_tests "[.equipo]"`, prueba manual): pantalla 2560 × 1440
+      a 30 fps (54 001 fotogramas en 30 minutos) y audio del sistema con señal; en 30 minutos la
+      pantalla y el audio difieren 17 ms. Ese equipo no tiene micrófono ni cámara: el programa avisa
+      («No se pudo abrir el micrófono») y no se pudieron probar
+- [ ] Comprobar a mano: el micrófono y una cámara (hace falta un equipo que los tenga), los atajos
+      globales y las anotaciones dentro de una grabación de pantalla
 
 Límites conocidos: la conversión de color se hace en la CPU (con una imagen sintética, 1440p a 60 y
 4K a 30 se graban sin atraso en este equipo; falta medirlo con la pantalla real); no se compensa la

@@ -15,6 +15,7 @@
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QProcess>
 #include <QQuickWindow>
 #include <QScreen>
 #include <QSettings>
@@ -25,6 +26,8 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <random>
 #include <thread>
 
@@ -760,3 +763,86 @@ TEST_CASE("F9: la hoja de anotaciones es transparente y deja pasar los clics", "
     QSettings().remove(QStringLiteral("teleprompter"));
 }
 #endif
+
+// Prueba manual en el equipo real: `movix_tests "[.equipo]"`. Graba la pantalla, la primera cámara
+// que haya, el micrófono y el audio del sistema predeterminados durante MOVIX_EQUIPO_SEGUNDOS (20),
+// con un tono sonando por los altavoces si MOVIX_EQUIPO_TONO apunta a un .wav, y deja los archivos en
+// MOVIX_EQUIPO_CARPETA para revisarlos. Solo informa; la comprobación de si suena y se ve es de quien la lee.
+TEST_CASE("F9: grabación en el equipo real", "[.equipo]")
+{
+    const char* folderEnv = std::getenv("MOVIX_EQUIPO_CARPETA");
+    REQUIRE(folderEnv);
+    const char* secondsEnv = std::getenv("MOVIX_EQUIPO_SEGUNDOS");
+    const double wanted = secondsEnv ? std::atof(secondsEnv) : 20.0;
+    const auto screens = record::monitors();
+    const auto cams = record::cameras();
+    std::printf("[equipo] pantallas: %zu, ventanas: %zu, camaras: %zu\n", screens.size(), record::windows().size(), cams.size());
+    for (const auto& m : screens)
+        std::printf("[equipo]   pantalla %s %dx%d%s\n", m.name.c_str(), m.width, m.height, m.primary ? " (principal)" : "");
+    for (const auto& c : cams)
+        std::printf("[equipo]   camara %s\n", c.name.c_str());
+
+    record::Settings s;
+    s.folder = folderEnv;
+    s.name = "equipo";
+    s.fps = 30;
+    s.screen = record::ScreenOptions{};
+    if (!cams.empty()) {
+        record::CameraOptions camera;
+        camera.device = cams[0].id;
+        s.camera = camera;
+    }
+    s.microphone = "";
+    s.system = "";
+    record::Recorder recorder;
+    std::string error;
+    bool started = recorder.start(s, &error);
+    if (!started) { // un equipo sin micrófono: se informa y se sigue sin él
+        std::printf("[equipo] no se pudo empezar: %s\n", error.c_str());
+        s.microphone.reset();
+        started = recorder.start(s, &error);
+    }
+    INFO(error);
+    REQUIRE(started);
+
+    if (const char* tone = std::getenv("MOVIX_EQUIPO_TONO"))
+        QProcess::startDetached("powershell", {"-NoProfile", "-Command", QStringLiteral("(New-Object Media.SoundPlayer '%1').PlaySync()").arg(tone)});
+    float peak[record::kTrackCount] = {};
+    int marks = 0;
+    const auto begin = std::chrono::steady_clock::now();
+    while (std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count() < wanted) {
+        for (int t = 0; t < record::kTrackCount; ++t)
+            peak[t] = std::max(peak[t], recorder.level(record::Track(t)));
+        if (marks == 0 && std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count() > wanted / 2) {
+            recorder.addMarker();
+            ++marks;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        const std::string failed = recorder.takeError();
+        if (!failed.empty())
+            std::printf("[equipo] fallo durante la grabacion: %s\n", failed.c_str());
+    }
+    const record::Recording r = recorder.stop();
+    const double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+    std::printf("[equipo] duracion informada %.3f s (reloj de pared %.3f s), marcadores %zu\n", r.seconds, wall, r.markers.size());
+    for (const auto& w : r.warnings)
+        std::printf("[equipo] aviso: %s\n", w.c_str());
+    static const char* names[] = {"pantalla", "camara", "microfono", "sistema"};
+    for (const record::RecordedFile& f : r.files) {
+        const auto info = media::probe(f.path);
+        REQUIRE(info);
+        const double duration = double(info->duration) / kUsPerSecond;
+        if (f.track == record::Track::Screen || f.track == record::Track::Camera) {
+            int w = 0, h = 0;
+            const int frames = videoFrames(f.path, &w, &h);
+            std::printf("[equipo] %s: %dx%d, %d fotogramas (%.1f fps), dura %.3f s\n", names[int(f.track)], w, h, frames,
+                        duration > 0 ? frames / duration : 0.0, duration);
+        } else {
+            std::printf("[equipo] %s: %d canales, %d Hz, dura %.3f s, pico del nivel %.3f\n", names[int(f.track)],
+                        info->audio ? info->audio->channels : 0, info->audio ? info->audio->sampleRate : 0, duration, peak[int(f.track)]);
+        }
+        // Todos duran lo mismo que la grabación (a menos de dos fotogramas).
+        CHECK(duration == Approx(r.seconds).margin(0.07));
+    }
+    CHECK(r.seconds == Approx(wanted).margin(0.5));
+}
