@@ -65,6 +65,7 @@ add_executable(movix_tests
     test_faces.cpp
     test_orientation.cpp
     test_project_files.cpp
+    test_daily_editing.cpp
     ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.h ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.h ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.cpp
     ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.h ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.cpp
@@ -89,7 +90,7 @@ add_executable(movix_tests
 )
 target_link_libraries(movix_tests PRIVATE movix_media movix_core movix_color movix_engine movix_render movix_export movix_playback movix_record movix_ai Qt6::Test Catch2::Catch2 $<$<PLATFORM_ID:Windows>:winmm> $<$<PLATFORM_ID:Windows>:dbghelp>)
 target_include_directories(movix_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
-target_link_libraries(movix_tests PRIVATE Qt6::Quick)
+target_link_libraries(movix_tests PRIVATE Qt6::QuickPrivate Qt6::Quick)
 # Los scripts incluidos, como en la aplicación (":/scripts/*.js").
 qt_add_resources(movix_tests movix_test_scripts PREFIX / BASE ${PROJECT_SOURCE_DIR}/src/app
     FILES ${PROJECT_SOURCE_DIR}/src/app/scripts/cortar-en-marcadores.js ${PROJECT_SOURCE_DIR}/src/app/scripts/quitar-huecos.js

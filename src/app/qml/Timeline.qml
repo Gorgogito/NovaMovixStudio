@@ -9,6 +9,7 @@ Rectangle {
 
     required property ProjectController project
     readonly property TimelinePlayer player: project.player
+    property var keyText: (id) => "" // el atajo de una acción (lo pone la ventana)
     signal activated() // el usuario trabaja en la línea de tiempo: el visor debe mostrarla
 
     property real pxPerFrame: 2
@@ -28,10 +29,28 @@ Rectangle {
     property real snapGuideFrame: -1
     property var snapCache: []
 
-    function beginDrag() {
-        snapCache = project.snapPoints(project.selection)
+    // Herramienta: "select", "ripple" (recortar sin dejar hueco), "roll" (mover el corte) o "slip"
+    // (deslizar el contenido). Las tres últimas cambian lo que hace arrastrar un borde o un clip.
+    property string tool: "select"
+    // Con Alt pulsado al empezar a arrastrar, solo el clip: sin los vinculados a él.
+    property bool dragAlone: false
+    property var dragIds: []        // los clips que se mueven
+    property var dragSet: ({})
+    property string dragRowKind: "" // tipo de las pistas entre las que cambia el arrastre
+    // Cómo quedarían los clips con el recorte en curso, calculado por el proyecto: {id: {start, duration, sourceIn}}.
+    property var preview: ({})
+
+    function beginDrag(alone) {
+        dragAlone = alone
+        dragIds = alone ? project.selection : project.linkedSelection()
+        const ids = {}
+        for (const id of dragIds)
+            ids[id] = true
+        dragSet = ids
+        snapCache = project.snapPoints(dragIds)
         dragKind = project.selectionKind()
     }
+    function trimMode() { return tool === "ripple" || tool === "roll" ? tool : "normal" }
     function snapFrame(frame) {
         snapGuideFrame = -1
         if (!snapping)
@@ -69,7 +88,9 @@ Rectangle {
         }
         delta = Math.max(delta, -clip.start)
         // Cambio de pista: solo dentro del mismo tipo (video con video, audio con audio).
-        let rows = dragKind === "mixed" ? 0 : Math.round(dy / trackHeight)
+        // Con clips de los dos tipos, cambian los del tipo que se arrastra y los demás siguen en su pista.
+        let rows = Math.round(dy / trackHeight)
+        dragRowKind = clip.kind
         const firstRow = clip.kind === "video" ? 0 : project.videoTrackCount
         const lastRow = clip.kind === "video" ? project.videoTrackCount - 1 : project.videoTrackCount + project.audioTrackCount - 1
         rows = Math.max(firstRow - clip.trackRow, Math.min(lastRow - clip.trackRow, rows))
@@ -79,15 +100,17 @@ Rectangle {
     }
     function commitDrag() {
         // En video la fila de pantalla crece hacia abajo pero el índice de pista (V1, V2...) hacia arriba.
-        const trackOffset = dragKind === "video" ? -dragRowOffset : dragRowOffset
+        const trackOffset = dragRowKind === "video" ? -dragRowOffset : dragRowOffset
         if (dragging && (dragDelta !== 0 || dragRowOffset !== 0))
-            project.moveClips(project.selection, dragDelta, trackOffset)
+            project.moveClips(dragIds, dragDelta, trackOffset, dragRowKind)
         cancelDrag()
     }
     function cancelDrag() {
         dragging = false
         dragDelta = 0
         dragRowOffset = 0
+        dragSet = {}
+        preview = {}
         snapGuideFrame = -1
     }
 
@@ -169,6 +192,30 @@ Rectangle {
                     ToolTip.visible: hovered
                     ToolTip.delay: 600
                     ToolTip.text: qsTr("Modo inserción: al soltar, los clips posteriores se desplazan en lugar de sobrescribirse")
+                }
+                IconButton {
+                    iconName: "link"; size: 32
+                    tip: timeline.project.linkedEditing
+                         ? qsTr("Vínculo activado: un video y su audio separado se editan juntos (Alt al arrastrar: solo uno)")
+                         : qsTr("Vínculo desactivado: cada clip se edita por separado")
+                    icon.color: timeline.project.linkedEditing ? Theme.clipSelected : Theme.textMuted
+                    onClicked: timeline.project.linkedEditing = !timeline.project.linkedEditing
+                }
+                Rectangle { width: 1; height: 22; color: Theme.border; Layout.leftMargin: 6; Layout.rightMargin: 6 }
+                Repeater {
+                    model: [
+                        { tool: "select", tip: qsTr("Seleccionar: mover los clips y recortar sus bordes (%1)"), key: "toolSelect" },
+                        { tool: "ripple", tip: qsTr("Recortar sin dejar hueco: lo posterior se desplaza (%1)"), key: "toolRipple" },
+                        { tool: "roll", tip: qsTr("Mover el corte entre dos clips contiguos (%1)"), key: "toolRoll" },
+                        { tool: "slip", tip: qsTr("Deslizar el contenido: cambia el tramo que se ve sin mover el clip (%1)"), key: "toolSlip" }
+                    ]
+                    IconButton {
+                        required property var modelData
+                        iconName: "tool-" + modelData.tool; size: 32
+                        tip: modelData.tip.arg(timeline.keyText(modelData.key))
+                        icon.color: timeline.tool === modelData.tool ? Theme.clipSelected : Theme.textMuted
+                        onClicked: timeline.tool = modelData.tool
+                    }
                 }
                 // Ruta de secuencias al editar un clip compuesto: cada nivel vuelve a él.
                 Row {
@@ -514,8 +561,9 @@ Rectangle {
             if (!timeline.player.playing)
                 return
             const x = timeline.player.positionFrame * timeline.pxPerFrame
-            if (x > view.contentX + view.width * 0.92 || x < view.contentX)
-                view.contentX = Math.max(0, Math.min(view.contentWidth - view.width, x - view.width * 0.1))
+            const back = timeline.player.rate < 0 // hacia atrás se sale por la izquierda
+            if (x > view.contentX + view.width * (back ? 1 : 0.92) || x < view.contentX + (back ? view.width * 0.08 : 0))
+                view.contentX = Math.max(0, Math.min(view.contentWidth - view.width, x - view.width * (back ? 0.9 : 0.1)))
         }
     }
 }

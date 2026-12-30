@@ -19,6 +19,8 @@ constexpr int kChannels = 2;
 constexpr int kAudioBlock = 1024;
 // Audio mezclado por adelantado. Poco, para que las ediciones se oigan enseguida.
 constexpr TimeUs kAudioAhead = 200'000;
+constexpr double kMaxShuttle = 8.0;
+constexpr double kMaxShuttleLead = 250'000; // µs: un tirón suelto no debe adelantar la imagen un segundo
 } // namespace
 
 TimelinePlayer::TimelinePlayer(QObject* parent) : TimelinePlayer(Options{}, parent) {}
@@ -142,13 +144,16 @@ void TimelinePlayer::videoLoop()
     engine::VideoSources sources(m_options.hardwareDecoding);
     uint64_t mapperVersion = 0;
     uint64_t filesVersion = 0;
+    core::FramePos lastShuttle = -1;   // último fotograma compuesto a otra velocidad
+    uint64_t shuttleSerial = 0;
+    double composeUs = 0;              // lo que tarda uno, para apuntar a donde estará el reloj
     sources.setGraphicsRenderer(std::make_shared<render::QtGraphicsRenderer>());
     sources.setMaskRenderer(std::make_shared<render::QtMaskRenderer>());
     sources.setBundleRenderer(std::make_shared<render::QtBundleRenderer>());
     for (;;) {
         std::unique_lock lock(m_videoMutex);
         m_videoCv.wait(lock, [this] {
-            return m_quit || m_videoSeekPending || (!m_videoEof && m_videoQueue.size() < kMaxQueued);
+            return m_quit || m_videoSeekPending || shuttling() || (!m_videoEof && m_videoQueue.size() < kMaxQueued);
         });
         if (m_quit)
             return;
@@ -157,8 +162,23 @@ void TimelinePlayer::videoLoop()
             m_videoSeekPending = false;
             m_videoEof = false;
         }
-        const core::FramePos k = m_nextFrame;
         const uint64_t serial = m_videoSerial;
+        // A otra velocidad no se compone en orden, sino lo que toca ahora: así no se queda atrás.
+        const bool shuttle = shuttling();
+        if (shuttle) {
+            const core::FramePos last = std::max<core::FramePos>(0, m_durationFrames.load() - 1);
+            const TimeUs ahead = clockUs() + TimeUs(m_rate.load() * composeUs);
+            m_nextFrame = std::clamp<core::FramePos>(frameAt(std::max<TimeUs>(0, ahead)), 0, last);
+            // Si componer pasa a costar menos, el adelanto se encoge: se espera, sin dar un paso atrás.
+            if (shuttleSerial == serial && lastShuttle >= 0)
+                m_nextFrame = m_rate.load() > 0 ? std::max(m_nextFrame, std::min(lastShuttle, last))
+                                                : std::min(m_nextFrame, lastShuttle);
+            if (m_nextFrame == lastShuttle && shuttleSerial == serial) {
+                m_videoCv.wait_for(lock, std::chrono::milliseconds(4));
+                continue;
+            }
+        }
+        const core::FramePos k = m_nextFrame;
         if (mapperVersion != m_pathMapperVersion) {
             sources.setPathMapper(m_pathMapper);
             mapperVersion = m_pathMapperVersion;
@@ -177,11 +197,19 @@ void TimelinePlayer::videoLoop()
                 m_videoEof = true;
             continue;
         }
+        const auto composeStart = SteadyClock::now();
         auto bundle = std::make_shared<engine::FrameBundle>(sources.build(*proj, k));
+        const double took = std::chrono::duration<double, std::micro>(SteadyClock::now() - composeStart).count();
 
         lock.lock();
         if (serial != m_videoSerial || m_videoSeekPending)
             continue; // hubo una búsqueda o una edición mientras se componía
+        if (shuttle) {
+            composeUs = std::min(composeUs > 0 ? composeUs * 0.7 + took * 0.3 : took, kMaxShuttleLead);
+            lastShuttle = k;
+            shuttleSerial = serial;
+            m_videoQueue.clear();
+        }
         m_videoQueue.push_back(std::move(bundle));
         m_nextFrame = k + 1;
         lock.unlock();
@@ -263,7 +291,7 @@ void TimelinePlayer::audioLoop()
 
 engine::MixLevels TimelinePlayer::audioLevels() const
 {
-    if (!m_playing.load())
+    if (!m_playing.load() || shuttling())
         return {};
     const TimeUs now = clockUs();
     std::lock_guard lock(m_levelsMutex);
@@ -285,6 +313,10 @@ TimeUs TimelinePlayer::liveClockLocked() const
     if (!m_playing.load())
         return m_pausedPos;
     const auto now = SteadyClock::now();
+    if (const double rate = m_rate.load(); rate != 1.0) {
+        const double elapsed = std::chrono::duration<double, std::micro>(now - m_anchorTime).count();
+        return std::clamp<TimeUs>(m_anchorPos + TimeUs(rate * elapsed), 0, m_durationTime.load());
+    }
     // El audio manda mientras suena. Sin dispositivo, o cuando el audio ya terminó (su reloj se
     // detiene justo antes del final por la latencia), sigue un reloj de pared desde el último valor.
     if (m_audio.isRunning() && !m_audio.drained()) {
@@ -326,6 +358,11 @@ std::shared_ptr<const engine::FrameBundle> TimelinePlayer::frameForPresentation(
         m_lastPresent = {};
     }
 
+    if (shuttling() && !m_videoQueue.empty()) { // en cualquier dirección, lo último compuesto
+        m_displayed = std::move(m_videoQueue.back());
+        m_videoQueue.clear();
+        m_presented += 1;
+    }
     int advanced = 0;
     while (!m_videoQueue.empty() && m_videoQueue.front()->time <= t + tolerance) {
         m_displayed = std::move(m_videoQueue.front());
@@ -352,6 +389,8 @@ std::shared_ptr<const engine::FrameBundle> TimelinePlayer::frameForPresentation(
 
 void TimelinePlayer::play()
 {
+    if (shuttling())
+        pause(); // vuelve a la velocidad normal desde donde está
     if (!hasContent() || m_playing.load())
         return;
     if (m_atEnd || m_pausedPos >= m_durationTime.load())
@@ -370,12 +409,16 @@ void TimelinePlayer::pause()
 {
     if (!m_playing.load())
         return;
+    const bool shuttled = shuttling();
     {
         std::lock_guard lock(m_clockMutex);
         m_pausedPos = std::min(liveClockLocked(), m_durationTime.load());
         m_playing = false;
+        m_rate = 1.0;
     }
     m_audio.setPlaying(false);
+    if (shuttled) // el audio y la cola de video siguen donde empezó: se preparan desde aquí
+        seekInternal(m_pausedPos, true);
     emit playingChanged();
     emit positionChanged();
 }
@@ -386,6 +429,40 @@ void TimelinePlayer::togglePlayPause()
         pause();
     else
         play();
+}
+
+void TimelinePlayer::shuttle(int direction)
+{
+    if (!hasContent() || direction == 0)
+        return;
+    const double current = m_playing.load() ? m_rate.load() : 0.0;
+    const double rate = current * direction > 0 ? std::clamp(current * 2, -kMaxShuttle, kMaxShuttle) : direction > 0 ? 1.0 : -1.0;
+    if (rate == 1.0) {
+        play();
+        return;
+    }
+    if (rate == current)
+        return;
+    const TimeUs from = std::min(clockUs(), m_durationTime.load());
+    if (rate < 0 && from <= 0)
+        return; // ya está al principio
+    m_audio.setPlaying(false);
+    {
+        std::lock_guard lock(m_clockMutex);
+        m_rate = rate;
+        m_pausedPos = m_anchorPos = from;
+        m_anchorTime = SteadyClock::now();
+        m_playing = true;
+    }
+    m_atEnd = false;
+    {
+        std::lock_guard lock(m_videoMutex);
+        m_videoQueue.clear();
+        ++m_videoSerial;
+        m_videoEof = false;
+    }
+    m_videoCv.notify_all();
+    emit playingChanged();
 }
 
 void TimelinePlayer::stop()
@@ -463,13 +540,20 @@ void TimelinePlayer::onTick()
 {
     if (m_playing.load()) {
         const TimeUs t = clockUs();
-        if (t >= m_durationTime.load()) {
+        const bool shuttled = shuttling();
+        if (shuttled && m_rate.load() < 0) {
+            if (t <= 0)
+                pause(); // llegó al principio
+        } else if (t >= m_durationTime.load()) {
             {
                 std::lock_guard lock(m_clockMutex);
                 m_playing = false;
+                m_rate = 1.0;
                 m_pausedPos = m_durationTime.load();
             }
             m_audio.setPlaying(false);
+            if (shuttled)
+                seekInternal(m_durationTime.load(), true); // muestra el último fotograma
             m_atEnd = true;
             emit playingChanged();
             emit endReached();

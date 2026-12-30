@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.impl
 import MovixStudio
 
 // Clip en la línea de tiempo: miniaturas o forma de onda, mover arrastrando (con imán y cambio
@@ -34,23 +35,22 @@ Item {
     required property var transitionFrames
     required property var fadeIn
     required property var fadeOut
+    required property bool linked          // vinculado a otro clip
+    required property bool partnerSelected // está seleccionado un clip vinculado a este
     property var owner // la línea de tiempo que contiene el clip
 
     readonly property real px: owner.pxPerFrame
     readonly property real fps: owner.project.frameRate
-    readonly property bool movingWithDrag: selected && owner.dragging
-    property bool trimming: false
-    property real trimStart: 0
-    property real trimEnd: 0
-    readonly property real visualStart: trimming ? trimStart : start + (movingWithDrag ? owner.dragDelta : 0)
-    readonly property real visualEnd: trimming ? trimEnd : start + duration + (movingWithDrag ? owner.dragDelta : 0)
-    readonly property int visualRow: trackRow + (movingWithDrag ? owner.dragRowOffset : 0)
-    // Límites del medio disponibles para recortar (imágenes, títulos, generadores, formas,
-    // stickers y fotogramas congelados no tienen límite).
+    readonly property bool movingWithDrag: owner.dragging && owner.dragSet[clipId] === true
+    // Cómo queda con el recorte en curso (undefined si no cambia).
+    readonly property var pv: owner.preview[clipId]
+    readonly property bool trimming: pv !== undefined
+    readonly property real visualStart: trimming ? pv.start : start + (movingWithDrag ? owner.dragDelta : 0)
+    readonly property real visualEnd: trimming ? pv.start + pv.duration : start + duration + (movingWithDrag ? owner.dragDelta : 0)
+    readonly property int visualRow: trackRow + (movingWithDrag && kind === owner.dragRowKind ? owner.dragRowOffset : 0)
+    // Imágenes, títulos, generadores, formas, stickers y fotogramas congelados: sin límite de material.
     readonly property bool unlimited: isTitle || isGenerator || isGraphic || isAdjustment || isStill || isFrozen
-    readonly property real minStart: unlimited ? 0 : Math.max(0, start - Math.floor(sourceIn * fps / speed + 1e-6))
-    readonly property real maxEnd: unlimited ? 1e9 : start + Math.floor((mediaDuration - sourceIn) * fps / speed + 0.001)
-    readonly property real visibleSourceIn: sourceIn + (trimming && !isFrozen ? (trimStart - start) / fps * speed : 0)
+    readonly property real visibleSourceIn: trimming ? pv.sourceIn : sourceIn
     // Keyframes del clip (solo se muestran si está seleccionado).
     property var keyframes: []
     function refreshKeyframes() {
@@ -79,7 +79,9 @@ Item {
                                    : clipItem.kind === "video" ? Theme.clipVideoDark : Theme.clipAudioDark
         opacity: clipItem.clipEnabled ? 1 : 0.45
         border.width: clipItem.selected ? 2 : 1
-        border.color: clipItem.selected ? Theme.clipSelected : Qt.lighter(color, 1.35)
+        // El vinculado a uno seleccionado se marca más suave: se editará con él.
+        border.color: clipItem.selected ? Theme.clipSelected
+                      : clipItem.partnerSelected && clipItem.owner.project.linkedEditing ? Qt.alpha(Theme.clipSelected, 0.65) : Qt.lighter(color, 1.35)
 
         // Tira de miniaturas (clips de video).
         Item {
@@ -192,6 +194,23 @@ Item {
         }
     }
 
+    Rectangle {
+        visible: clipItem.linked && body.width > 60
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: 3
+        width: 16
+        height: 14
+        radius: 3
+        color: "#99000000"
+        IconImage {
+            anchors.centerIn: parent
+            source: "qrc:/qt/qml/MovixStudio/icons/link.svg"
+            sourceSize: Qt.size(12, 12)
+            color: "white"
+        }
+    }
+
     // Transición de entrada: ocupa [corte - mitad, corte + mitad), centrada en el inicio del clip.
     Rectangle {
         visible: clipItem.transitionFrames > 0 && !clipItem.trimming && !clipItem.movingWithDrag
@@ -219,7 +238,9 @@ Item {
         anchors.rightMargin: 6
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         preventStealing: true
-        cursorShape: clipItem.movingWithDrag ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        cursorShape: clipItem.owner.tool === "slip" ? Qt.SplitHCursor : clipItem.movingWithDrag ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        property bool slipping: false
+        property int slipDelta: 0
         property point pressPos
         property bool moved: false
 
@@ -236,7 +257,9 @@ Item {
                 clipItem.owner.project.select(clipItem.clipId, additive)
             pressPos = mapToItem(clipItem.parent, mouse.x, mouse.y)
             moved = false
-            clipItem.owner.beginDrag()
+            slipping = clipItem.owner.tool === "slip"
+            slipDelta = 0
+            clipItem.owner.beginDrag((mouse.modifiers & Qt.AltModifier) !== 0)
         }
         onPositionChanged: (mouse) => {
             if (!pressed || !(mouse.buttons & Qt.LeftButton))
@@ -247,9 +270,25 @@ Item {
             if (!moved && Math.abs(dx) < 4 && Math.abs(dy) < 4)
                 return
             moved = true
+            if (slipping) {
+                slipDelta = Math.round(dx / clipItem.px)
+                clipItem.owner.preview = clipItem.owner.project.slipPreview(clipItem.clipId, slipDelta, clipItem.owner.dragAlone)
+                return
+            }
             clipItem.owner.updateDrag(clipItem, dx, dy)
         }
-        onReleased: moved ? clipItem.owner.commitDrag() : clipItem.owner.cancelDrag()
+        onReleased: {
+            const line = clipItem.owner // la edición puede rehacer este clip
+            if (moved && slipping) {
+                if (slipDelta !== 0)
+                    line.project.slipClip(clipItem.clipId, slipDelta, line.dragAlone)
+                line.cancelDrag()
+            } else if (moved) {
+                line.commitDrag()
+            } else {
+                line.cancelDrag()
+            }
+        }
         onCanceled: clipItem.owner.cancelDrag()
         // Doble clic: en un compuesto, abre su secuencia; en los demás, lleva el cabezal al inicio.
         onDoubleClicked: clipItem.isCompound ? clipItem.owner.project.openCompound(clipItem.clipId)
@@ -267,6 +306,8 @@ Item {
         preventStealing: true
         hoverEnabled: true
         property real pressX: 0
+        property real edgeFrame: 0 // dónde se quiere dejar el borde
+        readonly property real originFrame: startEdge ? clipItem.start : clipItem.start + clipItem.duration
 
         Rectangle {
             anchors.fill: parent
@@ -282,35 +323,28 @@ Item {
             if (!clipItem.selected)
                 clipItem.owner.project.select(clipItem.clipId, false)
             pressX = mapToItem(clipItem.parent, mouse.x, 0).x
-            clipItem.trimStart = clipItem.start
-            clipItem.trimEnd = clipItem.start + clipItem.duration
-            clipItem.trimming = true
-            clipItem.owner.beginDrag()
+            edgeFrame = originFrame
+            clipItem.owner.beginDrag((mouse.modifiers & Qt.AltModifier) !== 0)
         }
         onPositionChanged: (mouse) => {
             if (!pressed)
                 return
             const dx = mapToItem(clipItem.parent, mouse.x, 0).x - pressX
-            if (startEdge) {
-                let f = clipItem.owner.snapFrame(clipItem.start + Math.round(dx / clipItem.px))
-                clipItem.trimStart = Math.max(clipItem.minStart, Math.min(f, clipItem.trimEnd - 1))
-            } else {
-                let f = clipItem.owner.snapFrame(clipItem.start + clipItem.duration + Math.round(dx / clipItem.px))
-                clipItem.trimEnd = Math.min(clipItem.maxEnd, Math.max(f, clipItem.trimStart + 1))
-            }
+            const line = clipItem.owner
+            const frame = line.snapFrame(originFrame + Math.round(dx / clipItem.px))
+            if (frame === edgeFrame)
+                return
+            edgeFrame = frame
+            // El proyecto calcula hasta dónde se puede y qué otros clips cambian.
+            line.preview = line.project.trimPreview(clipItem.clipId, startEdge, frame, line.trimMode(), line.dragAlone)
         }
         onReleased: {
-            if (startEdge && clipItem.trimStart !== clipItem.start)
-                clipItem.owner.project.trimClip(clipItem.clipId, true, clipItem.trimStart)
-            else if (!startEdge && clipItem.trimEnd !== clipItem.start + clipItem.duration)
-                clipItem.owner.project.trimClip(clipItem.clipId, false, clipItem.trimEnd)
-            clipItem.trimming = false
-            clipItem.owner.cancelDrag()
+            const line = clipItem.owner
+            if (edgeFrame !== originFrame)
+                line.project.trimClip(clipItem.clipId, startEdge, edgeFrame, line.trimMode(), line.dragAlone)
+            line.cancelDrag()
         }
-        onCanceled: {
-            clipItem.trimming = false
-            clipItem.owner.cancelDrag()
-        }
+        onCanceled: clipItem.owner.cancelDrag()
     }
     TrimHandle { anchors.left: parent.left; startEdge: true }
     TrimHandle { anchors.right: parent.right; startEdge: false }
@@ -354,6 +388,11 @@ Item {
             height: visible ? implicitHeight : 0
             text: qsTr("Deshacer clip compuesto") + "\tCtrl+Mayús+G"
             onTriggered: clipItem.owner.project.breakCompound(clipItem.clipId)
+        }
+        MenuItem {
+            text: (clipItem.linked ? qsTr("Desvincular") : qsTr("Vincular")) + "\tCtrl+L"
+            enabled: clipItem.linked || clipItem.owner.project.selection.length > 1
+            onTriggered: clipItem.owner.project.toggleLink()
         }
         MenuItem {
             text: qsTr("Separar audio")

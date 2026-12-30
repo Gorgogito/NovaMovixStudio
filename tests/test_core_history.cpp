@@ -106,7 +106,7 @@ TEST_CASE("Ediciones aleatorias mantienen los invariantes y son reversibles", "[
 
     std::vector<Project> states{h.project()};
     for (int step = 0; step < 3000; ++step) {
-        const int op = rnd(0, 23);
+        const int op = rnd(0, 28);
         h.apply("op", [&](Project& p) {
             const auto& tracks = rnd(0, 1) ? p.videoTracks : p.audioTracks;
             const Id track = tracks[size_t(rnd(0, int(tracks.size()) - 1))].id;
@@ -151,6 +151,14 @@ TEST_CASE("Ediciones aleatorias mantienen los invariantes y son reversibles", "[
                 g.exposure = rnd(-20, 20) / 10.0;
                 return edit::setColorGrade(p, clip, g, rnd(0, 100));
             }
+            // Edición diaria: recortes avanzados, vínculos, pistas y tramo marcado.
+            case 23:
+                return edit::trimClips(p, clip, rnd(0, 1) ? edit::Edge::Start : edit::Edge::End, rnd(0, 1000), edit::TrimMode(rnd(0, 2)),
+                                       rnd(0, 1) == 1).has_value();
+            case 24: return edit::slipClip(p, clip, rnd(-100, 100), rnd(0, 1) == 1).value_or(0) != 0;
+            case 25: return rnd(0, 3) ? edit::linkClips(p, {clip, anyClip(p)}) : edit::unlinkClips(p, {clip});
+            case 26: return edit::moveTrack(p, track, rnd(0, 4));
+            case 27: return edit::setWorkRange(p, {rnd(-1, 500), rnd(-1, 900)});
             default:
                 return edit::setProperty(p, clip, edit::Property(rnd(int(edit::Property::MaskX), int(edit::Property::MaskFeather))),
                                          rnd(0, 100), rnd(0, 10) / 10.0, rnd(0, 2));

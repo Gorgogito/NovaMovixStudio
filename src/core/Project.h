@@ -248,6 +248,9 @@ struct Clip {
     // 0..V−1 = el de una pista de video; V.. = una pista de audio (V = pistas de video).
     int angle = -1;
     int audioAngle = -1;
+    // Vínculo: los clips de una secuencia con el mismo número se mueven, recortan y dividen juntos
+    // (un video y su audio separado). kNoId = suelto.
+    Id link = kNoId;
     FramePos start = 0;    // posición en la línea de tiempo
     FramePos duration = 0;
     TimeUs sourceIn = 0;   // instante del medio que se ve/oye en `start`
@@ -337,6 +340,15 @@ struct Marker {
     bool operator==(const Marker&) const = default;
 };
 
+// Tramo marcado de una secuencia, para exportar solo esa parte: [in, out) en fotogramas. −1 = sin
+// marcar (el principio o el final de la secuencia).
+struct WorkRange {
+    FramePos in = -1;
+    FramePos out = -1;
+    bool active() const { return in >= 0 || out >= 0; }
+    bool operator==(const WorkRange&) const = default;
+};
+
 // Secuencia guardada: el contenido de un clip compuesto o, mientras se edita uno, la principal.
 struct Sequence {
     Id id = kNoId;
@@ -344,6 +356,7 @@ struct Sequence {
     std::vector<Track> videoTracks;
     std::vector<Track> audioTracks;
     std::vector<Marker> markers; // ordenados por fotograma, sin repetir
+    WorkRange range;
     bool operator==(const Sequence&) const = default;
 };
 
@@ -355,6 +368,7 @@ struct Project {
     // Pistas de audio: A1, A2...
     std::vector<Track> audioTracks;
     std::vector<Marker> markers; // de la secuencia activa, ordenados por fotograma
+    WorkRange range;             // tramo marcado de la secuencia activa
     double masterVolume = 1.0;   // ganancia de la mezcla completa
     // Las pistas de arriba son las de la secuencia que se está editando (`activeSequence`); las
     // demás se guardan en `sequences`. La principal (`mainSequence`) es la que se exporta.

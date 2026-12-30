@@ -157,8 +157,36 @@ public:
     // --- Línea de tiempo ---
     Q_INVOKABLE bool appendToTimeline(qint64 mediaId);
     Q_INVOKABLE bool placeMedia(qint64 mediaId, qint64 trackId, qint64 frame);
-    Q_INVOKABLE bool moveClips(const QVariantList& clipIds, qint64 delta, int trackOffset);
-    Q_INVOKABLE qint64 trimClip(qint64 clipId, bool startEdge, qint64 frame);
+    // `offsetKind` ("video" o "audio"): solo cambian de pista los clips de ese tipo.
+    Q_INVOKABLE bool moveClips(const QVariantList& clipIds, qint64 delta, int trackOffset, const QString& offsetKind = QString());
+    // mode: "normal", "ripple" o "roll" (ver edit::TrimMode). `alone`: sin los clips vinculados.
+    Q_INVOKABLE qint64 trimClip(qint64 clipId, bool startEdge, qint64 frame, const QString& mode = QString(), bool alone = false);
+    Q_INVOKABLE bool slipClip(qint64 clipId, qint64 delta, bool alone = false);
+    // Cómo quedarían los clips que cambian con ese recorte (o deslizamiento): {id: {start, duration,
+    // sourceIn}}. No edita nada: es la vista previa mientras se arrastra.
+    Q_INVOKABLE QVariantMap trimPreview(qint64 clipId, bool startEdge, qint64 frame, const QString& mode, bool alone) const;
+    Q_INVOKABLE QVariantMap slipPreview(qint64 clipId, qint64 delta, bool alone) const;
+
+    // --- Clips vinculados ---
+    // Con el vínculo activado, mover, recortar, dividir, copiar o eliminar un clip incluye a los suyos.
+    Q_PROPERTY(bool linkedEditing READ linkedEditing WRITE setLinkedEditing NOTIFY linkedEditingChanged)
+    bool linkedEditing() const { return m_linkedEditing; }
+    void setLinkedEditing(bool on);
+    // La selección y, si el vínculo está activado, los clips vinculados a ella.
+    Q_INVOKABLE QVariantList linkedSelection() const;
+    Q_INVOKABLE void toggleLink(); // vincula la selección o, si ya hay vínculos, los quita
+    Q_INVOKABLE bool selectionLinked() const;
+
+    // --- Tramo marcado ---
+    // {in, out} de la secuencia activa en fotogramas (−1 = sin marcar).
+    Q_PROPERTY(QVariantMap markedRange READ markedRange NOTIFY timelineChanged)
+    QVariantMap markedRange() const;
+    Q_INVOKABLE void markRange(bool start); // el principio o el final, en el cabezal
+    Q_INVOKABLE void clearRange();
+    Q_INVOKABLE void jumpToRange(bool start);
+    // Lo que se puede exportar de la secuencia principal: {duration} y, si los hay, {markedStart,
+    // markedEnd} y {selectionStart, selectionEnd}.
+    Q_INVOKABLE QVariantMap exportRanges() const;
     Q_INVOKABLE void splitAtPlayhead();
     Q_INVOKABLE void deleteSelection(bool ripple);
     Q_INVOKABLE void setClipEnabled(qint64 clipId, bool enabled);
@@ -354,6 +382,8 @@ public:
     Q_INVOKABLE void endInteraction();
     Q_INVOKABLE void addTrack(const QString& kind);
     Q_INVOKABLE void removeTrack(qint64 trackId);
+    Q_INVOKABLE void renameTrack(qint64 trackId, const QString& name);
+    Q_INVOKABLE void moveTrack(qint64 trackId, bool up); // una fila hacia arriba o hacia abajo
     Q_INVOKABLE void setTrackFlag(qint64 trackId, const QString& flag, bool value);
     Q_INVOKABLE QVariantMap clipInfo(qint64 clipId) const;
     Q_INVOKABLE QVariantList snapPoints(const QVariantList& excludeClipIds) const;
@@ -570,6 +600,7 @@ signals:
     void missingFilesFound(); // al abrir un proyecto al que le faltan archivos
     void clipboardChanged();
     void insertModeChanged();
+    void linkedEditingChanged();
     void normalizingChanged();
     void analysisChanged();
     void multicamViewChanged();
@@ -657,6 +688,8 @@ private:
     int m_importOrder = 0;
     movix::core::edit::Clipboard m_clipboard;
     std::optional<movix::core::AnimatedGrade> m_colorClipboard;
+    std::vector<movix::core::Id> editTargets() const; // la selección con sus vinculados
+    bool m_linkedEditing = true;
     bool m_insertMode = false;
     qint64 m_overlayClip = 0; // 0: ninguna interfaz OpenFX sobre el visor
     int m_overlayIndex = 0;

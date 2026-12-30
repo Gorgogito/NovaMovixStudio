@@ -14,9 +14,20 @@ Rectangle {
     required property bool muted
     required property bool hidden
     required property bool locked
+    required property int trackIndex
     property ProjectController project
     property int trackHeight: 56
     property int kindCount: 1
+    // En video, la fila de arriba es la pista siguiente; en audio, la anterior.
+    readonly property bool canMoveUp: kind === "video" ? trackIndex < kindCount - 1 : trackIndex > 0
+    readonly property bool canMoveDown: kind === "video" ? trackIndex > 0 : trackIndex < kindCount - 1
+
+    function startRename() {
+        nameField.text = name
+        nameField.visible = true
+        nameField.forceActiveFocus()
+        nameField.selectAll()
+    }
 
     width: parent ? parent.width : 160
     height: trackHeight
@@ -86,12 +97,43 @@ Rectangle {
 
     MouseArea {
         anchors.fill: parent
-        acceptedButtons: Qt.RightButton
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
         z: -1
-        onClicked: menu.popup()
+        onClicked: (mouse) => {
+            if (mouse.button === Qt.RightButton)
+                menu.popup()
+        }
+        onDoubleClicked: (mouse) => {
+            if (mouse.button === Qt.LeftButton)
+                header.startRename()
+        }
+    }
+    TextField {
+        id: nameField
+        visible: false
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: 6
+        anchors.verticalCenter: parent.verticalCenter
+        maximumLength: 60
+        function finish(accept) {
+            if (!visible)
+                return
+            visible = false // antes de soltar el foco: al perderlo volvería a entrar
+            focus = false   // si no, oculto, se quedaría con las teclas de los atajos
+            if (accept)
+                header.project.renameTrack(header.trackId, text)
+        }
+        onAccepted: finish(true)
+        onActiveFocusChanged: if (!activeFocus) finish(true)
+        Keys.onEscapePressed: finish(false)
     }
     Menu {
         id: menu
+        MenuItem { text: qsTr("Renombrar…"); onTriggered: Qt.callLater(header.startRename) }
+        MenuItem { text: qsTr("Subir pista"); enabled: header.canMoveUp; onTriggered: header.project.moveTrack(header.trackId, true) }
+        MenuItem { text: qsTr("Bajar pista"); enabled: header.canMoveDown; onTriggered: header.project.moveTrack(header.trackId, false) }
+        MenuSeparator {}
         MenuItem {
             text: qsTr("Eliminar pista")
             enabled: header.kindCount > 1 && !header.locked

@@ -15,6 +15,7 @@
 #include <QSignalSpy>
 #include <QTest>
 #include <QUrl>
+#include <QtQuick/private/qquickimageprovider_p.h>
 
 #include <cmath>
 
@@ -147,20 +148,23 @@ TEST_CASE("F8: cada efecto, transición y animación tiene su miniatura animada"
 
 TEST_CASE("F8: el proveedor de miniaturas responde en su hilo", "[app][f8][biblioteca]")
 {
+    std::vector<std::unique_ptr<QQuickImageResponse>> kept; // viven más que el hilo que las avisa
     app::LibraryPreviewProvider provider;
+    // Puede terminar antes de que alguien escuche la señal; Qt mira esto mismo al cargar la imagen.
+    auto request = [&](const char* id) {
+        QQuickImageResponse* response = kept.emplace_back(provider.requestImageResponse(id, {})).get();
+        const auto* state = static_cast<const QQuickImageResponsePrivate*>(QObjectPrivate::get(response));
+        REQUIRE(QTest::qWaitFor([&] { return state->finished.loadAcquire(); }, 20000));
+        return response;
+    };
     for (int round = 0; round < 2; ++round) { // la segunda sale de lo guardado
-        std::unique_ptr<QQuickImageResponse> response(provider.requestImageResponse("fx/sepia/still", {}));
-        QSignalSpy done(response.get(), &QQuickImageResponse::finished);
-        REQUIRE((done.count() > 0 || done.wait(20000)));
+        QQuickImageResponse* response = request("fx/sepia/still");
         CHECK(response->errorString().isEmpty());
         std::unique_ptr<QQuickTextureFactory> texture(response->textureFactory());
         REQUIRE(texture);
         CHECK(texture->textureSize() == QSize(kPreviewWidth, kPreviewHeight));
     }
-    std::unique_ptr<QQuickImageResponse> missing(provider.requestImageResponse("fx/noExiste/still", {}));
-    QSignalSpy done(missing.get(), &QQuickImageResponse::finished);
-    REQUIRE((done.count() > 0 || done.wait(20000)));
-    CHECK_FALSE(missing->errorString().isEmpty());
+    CHECK_FALSE(request("fx/noExiste/still")->errorString().isEmpty());
     // Al destruirlo con peticiones pendientes, todas terminan.
     std::vector<std::unique_ptr<QQuickImageResponse>> pending;
     std::atomic<int> finished = 0;

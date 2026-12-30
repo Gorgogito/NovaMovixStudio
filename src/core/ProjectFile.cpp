@@ -606,6 +606,8 @@ QJsonObject trackToJson(const Track& t, const QDir& projectDir)
             {"audioFades", QJsonArray{qint64(c.audioFadeIn), qint64(c.audioFadeOut)}},
             {"audioDetached", c.audioDetached},
         };
+        if (c.link != kNoId)
+            o["link"] = qint64(c.link);
         if (c.denoise > 0)
             o["denoise"] = c.denoise;
         if (c.audioFx != AudioEffectParams{}) {
@@ -798,6 +800,7 @@ Track trackFromJson(const QJsonObject& o, TrackKind kind, const QDir& projectDir
         clip.audioFadeIn = c["audioFades"].toArray().at(0).toInteger();
         clip.audioFadeOut = c["audioFades"].toArray().at(1).toInteger();
         clip.audioDetached = c["audioDetached"].toBool();
+        clip.link = Id(std::max<qint64>(0, c["link"].toInteger()));
         if (c.contains("audioFx")) {
             const QJsonObject fx = c["audioFx"].toObject();
             const QJsonArray eq = fx["eq"].toArray();
@@ -1023,6 +1026,18 @@ static std::vector<Marker> markersFromJson(const QJsonValue& v)
     return markers;
 }
 
+static QJsonArray rangeToJson(const WorkRange& r)
+{
+    return {qint64(r.in), qint64(r.out)};
+}
+
+static WorkRange rangeFromJson(const QJsonValue& v)
+{
+    const QJsonArray a = v.toArray();
+    WorkRange r{std::max<FramePos>(-1, a.at(0).toInteger(-1)), std::max<FramePos>(-1, a.at(1).toInteger(-1))};
+    return r.in >= 0 && r.out >= 0 && r.out <= r.in ? WorkRange{} : r;
+}
+
 QByteArray serializeProject(const Project& p, const QString& projectFilePath)
 {
     const QDir projectDir = QFileInfo(projectFilePath).absoluteDir();
@@ -1081,7 +1096,8 @@ QByteArray serializeProject(const Project& p, const QString& projectFilePath)
                                      {"name", QString::fromStdString(seq.name)},
                                      {"videoTracks", sv},
                                      {"audioTracks", sa},
-                                     {"markers", markersToJson(seq.markers)}});
+                                     {"markers", markersToJson(seq.markers)},
+                                     {"range", rangeToJson(seq.range)}});
     }
     QJsonArray path;
     for (Id id : p.sequencePath)
@@ -1106,6 +1122,7 @@ QByteArray serializeProject(const Project& p, const QString& projectFilePath)
         {"videoTracks", video},
         {"audioTracks", audio},
         {"markers", markersToJson(p.markers)},
+        {"range", rangeToJson(p.range)},
         {"masterVolume", p.masterVolume},
         // Las pistas de arriba son las de la secuencia activa; el resto, en "sequences".
         {"activeSequence", QJsonObject{{"id", qint64(p.activeSequence)}, {"name", QString::fromStdString(p.activeName)}}},
@@ -1191,6 +1208,7 @@ LoadResult deserializeProject(const QByteArray& json, const QString& projectFile
     for (const QJsonValue& v : root["audioTracks"].toArray())
         p.audioTracks.push_back(trackFromJson(v.toObject(), TrackKind::Audio, projectDir, result.missingMedia));
     p.markers = markersFromJson(root["markers"]);
+    p.range = rangeFromJson(root["range"]);
     p.masterVolume = std::clamp(root["masterVolume"].toDouble(1.0), 0.0, 4.0);
     for (const QJsonValue& v : root["sequences"].toArray()) {
         const QJsonObject o = v.toObject();
@@ -1202,6 +1220,7 @@ LoadResult deserializeProject(const QByteArray& json, const QString& projectFile
         for (const QJsonValue& t : o["audioTracks"].toArray())
             seq.audioTracks.push_back(trackFromJson(t.toObject(), TrackKind::Audio, projectDir, result.missingMedia));
         seq.markers = markersFromJson(o["markers"]);
+        seq.range = rangeFromJson(o["range"]);
         p.sequences.push_back(std::move(seq));
     }
     if (root.contains("activeSequence")) {
@@ -1215,6 +1234,13 @@ LoadResult deserializeProject(const QByteArray& json, const QString& projectFile
         p.mainSequence = p.activeSequence = p.newId();
         p.activeName = "Principal";
     }
+
+    // Los vínculos comparten numeración con los ids: uno fuera de rango chocaría con los nuevos.
+    p.forEachTrack([&](Track& t) {
+        for (Clip& c : t.clips)
+            if (c.link >= p.nextId)
+                c.link = kNoId;
+    });
 
     std::string why;
     if (!p.validate(&why)) {

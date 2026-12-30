@@ -46,7 +46,7 @@ set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(MOVIX_ICONS
     logo play pause step-back step-forward skip-start skip-end volume volume-mute folder-open
     scissors trash undo redo magnet plus eye eye-off lock lock-open zoom-in zoom-out fit film music
-    export import settings save)
+    export import settings save link tool-select tool-ripple tool-roll tool-slip)
 list(TRANSFORM MOVIX_ICONS PREPEND "icons/")
 list(TRANSFORM MOVIX_ICONS APPEND ".svg")
 

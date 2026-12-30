@@ -52,6 +52,20 @@ Dialog {
     ]
     property int presetKbps: 0 // > 0: tasa de bits del preajuste en lugar de la calidad
     property string queueNotice: ""
+    // Qué parte se exporta: todo, el tramo marcado o lo que ocupan los clips seleccionados.
+    property var ranges: []
+    readonly property var range: ranges[rangeCombo.currentIndex] ?? { start: 0, end: 0 }
+    function loadRanges() {
+        const r = project.exportRanges()
+        const span = (a, b) => qsTr("de %1 a %2").arg(project.timecode(a)).arg(project.timecode(b))
+        const list = [{ label: qsTr("Toda la línea de tiempo"), start: 0, end: r.duration }]
+        if (r.markedEnd !== undefined)
+            list.push({ label: qsTr("El tramo marcado: %1").arg(span(r.markedStart, r.markedEnd)), start: r.markedStart, end: r.markedEnd, marked: true })
+        if (r.selectionEnd !== undefined)
+            list.push({ label: qsTr("Los clips seleccionados: %1").arg(span(r.selectionStart, r.selectionEnd)), start: r.selectionStart, end: r.selectionEnd })
+        ranges = list
+        rangeCombo.currentIndex = Math.max(0, list.findIndex(o => o.marked === true))
+    }
     // El trabajo de la cola en curso, si lo hay.
     readonly property var runningJob: exporter.queue.find(job => job.state === "running")
     readonly property string runningKind: exporter.queueRunning && runningJob ? runningJob.kind : kind
@@ -131,6 +145,8 @@ Dialog {
         const rate = rates[rateCombo.currentIndex]
         return {
             path: outputUrl,
+            rangeStart: range.start,
+            rangeEnd: rangeCombo.currentIndex <= 0 ? -1 : range.end,
             bitRateKbps: kind === "video" ? presetKbps : 0,
             width: size[0],
             height: size[1],
@@ -170,6 +186,7 @@ Dialog {
             codecCombo.currentIndex = 0
         outputUrl = ""
         queueNotice = ""
+        loadRanges()
         formatChosen()
         state_ = "settings"
     }
@@ -225,6 +242,15 @@ Dialog {
                     text: decodeURIComponent(dlg.outputUrl.toString().replace(/^file:\/\/\//, ""))
                 }
                 Button { text: qsTr("Cambiar…"); onClicked: saveDialog.open() }
+            }
+
+            Label { text: qsTr("Tramo") }
+            ComboBox {
+                id: rangeCombo
+                Layout.fillWidth: true
+                enabled: dlg.ranges.length > 1
+                model: dlg.ranges
+                textRole: "label"
             }
 
             Label { text: qsTr("Preajuste") }
@@ -332,7 +358,7 @@ Dialog {
                 font.pixelSize: Theme.fontSmall
                 text: dlg.project.durationFrames <= 0
                       ? qsTr("La línea de tiempo está vacía: añade clips antes de exportar.")
-                      : qsTr("Duración: %1.").arg(dlg.project.timecode(dlg.project.durationFrames)) + " "
+                      : qsTr("Duración: %1.").arg(dlg.project.timecode(dlg.range.end - dlg.range.start)) + " "
                         + (dlg.kind === "video" ? qsTr("Los códecs marcados como GPU usan el codificador por hardware de tu tarjeta gráfica.")
                          : dlg.kind === "gif" ? qsTr("El GIF no lleva audio y admite 256 colores por fotograma: conviene para clips cortos.")
                          : dlg.kind === "images" ? qsTr("Se creará una carpeta con una imagen por fotograma, sin audio.")

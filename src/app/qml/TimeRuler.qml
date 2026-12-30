@@ -74,6 +74,20 @@ Rectangle {
         }
     }
 
+    // Tramo marcado: una franja entre sus dos extremos (el que falte es el principio o el final).
+    Rectangle {
+        readonly property var range: ruler.project.markedRange
+        readonly property real from: Math.max(0, range.in)
+        readonly property real to: range.out < 0 ? Math.max(from, ruler.project.durationFrames) : range.out
+        visible: range.in >= 0 || range.out >= 0
+        x: from * ruler.pxPerFrame - ruler.contentX
+        width: Math.max(2, (to - from) * ruler.pxPerFrame)
+        height: ruler.height
+        color: Qt.alpha(Theme.accentHover, 0.22)
+        Rectangle { visible: parent.range.in >= 0; width: 2; height: parent.height; color: Theme.accentHover }
+        Rectangle { visible: parent.range.out >= 0; anchors.right: parent.right; width: 2; height: parent.height; color: Theme.accentHover }
+    }
+
     // Marcadores: triángulo en la regla (clic derecho lo quita).
     Repeater {
         model: ruler.project.markers

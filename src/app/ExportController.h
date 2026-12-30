@@ -51,7 +51,8 @@ public:
     // Archivo libre en la carpeta de videos: ni existe ni está ya en la cola.
     Q_INVOKABLE QUrl suggestedFile(const QString& projectName, const QString& extension) const;
     // settings: path (url), width, height, fpsNum, fpsDen, codec, quality ("alta"/"media"/"baja"),
-    // bitRateKbps (0 = calidad constante), audioCodec, audioKbps, includeAudio, tenBit.
+    // bitRateKbps (0 = calidad constante), audioCodec, audioKbps, includeAudio, tenBit,
+    // rangeStart y rangeEnd (fotogramas de la secuencia principal, sin incluir el último; −1 = hasta el final).
     // Exporta ahora; no hace nada si ya hay una exportación en curso.
     Q_INVOKABLE void start(const QVariantMap& settings);
     // Añade a la cola el proyecto tal como está ahora. false si otro trabajo pendiente ya escribe

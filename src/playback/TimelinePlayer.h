@@ -28,6 +28,8 @@ namespace movix::playback {
 class TimelinePlayer : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool playing READ isPlaying NOTIFY playingChanged)
+    // Velocidad: 1 normal; con shuttle(), de −8 a 8 (negativa, hacia atrás). Solo tiene sentido al reproducir.
+    Q_PROPERTY(double rate READ rate NOTIFY playingChanged)
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
     Q_PROPERTY(qint64 positionFrame READ positionFrame NOTIFY positionChanged)
     Q_PROPERTY(double duration READ duration NOTIFY durationChanged)
@@ -66,12 +68,16 @@ public:
     Q_INVOKABLE void play();
     Q_INVOKABLE void pause();
     Q_INVOKABLE void togglePlayPause();
+    // Reproduce hacia delante (1) o hacia atrás (−1); en la dirección en que ya va, al doble (hasta 8×).
+    // A una velocidad distinta de 1 no suena, y se muestran los fotogramas que dé tiempo a componer.
+    Q_INVOKABLE void shuttle(int direction);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void seek(double seconds);
     Q_INVOKABLE void seekFrame(qint64 frame);
     Q_INVOKABLE void stepFrames(int delta);
 
     bool isPlaying() const { return m_playing.load(); }
+    double rate() const { return m_rate.load(); }
     double position() const { return toSeconds(std::min(clockUs(), m_durationTime.load())); }
     qint64 positionFrame() const;
     double duration() const { return toSeconds(m_durationTime.load()); }
@@ -110,6 +116,7 @@ private:
     void audioLoop();
     void seekInternal(TimeUs t, bool flushVideo);
     void onTick();
+    bool shuttling() const { return m_playing.load() && m_rate.load() != 1.0; }
     void applyVolume();
     core::FramePos frameAt(TimeUs t) const;
 
@@ -129,6 +136,7 @@ private:
 
     // Reloj
     std::atomic<bool> m_playing{false};
+    std::atomic<double> m_rate{1.0}; // distinta de 1: manda el reloj de pared, sin audio
     bool m_atEnd = false;
     mutable std::mutex m_clockMutex;
     TimeUs m_pausedPos = 0;

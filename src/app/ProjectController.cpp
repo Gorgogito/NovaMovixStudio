@@ -91,6 +91,7 @@ ProjectController::ProjectController(QObject* parent)
     refresh();
     reloadScripts();
     movix::ofx::Registry::instance().setExtraDirs({ofxFolder().toStdString()}); // se buscan al pedirlos
+    m_linkedEditing = QSettings().value(QStringLiteral("edicion/vinculo"), true).toBool();
     m_proxies->enabled = QSettings().value(QStringLiteral("vista/proxies"), true).toBool();
     // El reproductor lee el proxy de un medio si está listo y se usan (desde su hilo).
     m_player->setPathMapper([index = m_proxies](const MediaItem& m) {
@@ -1149,28 +1150,191 @@ bool ProjectController::placeMedia(qint64 mediaId, qint64 trackId, qint64 frame)
     return ok;
 }
 
-bool ProjectController::moveClips(const QVariantList& clipIds, qint64 delta, int trackOffset)
+bool ProjectController::moveClips(const QVariantList& clipIds, qint64 delta, int trackOffset, const QString& offsetKind)
 {
     const auto ids = toIds(clipIds);
-    return apply(tr("Mover clips"), [&](Project& p) { return edit::moveClips(p, ids, delta, trackOffset); });
+    std::optional<TrackKind> kind;
+    if (!offsetKind.isEmpty())
+        kind = offsetKind == QLatin1String("audio") ? TrackKind::Audio : TrackKind::Video;
+    return apply(tr("Mover clips"), [&](Project& p) { return edit::moveClips(p, ids, delta, trackOffset, kind); });
 }
 
-qint64 ProjectController::trimClip(qint64 clipId, bool startEdge, qint64 frame)
+namespace {
+
+edit::TrimMode trimMode(const QString& name)
+{
+    return name == QLatin1String("ripple") ? edit::TrimMode::Ripple : name == QLatin1String("roll") ? edit::TrimMode::Roll : edit::TrimMode::Normal;
+}
+
+// Clips que cambian de sitio, duración o contenido entre dos versiones del proyecto.
+QVariantMap changedClips(const Project& before, const Project& after)
+{
+    std::map<Id, const Clip*> old;
+    for (const auto* list : {&before.videoTracks, &before.audioTracks})
+        for (const Track& t : *list)
+            for (const Clip& c : t.clips)
+                old[c.id] = &c;
+    QVariantMap out;
+    for (const auto* list : {&after.videoTracks, &after.audioTracks})
+        for (const Track& t : *list)
+            for (const Clip& c : t.clips)
+                if (auto it = old.find(c.id); it != old.end()
+                                              && (it->second->start != c.start || it->second->duration != c.duration || it->second->sourceIn != c.sourceIn))
+                    out[QString::number(c.id)] =
+                        QVariantMap{{"start", qint64(c.start)}, {"duration", qint64(c.duration)}, {"sourceIn", toSeconds(c.sourceIn)}};
+    return out;
+}
+
+} // namespace
+
+qint64 ProjectController::trimClip(qint64 clipId, bool startEdge, qint64 frame, const QString& mode, bool alone)
 {
     std::optional<FramePos> applied;
-    apply(tr("Recortar clip"), [&](Project& p) {
-        applied = edit::trimClip(p, Id(clipId), startEdge ? edit::Edge::Start : edit::Edge::End, frame);
-        return applied.has_value();
-    });
+    const auto edge = startEdge ? edit::Edge::Start : edit::Edge::End;
+    const edit::TrimMode m = trimMode(mode);
+    apply(m == edit::TrimMode::Ripple ? tr("Recortar sin dejar hueco") : m == edit::TrimMode::Roll ? tr("Mover el corte") : tr("Recortar clip"),
+          [&](Project& p) {
+              applied = edit::trimClips(p, Id(clipId), edge, frame, m, m_linkedEditing && !alone);
+              return applied.has_value();
+          });
     return applied.value_or(-1);
+}
+
+bool ProjectController::slipClip(qint64 clipId, qint64 delta, bool alone)
+{
+    return apply(tr("Deslizar el contenido"),
+                 [&](Project& p) { return edit::slipClip(p, Id(clipId), delta, m_linkedEditing && !alone).value_or(0) != 0; });
+}
+
+QVariantMap ProjectController::trimPreview(qint64 clipId, bool startEdge, qint64 frame, const QString& mode, bool alone) const
+{
+    Project p = project();
+    if (!edit::trimClips(p, Id(clipId), startEdge ? edit::Edge::Start : edit::Edge::End, frame, trimMode(mode), m_linkedEditing && !alone))
+        return {};
+    return changedClips(project(), p);
+}
+
+QVariantMap ProjectController::slipPreview(qint64 clipId, qint64 delta, bool alone) const
+{
+    Project p = project();
+    if (!edit::slipClip(p, Id(clipId), delta, m_linkedEditing && !alone))
+        return {};
+    return changedClips(project(), p);
+}
+
+// --- Clips vinculados ---
+
+void ProjectController::setLinkedEditing(bool on)
+{
+    if (on == m_linkedEditing)
+        return;
+    m_linkedEditing = on;
+    QSettings().setValue(QStringLiteral("edicion/vinculo"), on);
+    emit linkedEditingChanged();
+}
+
+std::vector<Id> ProjectController::editTargets() const
+{
+    const std::vector<Id> ids(m_selection.begin(), m_selection.end());
+    return m_linkedEditing ? edit::withLinked(project(), ids) : ids;
+}
+
+QVariantList ProjectController::linkedSelection() const
+{
+    QVariantList out;
+    for (Id id : editTargets())
+        out.append(qint64(id));
+    return out;
+}
+
+bool ProjectController::selectionLinked() const
+{
+    return std::any_of(m_selection.begin(), m_selection.end(), [&](Id id) {
+        const Clip* c = project().findClip(id);
+        return c && c->link != kNoId;
+    });
+}
+
+void ProjectController::toggleLink()
+{
+    const std::vector<Id> ids(m_selection.begin(), m_selection.end());
+    if (selectionLinked()) {
+        // Con clips sueltos en la selección se amplía el vínculo; si no, se quita.
+        if (apply(tr("Vincular clips"), [&](Project& p) { return edit::linkClips(p, ids); }))
+            return;
+        apply(tr("Desvincular clips"), [&](Project& p) { return edit::unlinkClips(p, ids); });
+    } else if (!apply(tr("Vincular clips"), [&](Project& p) { return edit::linkClips(p, ids); })) {
+        emit notice(tr("Para vincular, selecciona al menos dos clips (Ctrl y clic)."));
+    }
+}
+
+// --- Tramo marcado ---
+
+QVariantMap ProjectController::markedRange() const
+{
+    return {{"in", qint64(project().range.in)}, {"out", qint64(project().range.out)}};
+}
+
+void ProjectController::markRange(bool start)
+{
+    const FramePos at = m_player->positionFrame();
+    apply(start ? tr("Marcar el principio del tramo") : tr("Marcar el final del tramo"), [&](Project& p) {
+        WorkRange r = p.range;
+        if (start) {
+            r.in = at;
+            if (r.out >= 0 && r.out <= at)
+                r.out = -1; // el final quedaría antes: se marca de nuevo
+        } else {
+            // El fotograma que se ve entra en el tramo.
+            r.out = std::min(at + 1, std::max<FramePos>(1, p.duration()));
+            if (r.in >= r.out)
+                r.in = -1;
+        }
+        return edit::setWorkRange(p, r);
+    });
+}
+
+void ProjectController::clearRange()
+{
+    apply(tr("Quitar el tramo marcado"), [&](Project& p) { return edit::setWorkRange(p, {}); });
+}
+
+void ProjectController::jumpToRange(bool start)
+{
+    const WorkRange r = project().range;
+    if (start && r.in >= 0)
+        m_player->seekFrame(r.in);
+    else if (!start && r.out > 0)
+        m_player->seekFrame(r.out - 1);
+}
+
+QVariantMap ProjectController::exportRanges() const
+{
+    const Project& p = project();
+    QVariantMap out{{"duration", qint64(p.sequenceDuration(p.mainSequence))}};
+    if (const FrameRange r = edit::markedRange(p, p.mainSequence); r.end > r.start) {
+        out["markedStart"] = qint64(r.start);
+        out["markedEnd"] = qint64(r.end);
+    }
+    // La selección solo vale si se está editando la secuencia que se exporta.
+    FramePos from = INT64_MAX, to = 0;
+    if (p.activeSequence == p.mainSequence)
+        for (Id id : m_selection)
+            if (const Clip* c = p.findClip(id)) {
+                from = std::min(from, c->start);
+                to = std::max(to, c->end());
+            }
+    if (to > from) {
+        out["selectionStart"] = qint64(from);
+        out["selectionEnd"] = qint64(to);
+    }
+    return out;
 }
 
 void ProjectController::splitAtPlayhead()
 {
     const FramePos at = m_player->positionFrame();
-    std::vector<Id> targets;
-    for (Id id : m_selection)
-        targets.push_back(id);
+    const std::vector<Id> targets = editTargets();
     apply(tr("Dividir"), [&](Project& p) { return !edit::splitAt(p, at, targets).empty(); });
 }
 
@@ -1178,7 +1342,7 @@ void ProjectController::deleteSelection(bool ripple)
 {
     if (m_selection.isEmpty())
         return;
-    const std::vector<Id> ids(m_selection.begin(), m_selection.end());
+    const std::vector<Id> ids = editTargets();
     apply(ripple ? tr("Eliminar y cerrar hueco") : tr("Eliminar"), [&](Project& p) { return edit::deleteClips(p, ids, ripple); });
 }
 
@@ -1512,13 +1676,23 @@ QVariantMap ProjectController::clipGeometry(qint64 clipId) const
 
 void ProjectController::setClipSpeed(qint64 clipId, double speed)
 {
-    apply(tr("Velocidad del clip"), [&](Project& p) { return edit::setClipSpeed(p, Id(clipId), speed); });
+    apply(tr("Velocidad del clip"), [&](Project& p) {
+        bool changed = false;
+        for (Id id : m_linkedEditing ? edit::withLinked(p, {Id(clipId)}) : std::vector<Id>{Id(clipId)})
+            changed = edit::setClipSpeed(p, id, speed) || changed;
+        return changed;
+    });
 }
 
 void ProjectController::setReverse(qint64 clipId, bool reverse)
 {
     apply(reverse ? tr("Reproducir al revés") : tr("Reproducir hacia delante"),
-          [&](Project& p) { return edit::setReverse(p, Id(clipId), reverse); });
+          [&](Project& p) {
+              bool changed = false;
+              for (Id id : m_linkedEditing ? edit::withLinked(p, {Id(clipId)}) : std::vector<Id>{Id(clipId)})
+                  changed = edit::setReverse(p, id, reverse) || changed;
+              return changed;
+          });
 }
 
 void ProjectController::setFades(qint64 clipId, double inSeconds, double outSeconds, bool audio)
@@ -2139,7 +2313,7 @@ void ProjectController::removeDucking(const QVariantList& clipIds)
 
 void ProjectController::copySelection()
 {
-    m_clipboard = edit::copyClips(project(), std::vector<Id>(m_selection.begin(), m_selection.end()));
+    m_clipboard = edit::copyClips(project(), editTargets());
     emit clipboardChanged();
 }
 
@@ -2186,6 +2360,23 @@ void ProjectController::addTrack(const QString& kind)
 void ProjectController::removeTrack(qint64 trackId)
 {
     apply(tr("Eliminar pista"), [&](Project& p) { return edit::removeTrack(p, Id(trackId)); });
+}
+
+void ProjectController::renameTrack(qint64 trackId, const QString& name)
+{
+    apply(tr("Renombrar pista"), [&](Project& p) { return edit::renameTrack(p, Id(trackId), name.toStdString()); });
+}
+
+void ProjectController::moveTrack(qint64 trackId, bool up)
+{
+    apply(tr("Mover pista"), [&](Project& p) {
+        const Track* t = p.findTrack(Id(trackId));
+        if (!t)
+            return false;
+        const int index = int(t - p.tracksOf(t->kind).data());
+        // En video, la fila de arriba es la pista siguiente (se ve encima); en audio, la anterior.
+        return edit::moveTrack(p, t->id, up == (t->kind == TrackKind::Video) ? index + 1 : index - 1);
+    });
 }
 
 void ProjectController::setTrackFlag(qint64 trackId, const QString& flag, bool value)
@@ -2567,7 +2758,7 @@ void ProjectController::createCompound()
 {
     if (m_selection.isEmpty())
         return;
-    const std::vector<Id> ids(m_selection.begin(), m_selection.end());
+    const std::vector<Id> ids = editTargets();
     const std::string name = tr("Compuesto %1").arg(project().sequences.size() + 1).toStdString();
     Id created = kNoId;
     if (apply(tr("Crear clip compuesto"), [&](Project& p) { return (created = edit::createCompound(p, ids, name)) != kNoId; })) {

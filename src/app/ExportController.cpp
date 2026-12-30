@@ -158,6 +158,8 @@ movix::exporting::ExportSettings ExportController::settingsFrom(const QVariantMa
     settings.audioCodec = codec ? codec->audioCodec : "aac";
     settings.audioBitRate = s.value("audioKbps", 192).toLongLong() * 1000;
     settings.tenBit = s.value("tenBit", false).toBool();
+    settings.rangeStart = s.value("rangeStart", 0).toLongLong();
+    settings.rangeEnd = s.value("rangeEnd", -1).toLongLong();
     if (const OtherFormat* other = otherFormat(s.value("codec").toString())) {
         settings.format = other->format;
         settings.audioCodec = other->audioCodec;

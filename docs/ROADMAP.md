@@ -693,7 +693,7 @@ Windows 10.
       videos se giran en memoria (sin copia cero; unos 2 ms por fotograma en 1080p y 7 ms en 4K);
       las fotos con orientación EXIF también se giran
 
-## 0.9.1 — Confianza (en curso)
+## 0.9.1 — Confianza
 
 Antes de la F11, una versión dedicada a no perder trabajo.
 
@@ -713,6 +713,25 @@ Antes de la F11, una versión dedicada a no perder trabajo.
       equipo; contienen rutas de archivos. El proceso de IA no los tiene todavía
 
 Para probar la aplicación sin tocar los ajustes ni las copias del usuario: `MOVIX_PERFIL=nombre`.
+
+## 0.10 — Edición diaria
+
+- [x] Corregido: los atajos de teclado configurables no respondían. A la interfaz le llegaba cada lista
+      de teclas dentro de otra, así que los atajos existían sin tecla. El código venía de la 0.2.0. Una
+      prueba comprueba ahora que la tecla llega. Además, el foco sale del cuadro de texto al terminar de
+      renombrar una pista o al hacer clic en la línea de tiempo
+- [x] Exportar un tramo: principio y final con `I` y `O`, visibles en la regla y guardados en el
+      proyecto; en «Exportar» se elige todo, el tramo o la parte que ocupa la selección
+- [x] Recortes avanzados: sin dejar hueco (`R`), mover el corte entre dos clips (`W`) y deslizar el
+      contenido (`Y`), con el resultado a la vista mientras se arrastra
+- [x] Video y audio vinculados: al separar el audio quedan unidos y se mueven, recortan, dividen, copian
+      y eliminan juntos. `Alt` al arrastrar actúa solo sobre uno; `Ctrl+L` vincula o desvincula
+- [x] Pistas: cambiar el nombre (doble clic) y el orden (menú de la pista)
+- [x] `J` / `K` / `L`: atrás, pausa y adelante; repetir la tecla sube hasta 8×
+
+`.mxproj` v26. Límites: a una velocidad distinta de 1× no hay sonido; al cerrar o abrir hueco, un clip
+vinculado que no cabe se queda donde estaba; las pistas no se reordenan arrastrando; falta mover un clip
+entre sus vecinos sin dejar hueco (slide).
 
 ## F10 — IA de edición (en curso)
 

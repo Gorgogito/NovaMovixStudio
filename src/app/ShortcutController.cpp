@@ -33,9 +33,20 @@ ShortcutController::ShortcutController(QObject* parent) : QObject(parent)
         {"marker", tr("Añadir marcador"), edit, {"Ctrl+M"}},
         {"nextMarker", tr("Marcador siguiente"), edit, {"Alt+Right"}},
         {"prevMarker", tr("Marcador anterior"), edit, {"Alt+Left"}},
+        {"rangeIn", tr("Marcar el principio del tramo"), edit, {"I"}},
+        {"rangeOut", tr("Marcar el final del tramo"), edit, {"O"}},
+        {"rangeClear", tr("Quitar el tramo marcado"), edit, {"Alt+X"}},
+        {"goRangeIn", tr("Ir al principio del tramo"), play, {"Shift+I"}},
+        {"goRangeOut", tr("Ir al final del tramo"), play, {"Shift+O"}},
+        {"link", tr("Vincular o desvincular clips"), edit, {"Ctrl+L"}},
+        {"toolSelect", tr("Herramienta: seleccionar"), edit, {"V"}},
+        {"toolRipple", tr("Herramienta: recortar sin dejar hueco"), edit, {"R"}},
+        {"toolRoll", tr("Herramienta: mover el corte"), edit, {"W"}},
+        {"toolSlip", tr("Herramienta: deslizar el contenido"), edit, {"Y"}},
         {"playPause", tr("Reproducir / pausa"), play, {"Space"}},
+        {"reverse", tr("Reproducir hacia atrás (otra vez: más rápido)"), play, {"J"}},
         {"pause", tr("Pausa"), play, {"K"}},
-        {"play", tr("Reproducir"), play, {"L"}},
+        {"play", tr("Reproducir (otra vez: más rápido)"), play, {"L"}},
         {"stepBack", tr("Fotograma anterior"), play, {"Left"}},
         {"stepForward", tr("Fotograma siguiente"), play, {"Right"}},
         {"back1s", tr("Un segundo atrás"), play, {"Shift+Left"}},
@@ -54,6 +65,15 @@ ShortcutController::ShortcutController(QObject* parent) : QObject(parent)
     for (const QString& id : settings.childKeys())
         if (find(id))
             m_overrides[id] = settings.value(id).toStringList();
+    // Una acción nueva no puede quitarle la tecla a otra que ya la tenía elegida: con las dos en la misma
+    // no funcionaría ninguna.
+    QList<QKeySequence> chosen;
+    for (const QVariant& list : std::as_const(m_overrides))
+        for (const QString& sequence : list.toStringList())
+            chosen.append(QKeySequence(sequence, QKeySequence::PortableText));
+    for (Action& a : m_actions)
+        if (!m_overrides.contains(a.id))
+            a.defaults.removeIf([&](const QString& s) { return chosen.contains(QKeySequence(s, QKeySequence::PortableText)); });
 }
 
 const ShortcutController::Action* ShortcutController::find(const QString& id) const
@@ -73,8 +93,13 @@ QStringList ShortcutController::current(const Action& a) const
 QVariantMap ShortcutController::keys() const
 {
     QVariantMap out;
-    for (const Action& a : m_actions)
-        out[a.id] = current(a);
+    // Una lista de QVariant: Shortcut.sequences tomaría una QStringList por un solo elemento, sin tecla.
+    for (const Action& a : m_actions) {
+        QVariantList sequences;
+        for (const QString& s : current(a))
+            sequences.append(s);
+        out[a.id] = sequences;
+    }
     return out;
 }
 

@@ -187,6 +187,10 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
   dividir en el cabezal, eliminar con o sin cierre de hueco, activar/desactivar clips.
 - Imán a bordes de clips y al cabezal, zoom (rueda + Ctrl) y desplazamiento, miniaturas en los clips
   de video y formas de onda en los de audio.
+- Herramientas de recorte: sin dejar hueco, mover el corte entre dos clips y deslizar el contenido, con
+  el resultado a la vista mientras se arrastra.
+- Video y audio vinculados: se mueven, recortan, dividen y eliminan juntos (`Alt` al arrastrar actúa
+  solo sobre uno). Pistas con nombre propio y orden cambiable.
 - Volumen por clip (en dB, hasta +6 dB). El audio de los clips de video suena desde su pista.
 
 **Reproducción y exportación**
@@ -194,7 +198,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
   real como reloj maestro; las ediciones se ven y se oyen al instante, incluso reproduciendo.
 - Exportación a MP4/MOV/WebM/MKV con H.264, HEVC, AV1, VP9 o ProRes 422 HQ, por CPU o por GPU
   (NVENC/AMF/Quick Sync: solo se ofrecen los que funcionan en el equipo), resolución, fps y calidad
-  configurables, con progreso, tiempo restante, etapa más lenta y cancelación.
+  configurables, de todo el proyecto o solo del tramo marcado, con progreso, tiempo restante, etapa más lenta y cancelación.
 - La exportación usa el mismo compositor que la vista previa: lo que se ve es lo que se exporta.
 
 **Interfaz**: español de Perú.
@@ -203,7 +207,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 
 | Acción | Atajo | Acción | Atajo |
 |---|---|---|---|
-| Reproducir / pausa | `Espacio` (`K` pausa, `L` reproduce) | Dividir en el cabezal | `Ctrl+B` o `S` |
+| Reproducir / pausa | `Espacio` (`K` pausa) | Dividir en el cabezal | `Ctrl+B` o `S` |
 | Fotograma anterior / siguiente | `←` / `→` | Eliminar / cerrar hueco | `Supr` / `Mayús+Supr` |
 | ±1 segundo | `Mayús+←` / `Mayús+→` | Seleccionar todo / nada | `Ctrl+A` / `Esc` |
 | Inicio / final | `Inicio` / `Fin` | Deshacer / rehacer | `Ctrl+Z` / `Ctrl+Y` |
@@ -212,7 +216,10 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 | Crear / deshacer clip compuesto | `Ctrl+G` / `Ctrl+Mayús+G` | Abrir clip compuesto | doble clic |
 | Congelar fotograma | `Mayús+F` | Guardar fotograma como imagen | `Ctrl+Mayús+E` |
 | Mezclador de audio | `Ctrl+Mayús+M` | Grabar voz en off | `Ctrl+Mayús+R` |
-| Grabar pantalla o cámara | `Ctrl+Mayús+P` | | |
+| Grabar pantalla o cámara | `Ctrl+Mayús+P` | Vincular / desvincular clips | `Ctrl+L` |
+| Atrás / adelante (repetir: hasta 8×, sin sonido) | `J` / `L` | Marcar principio / final del tramo | `I` / `O` |
+| Ir al principio / final del tramo | `Mayús+I` / `Mayús+O` | Quitar el tramo | `Alt+X` |
+| Herramienta: seleccionar / sin dejar hueco | `V` / `R` | Herramienta: mover el corte / deslizar | `W` / `Y` |
 
 ## Arquitectura
 

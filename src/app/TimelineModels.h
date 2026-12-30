@@ -123,7 +123,7 @@ public:
                 SourceInRole, MediaDurationRole, KindRole, HasAudioRole, HasVideoRole, EnabledRole, GainRole, SelectedRole,
                 IsTitleRole, IsStillRole, SpeedRole, TransitionRole, FadeInRole, FadeOutRole, IsCompoundRole, IsGeneratorRole,
                 IsAdjustmentRole, IsMattedRole, IsGraphicRole,
-                IsFrozenRole };
+                IsFrozenRole, LinkedRole, PartnerSelectedRole };
     using SyncingListModel::SyncingListModel;
 
     int rowCount(const QModelIndex& = {}) const override { return int(m_items.size()); }
@@ -141,6 +141,7 @@ private:
         QString path;
         qint64 mediaDuration;
         bool hasAudio, hasVideo, selected, isStill;
+        bool partnerSelected; // está seleccionado otro clip de su vínculo
         bool operator==(const Item&) const = default;
     };
     std::vector<Item> m_items;

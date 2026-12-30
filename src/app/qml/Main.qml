@@ -160,7 +160,18 @@ ApplicationWindow {
     Shortcut { sequences: keys.keys.prevMarker; onActivated: project.jumpToMarker(false) }
     Shortcut { sequences: keys.keys.playPause; onActivated: window.activePlayer.togglePlayPause() }
     Shortcut { sequences: keys.keys.pause; onActivated: window.activePlayer.pause() }
-    Shortcut { sequences: keys.keys.play; onActivated: window.activePlayer.play() }
+    Shortcut { sequences: keys.keys.play; autoRepeat: false; onActivated: window.activePlayer.shuttle(1) }
+    Shortcut { sequences: keys.keys.reverse; autoRepeat: false; onActivated: window.activePlayer.shuttle(-1) }
+    Shortcut { sequences: keys.keys.rangeIn; onActivated: { viewer.showTimeline(); project.markRange(true) } }
+    Shortcut { sequences: keys.keys.rangeOut; onActivated: { viewer.showTimeline(); project.markRange(false) } }
+    Shortcut { sequences: keys.keys.rangeClear; onActivated: project.clearRange() }
+    Shortcut { sequences: keys.keys.goRangeIn; onActivated: { viewer.showTimeline(); project.jumpToRange(true) } }
+    Shortcut { sequences: keys.keys.goRangeOut; onActivated: { viewer.showTimeline(); project.jumpToRange(false) } }
+    Shortcut { sequences: keys.keys.link; onActivated: project.toggleLink() }
+    Shortcut { sequences: keys.keys.toolSelect; onActivated: timeline.tool = "select" }
+    Shortcut { sequences: keys.keys.toolRipple; onActivated: timeline.tool = "ripple" }
+    Shortcut { sequences: keys.keys.toolRoll; onActivated: timeline.tool = "roll" }
+    Shortcut { sequences: keys.keys.toolSlip; onActivated: timeline.tool = "slip" }
     Shortcut { sequences: keys.keys.stepBack; autoRepeat: true; onActivated: window.activePlayer.stepFrames(-1) }
     Shortcut { sequences: keys.keys.stepForward; autoRepeat: true; onActivated: window.activePlayer.stepFrames(1) }
     Shortcut { sequences: keys.keys.back1s; autoRepeat: true; onActivated: window.activePlayer.seek(window.activePlayer.position - 1) }
@@ -313,6 +324,17 @@ ApplicationWindow {
             MenuItem { text: qsTr("Co&piar") + "\t" + keys.text("copy"); enabled: project.selection.length > 0; onTriggered: project.copySelection() }
             MenuItem { text: qsTr("Cor&tar") + "\t" + keys.text("cut"); enabled: project.selection.length > 0; onTriggered: project.cutSelection() }
             MenuItem { text: qsTr("Pe&gar en el cabezal") + "\t" + keys.text("paste"); enabled: project.canPaste; onTriggered: project.paste() }
+            MenuItem {
+                text: (project.selection.length > 0 && project.selectionLinked() ? qsTr("Des&vincular clips") : qsTr("&Vincular clips")) + "\t" + keys.text("link")
+                enabled: project.selection.length > 0
+                onTriggered: project.toggleLink()
+            }
+            MenuItem {
+                text: qsTr("Editar juntos los clips vinculados")
+                checkable: true
+                checked: project.linkedEditing
+                onTriggered: project.linkedEditing = checked
+            }
             MenuItem { text: qsTr("Modo &inserción"); checkable: true; checked: project.insertMode; onTriggered: project.insertMode = checked }
             MenuSeparator {}
             MenuItem { text: qsTr("Añadir tít&ulo") + "\t" + keys.text("title"); onTriggered: project.addTitle(0) }
@@ -346,6 +368,15 @@ ApplicationWindow {
             MenuItem { text: qsTr("Tele&prompter…"); onTriggered: teleprompter.open() }
             MenuItem { text: qsTr("Anotar en la pantalla"); onTriggered: annotations.toggle() }
             MenuItem { text: qsTr("Añadir &marcador") + "\t" + keys.text("marker"); onTriggered: project.addMarker() }
+            Menu {
+                id: rangeMenu
+                readonly property bool marked: project.markedRange.in >= 0 || project.markedRange.out >= 0
+                title: qsTr("Tra&mo para exportar")
+                width: 340
+                MenuItem { text: qsTr("Marcar el &principio") + "\t" + keys.text("rangeIn"); onTriggered: { viewer.showTimeline(); project.markRange(true) } }
+                MenuItem { text: qsTr("Marcar el &final") + "\t" + keys.text("rangeOut"); onTriggered: { viewer.showTimeline(); project.markRange(false) } }
+                MenuItem { text: qsTr("&Quitar el tramo") + "\t" + keys.text("rangeClear"); enabled: rangeMenu.marked; onTriggered: project.clearRange() }
+            }
             MenuItem { text: qsTr("Quitar los marcadores"); enabled: project.markers.length > 0; onTriggered: project.clearMarkers() }
             MenuSeparator {}
             MenuItem { text: qsTr("Atajos de &teclado…"); onTriggered: shortcutsDialog.open() }
@@ -358,6 +389,8 @@ ApplicationWindow {
                 onTriggered: window.activePlayer.togglePlayPause()
             }
             MenuItem { text: qsTr("&Detener"); onTriggered: window.activePlayer.stop() }
+            MenuItem { text: qsTr("Hacia adelante, más &rápido") + "\t" + keys.text("play"); onTriggered: window.activePlayer.shuttle(1) }
+            MenuItem { text: qsTr("Hacia a&trás") + "\t" + keys.text("reverse"); onTriggered: window.activePlayer.shuttle(-1) }
             MenuSeparator {}
             MenuItem { text: qsTr("Fotograma &anterior") + "\t" + keys.text("stepBack"); onTriggered: window.activePlayer.stepFrames(-1) }
             MenuItem { text: qsTr("Fotograma &siguiente") + "\t" + keys.text("stepForward"); onTriggered: window.activePlayer.stepFrames(1) }
@@ -571,10 +604,14 @@ ApplicationWindow {
 
             Timeline {
                 id: timeline
+                keyText: (id) => keys.text(id)
                 SplitView.fillWidth: true
                 SplitView.minimumWidth: 400
                 project: project
-                onActivated: viewer.showTimeline()
+                onActivated: {
+                    viewer.showTimeline()
+                    timeline.forceActiveFocus() // un cuadro de texto deja de recibir las teclas de los atajos
+                }
             }
             MixerPanel {
                 id: mixerPanel

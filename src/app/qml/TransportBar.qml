@@ -58,7 +58,19 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 4
 
-            Item { Layout.fillWidth: true; Layout.preferredWidth: 1 }
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                // Velocidad de J y L cuando no es la normal.
+                TimeLabel {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: bar.player.playing && bar.player.rate !== 1
+                    text: (bar.player.rate < 0 ? "◀ " : "▶ ") + Math.abs(bar.player.rate) + "×"
+                    color: Theme.playhead
+                }
+            }
 
             IconButton {
                 iconName: "skip-start"

@@ -9,6 +9,7 @@
 #include <cmath>
 #include <map>
 #include <set>
+#include <utility>
 
 namespace movix::core::edit {
 
@@ -138,6 +139,8 @@ Clip rightPart(const Project& p, const Clip& c, FramePos at, Id newId)
 {
     Clip right = c;
     right.id = newId;
+    if (newId != c.id)
+        right.link = kNoId; // el vínculo se queda en la izquierda (splitAt vuelve a vincular las derechas)
     right.start = at;
     right.duration = c.end() - at;
     right.sourceIn = advanceSource(p, c, at - c.start);
@@ -186,14 +189,80 @@ void openGap(Project& p, Track& t, FramePos at, FramePos length)
             c.start += length;
 }
 
+// Inicio de cada clip vinculado de la secuencia activa.
+std::map<Id, FramePos> linkedStarts(const Project& p)
+{
+    std::map<Id, FramePos> starts;
+    for (const auto* list : {&p.videoTracks, &p.audioTracks})
+        for (const Track& t : *list)
+            for (const Clip& c : t.clips)
+                if (c.link != kNoId)
+                    starts[c.id] = c.start;
+    return starts;
+}
+
+// Tras desplazar parte de una pista, lleva lo mismo a los clips vinculados de otras pistas que se
+// quedaron en su sitio, si caben (si no, se quedan donde estaban).
+void followLinks(Project& p, const std::map<Id, FramePos>& before)
+{
+    std::map<Id, FramePos> moved; // vínculo → desplazamiento
+    for (const auto* list : {&p.videoTracks, &p.audioTracks})
+        for (const Track& t : *list)
+            for (const Clip& c : t.clips)
+                if (auto it = before.find(c.id); it != before.end() && c.start != it->second)
+                    moved.emplace(c.link, c.start - it->second);
+    if (moved.empty())
+        return;
+    for (auto* list : {&p.videoTracks, &p.audioTracks})
+        for (Track& t : *list) {
+            if (t.locked)
+                continue;
+            auto follow = [&](size_t i) {
+                Clip& c = t.clips[i];
+                const auto it = before.find(c.id);
+                const auto m = moved.find(c.link);
+                if (it == before.end() || c.start != it->second || m == moved.end())
+                    return;
+                const FramePos start = c.start + m->second;
+                const FramePos lo = i > 0 ? t.clips[i - 1].end() : 0;
+                const FramePos hi = i + 1 < t.clips.size() ? t.clips[i + 1].start : INT64_MAX;
+                if (start >= lo && start + c.duration <= hi)
+                    c.start = start;
+            };
+            // Hacia la izquierda, primero los de la izquierda; hacia la derecha, al revés.
+            for (size_t i = 0; i < t.clips.size(); ++i)
+                if (auto m = moved.find(t.clips[i].link); m != moved.end() && m->second < 0)
+                    follow(i);
+            for (size_t i = t.clips.size(); i-- > 0;)
+                if (auto m = moved.find(t.clips[i].link); m != moved.end() && m->second > 0)
+                    follow(i);
+        }
+}
+
+// Vincula entre sí los clips de cada grupo (los de uno solo quedan sueltos).
+void linkGroups(Project& p, const std::map<Id, std::vector<Id>>& groups)
+{
+    for (const auto& [old, ids] : groups) {
+        if (old == kNoId || ids.size() < 2)
+            continue;
+        const Id link = p.newId();
+        for (Id id : ids)
+            if (Clip* c = p.findClip(id))
+                c->link = link;
+    }
+}
+
 Id placePrepared(Project& p, Track& t, Clip c, PlaceMode mode)
 {
+    const auto before = mode == PlaceMode::Insert ? linkedStarts(p) : std::map<Id, FramePos>{};
     if (mode == PlaceMode::Insert)
         openGap(p, t, c.start, c.duration);
     else
         clearRange(p, t, c.start, c.end());
     const Id id = c.id;
     insertSorted(t, std::move(c));
+    if (mode == PlaceMode::Insert)
+        followLinks(p, before);
     normalize(p);
     return id;
 }
@@ -301,6 +370,26 @@ void normalize(Project& p)
                             pending.push_back(c.sequenceId);
     }
     std::erase_if(p.sequences, [&](const Sequence& seq) { return !used.contains(seq.id); });
+
+    // Un vínculo une al menos dos clips de la misma secuencia.
+    auto dropSingleLinks = [](std::vector<Track>& video, std::vector<Track>& audio) {
+        std::map<Id, int> count;
+        for (auto* list : {&video, &audio})
+            for (const Track& t : *list)
+                for (const Clip& c : t.clips)
+                    if (c.link != kNoId)
+                        ++count[c.link];
+        if (count.empty())
+            return;
+        for (auto* list : {&video, &audio})
+            for (Track& t : *list)
+                for (Clip& c : t.clips)
+                    if (c.link != kNoId && count[c.link] < 2)
+                        c.link = kNoId;
+    };
+    dropSingleLinks(p.videoTracks, p.audioTracks);
+    for (Sequence& seq : p.sequences)
+        dropSingleLinks(seq.videoTracks, seq.audioTracks);
 
     p.forEachTrack([&](Track& t) {
         {
@@ -694,9 +783,12 @@ std::vector<Id> breakCompound(Project& p, Id clipId)
         });
     };
     std::vector<Id> created;
+    std::map<Id, std::vector<Id>> links; // los vínculos de la secuencia, entre las copias
     auto put = [&](Track& t, std::vector<Clip>& clips) {
-        for (Clip& c : clips)
+        for (Clip& c : clips) {
+            links[std::exchange(c.link, kNoId)].push_back(c.id);
             created.push_back(placePrepared(p, t, std::move(c), PlaceMode::Overwrite));
+        }
     };
     // Video: juntas y en orden desde la pista del compuesto, para que nada quede entre sus capas ni
     // las tape; si la pista siguiente está ocupada en ese tramo, se intercala una nueva.
@@ -724,6 +816,7 @@ std::vector<Id> breakCompound(Project& p, Id clipId)
             addTrack(p, TrackKind::Audio);
         put(p.tracksOf(TrackKind::Audio)[target], clips);
     }
+    linkGroups(p, links);
     normalize(p);
     return created;
 }
@@ -844,7 +937,8 @@ bool openSequence(Project& p, Id sequence)
         return false;
     Sequence target = std::move(*it);
     p.sequences.erase(it);
-    Sequence current{p.activeSequence, p.activeName, std::move(p.videoTracks), std::move(p.audioTracks), std::move(p.markers)};
+    Sequence current{p.activeSequence, p.activeName, std::move(p.videoTracks), std::move(p.audioTracks), std::move(p.markers),
+                     p.range};
     // Volver a una secuencia del camino lo recorta; abrir otra nueva lo alarga.
     auto back = std::find(p.sequencePath.begin(), p.sequencePath.end(), sequence);
     if (back != p.sequencePath.end())
@@ -855,6 +949,7 @@ bool openSequence(Project& p, Id sequence)
     p.videoTracks = std::move(target.videoTracks);
     p.audioTracks = std::move(target.audioTracks);
     p.markers = std::move(target.markers);
+    p.range = target.range;
     p.activeSequence = target.id;
     p.activeName = std::move(target.name);
     normalize(p);
@@ -959,9 +1054,16 @@ bool setFrameRate(Project& p, Rational rate)
         markers.erase(std::unique(markers.begin(), markers.end(), [](const Marker& a, const Marker& b) { return a.frame == b.frame; }),
                       markers.end());
     };
+    auto convertRange = [&](WorkRange& r) {
+        r.in = r.in < 0 ? -1 : convert(r.in);
+        r.out = r.out < 0 ? -1 : std::max(convert(r.out), r.in + 1);
+    };
     convertMarkers(p.markers);
-    for (Sequence& seq : p.sequences)
+    convertRange(p.range);
+    for (Sequence& seq : p.sequences) {
         convertMarkers(seq.markers);
+        convertRange(seq.range);
+    }
     p.forEachTrack([&](Track& t) {
         {
             for (auto& c : t.clips) {
@@ -1093,6 +1195,76 @@ bool setTrackVolume(Project& p, Id trackId, double volume)
 bool setTrackPan(Project& p, Id trackId, double pan)
 {
     return setTrackField(p, trackId, std::clamp(pan, -1.0, 1.0), &Track::pan);
+}
+
+bool renameTrack(Project& p, Id trackId, const std::string& name)
+{
+    const size_t a = name.find_first_not_of(" \t\r\n"), b = name.find_last_not_of(" \t\r\n");
+    return a != std::string::npos && setTrackField(p, trackId, name.substr(a, b - a + 1), &Track::name);
+}
+
+bool moveTrack(Project& p, Id trackId, int index)
+{
+    const Track* t = p.findTrack(trackId);
+    if (!t)
+        return false;
+    const TrackKind kind = t->kind;
+    auto& list = p.tracksOf(kind);
+    const int from = int(t - list.data());
+    index = std::clamp(index, 0, int(list.size()) - 1);
+    if (index == from)
+        return false;
+    Track moving = std::move(list[size_t(from)]);
+    list.erase(list.begin() + from);
+    list.insert(list.begin() + index, std::move(moving));
+
+    // Los ángulos de multicámara son posiciones de pista: siguen a la suya.
+    const int first = kind == TrackKind::Video ? 0 : int(p.videoTracks.size()); // en Clip::audioAngle
+    auto follow = [&](int at) {
+        const int i = at - first;
+        if (i < 0 || i >= int(list.size()))
+            return at;
+        if (i == from)
+            return first + index;
+        if (from < index && i > from && i <= index)
+            return at - 1;
+        return from > index && i >= index && i < from ? at + 1 : at;
+    };
+    p.forEachTrack([&](Track& track) {
+        for (Clip& c : track.clips)
+            if (c.isMulticam() && c.sequenceId == p.activeSequence) {
+                if (kind == TrackKind::Video)
+                    c.angle = follow(c.angle);
+                if (c.audioAngle >= 0)
+                    c.audioAngle = follow(c.audioAngle);
+            }
+    });
+    normalize(p);
+    return true;
+}
+
+bool setWorkRange(Project& p, WorkRange range)
+{
+    range.in = std::max<FramePos>(-1, range.in);
+    range.out = std::max<FramePos>(-1, range.out);
+    if ((range.in >= 0 && range.out >= 0 && range.out <= range.in) || range.out == 0 || range == p.range)
+        return false;
+    p.range = range;
+    return true;
+}
+
+FrameRange markedRange(const Project& p, Id sequence)
+{
+    WorkRange r = p.range;
+    if (sequence != p.activeSequence) {
+        const Sequence* seq = p.findSequence(sequence);
+        if (!seq)
+            return {0, 0};
+        r = seq->range;
+    }
+    const FramePos end = p.sequenceDuration(sequence);
+    const FrameRange out{std::max<FramePos>(0, r.in), r.out < 0 ? end : std::min(r.out, end)};
+    return r.active() && out.end > out.start ? out : FrameRange{0, 0};
 }
 
 bool setMasterVolume(Project& p, double volume)
@@ -1460,6 +1632,7 @@ Id addMattedCopy(Project& p, Id clipId, const AiMatte& matte)
         return kNoId;
     Clip copy = *original;
     copy.id = p.newId();
+    copy.link = kNoId;
     copy.matte = matte;
     copy.volume = Animated(0.0);
     copy.transitionIn = {};
@@ -1693,6 +1866,7 @@ int beatMontage(Project& p, const std::vector<Id>& clipIds, std::vector<FramePos
             cursor[s] += take;
         }
         piece.id = p.newId();
+        piece.link = kNoId;
         piece.start = cuts[i];
         piece.duration = take;
         piece.transitionIn = {};
@@ -1734,6 +1908,7 @@ int extractShorts(Project& p, Id clipId, const std::vector<std::pair<FramePos, F
                 if (o.id != clipId && !o.isGenerated() && o.mediaId == c->mediaId && o.start == c->start && o.duration == c->duration &&
                     o.sourceIn == c->sourceIn && o.speed == c->speed)
                     ids.push_back(o.id);
+    const bool linkedPair = c->link != kNoId;
     const Clipboard clipboard = copyClips(p, ids);
     int made = 0;
     for (const auto& [rawFrom, rawTo] : ranges) {
@@ -1760,6 +1935,8 @@ int extractShorts(Project& p, Id clipId, const std::vector<std::pair<FramePos, F
         deleteClips(p, outside, false);
         if (cutFrom > at)
             moveClips(p, keep, -(cutFrom - at));
+        if (linkedPair)
+            linkClips(p, keep);
         ++made;
         addMarkers(p, {at}, "Corto " + std::to_string(made));
     }
@@ -1827,13 +2004,12 @@ FramePos removeRanges(Project& p, std::vector<FrameRange> ranges)
     // De derecha a izquierda: así los tramos pendientes no se desplazan.
     for (auto r = merged.rbegin(); r != merged.rend(); ++r) {
         bool changed = false;
+        for (FramePos cut : {r->start, r->end})
+            splitAt(p, cut); // en todas las pistas desbloqueadas
         for (auto* list : {&p.videoTracks, &p.audioTracks}) {
             for (Track& t : *list) {
                 if (t.locked)
                     continue;
-                for (FramePos cut : {r->start, r->end})
-                    if (const Clip* c = clipAt(t, cut); c && c->start < cut)
-                        splitClip(p, c->id, cut);
                 const auto before = t.clips.size();
                 std::erase_if(t.clips, [&](const Clip& c) { return c.start >= r->start && c.end() <= r->end; });
                 changed |= t.clips.size() != before;
@@ -1851,6 +2027,13 @@ FramePos removeRanges(Project& p, std::vector<FrameRange> ranges)
                 m.frame -= r->end - r->start;
                 changed = true;
             }
+        // El tramo marcado sigue a su contenido (si desaparece entero, se quita).
+        auto closed = [&](FramePos f) { return f <= r->start ? f : std::max(r->start, f - (r->end - r->start)); };
+        if (p.range.active()) {
+            p.range = {closed(p.range.in), closed(p.range.out)};
+            if (p.range.out >= 0 && p.range.out <= std::max<FramePos>(0, p.range.in))
+                p.range = {};
+        }
         if (changed)
             removed += r->end - r->start;
     }
@@ -1859,8 +2042,9 @@ FramePos removeRanges(Project& p, std::vector<FrameRange> ranges)
     return removed;
 }
 
-bool moveClips(Project& p, const std::vector<Id>& clipIds, FramePos delta, int trackOffset)
+bool moveClips(Project& p, const std::vector<Id>& clipIds, FramePos delta, int trackOffset, std::optional<TrackKind> offsetKind)
 {
+    auto offsetOf = [&](TrackKind kind) { return offsetKind && *offsetKind != kind ? 0 : trackOffset; };
     struct Moving {
         Clip clip;
         TrackKind kind;
@@ -1890,7 +2074,7 @@ bool moveClips(Project& p, const std::vector<Id>& clipIds, FramePos delta, int t
     // Validar pistas destino (un título solo puede ir a pistas de video, y así es por tipo).
     for (const auto& m : moving) {
         const auto& list = p.tracksOf(m.kind);
-        const std::int64_t target = std::int64_t(m.trackIndex) + trackOffset;
+        const std::int64_t target = std::int64_t(m.trackIndex) + offsetOf(m.kind);
         if (target < 0 || target >= std::int64_t(list.size()) || list[size_t(target)].locked)
             return false;
     }
@@ -1901,7 +2085,7 @@ bool moveClips(Project& p, const std::vector<Id>& clipIds, FramePos delta, int t
             std::erase_if(t.clips, [&](const Clip& c) { return idSet.contains(c.id); });
     std::sort(moving.begin(), moving.end(), [](const Moving& a, const Moving& b) { return a.clip.start < b.clip.start; });
     for (auto& m : moving) {
-        Track& target = p.tracksOf(m.kind)[size_t(std::int64_t(m.trackIndex) + trackOffset)];
+        Track& target = p.tracksOf(m.kind)[size_t(std::int64_t(m.trackIndex) + offsetOf(m.kind))];
         m.clip.start += delta;
         clearRange(p, target, m.clip.start, m.clip.end());
         insertSorted(target, m.clip);
@@ -1910,56 +2094,258 @@ bool moveClips(Project& p, const std::vector<Id>& clipIds, FramePos delta, int t
     return true;
 }
 
-std::optional<FramePos> trimClip(Project& p, Id clipId, Edge edge, FramePos position)
+namespace {
+
+// Clip sin límite de material: se puede alargar lo que haga falta.
+bool endlessClip(const Project& p, const Clip& c)
 {
-    auto loc = p.locateClip(clipId);
-    if (!loc.track || loc.track->locked)
-        return std::nullopt;
-    Clip& c = *loc.clip();
     const MediaItem* m = c.isGenerated() ? nullptr : p.findMedia(c.mediaId);
-    if (!c.isGenerated() && !m)
-        return std::nullopt;
-    const bool unlimited = c.isSynthetic() || c.freeze || (m && m->isStill);
-    const auto& clips = loc.track->clips;
+    return c.isSynthetic() || c.freeze || (m && m->isStill);
+}
 
-    if (edge == Edge::Start) {
-        const FramePos prevEnd = loc.index > 0 ? clips[loc.index - 1].end() : 0;
-        // Fotogramas del medio anteriores a sourceIn que se pueden recuperar.
-        // (Al revés, alargar el comienzo muestra medio posterior al final del tramo.)
-        TimeUs recoverable = c.sourceIn;
-        if (c.reverse) {
-            const TimeUs total = c.isCompound() ? p.settings.frameToTime(p.sequenceDuration(c.sequenceId)) : m ? m->duration : 0;
-            recoverable = std::max<TimeUs>(0, total - c.sourceIn - clipSourceSpan(p.settings, c));
-        }
-        const FramePos before = unlimited ? c.start : p.settings.timeToFrame(TimeUs(double(recoverable) / c.speedAt(0)));
-        const FramePos lo = std::max(prevEnd, c.start - before);
-        const FramePos hi = c.end() - 1;
-        const FramePos newStart = std::clamp(position, lo, hi);
-        if (newStart == c.start)
-            return newStart;
-        const FramePos shift = newStart - c.start;
-        if (!unlimited)
-            c.sourceIn = advanceSource(p, c, shift);
-        shiftKeys(c, -shift);
-        shiftWords(p, c, shift);
-        c.start = newStart;
-        c.duration -= shift;
-        normalize(p);
-        return newStart;
-    }
+// Duración del medio o de la secuencia del clip.
+TimeUs sourceLength(const Project& p, const Clip& c)
+{
+    if (c.isCompound())
+        return p.settings.frameToTime(p.sequenceDuration(c.sequenceId));
+    const MediaItem* m = p.findMedia(c.mediaId);
+    return m ? m->duration : 0;
+}
 
-    const FramePos nextStart = loc.index + 1 < clips.size() ? clips[loc.index + 1].start : INT64_MAX;
-    const FramePos lo = c.start + 1;
-    const FramePos hi = std::min(nextStart, c.start + maxClipFrames(p, c));
-    if (hi < lo)
-        return std::nullopt;
-    const FramePos newEnd = std::clamp(position, lo, hi);
+// Fotogramas del medio anteriores al comienzo del clip que se pueden recuperar.
+// (Al revés, alargar el comienzo muestra medio posterior al final del tramo.)
+FramePos framesBefore(const Project& p, const Clip& c)
+{
+    if (endlessClip(p, c))
+        return p.settings.framesIn(kUnlimitedDuration);
+    const TimeUs recoverable =
+        c.reverse ? std::max<TimeUs>(0, sourceLength(p, c) - c.sourceIn - clipSourceSpan(p.settings, c)) : c.sourceIn;
+    return p.settings.timeToFrame(TimeUs(double(recoverable) / c.speedAt(0)));
+}
+
+// Mueven un borde `shift` fotogramas, con el contenido quieto.
+void shiftStart(const Project& p, Clip& c, FramePos shift)
+{
+    if (!endlessClip(p, c))
+        c.sourceIn = advanceSource(p, c, shift);
+    shiftKeys(c, -shift);
+    shiftWords(p, c, shift);
+    c.start += shift;
+    c.duration -= shift;
+}
+
+void shiftEnd(const Project& p, Clip& c, FramePos shift)
+{
     const TimeUs spanBefore = clipSourceSpan(p.settings, c);
-    c.duration = newEnd - c.start;
+    c.duration += shift;
     if (c.reverse) // el final del clip muestra el principio del tramo: se mueve sourceIn
         c.sourceIn = std::max<TimeUs>(0, c.sourceIn + spanBefore - clipSourceSpan(p.settings, c));
+}
+
+FramePos edgePosition(const Clip& c, Edge edge)
+{
+    return edge == Edge::Start ? c.start : c.end();
+}
+
+using EdgeSet = std::set<std::pair<Id, Edge>>;
+
+// Bordes que se mueven a la vez al recortar el de un clip (vacío si no se puede).
+EdgeSet edgesToTrim(Project& p, Id clipId, Edge edge, TrimMode mode, bool linked)
+{
+    const auto loc = p.locateClip(clipId);
+    EdgeSet edges{{clipId, edge}};
+    if (mode == TrimMode::Roll) {
+        const auto& clips = loc.track->clips;
+        const size_t left = edge == Edge::Start ? loc.index - 1 : loc.index; // con índice 0, fuera de rango
+        if (left >= clips.size() || left + 1 >= clips.size() || clips[left].end() != clips[left + 1].start)
+            return {};
+        edges = {{clips[left].id, Edge::End}, {clips[left + 1].id, Edge::Start}};
+    }
+    if (!linked)
+        return edges;
+    const EdgeSet own = edges;
+    for (const auto& [id, e] : own) {
+        const Clip c = *p.findClip(id);
+        if (c.link == kNoId)
+            continue;
+        const FramePos at = edgePosition(c, e);
+        for (const auto* list : {&p.videoTracks, &p.audioTracks})
+            for (const Track& t : *list) {
+                if (t.locked || &t == loc.track)
+                    continue;
+                const Clip* best = nullptr; // como mucho uno por pista: el del borde más cercano
+                for (const Clip& o : t.clips) {
+                    const FramePos distance = std::abs(edgePosition(o, e) - at);
+                    if (o.link != c.link || (mode != TrimMode::Ripple && distance != 0) || o.start >= c.end() || o.end() <= c.start)
+                        continue;
+                    if (!best || distance < std::abs(edgePosition(*best, e) - at))
+                        best = &o;
+                }
+                if (best)
+                    edges.insert({best->id, e});
+            }
+    }
+    return edges;
+}
+
+} // namespace
+
+std::optional<FramePos> trimClip(Project& p, Id clipId, Edge edge, FramePos position)
+{
+    return trimClips(p, clipId, edge, position, TrimMode::Normal, false);
+}
+
+std::optional<FramePos> trimClips(Project& p, Id clipId, Edge edge, FramePos position, TrimMode mode, bool linked)
+{
+    const auto target = p.locateClip(clipId);
+    if (!target.track || target.track->locked)
+        return std::nullopt;
+    const FramePos origin = edgePosition(*target.clip(), edge);
+    const EdgeSet edges = edgesToTrim(p, clipId, edge, mode, linked);
+    if (edges.empty())
+        return std::nullopt;
+
+    // Lo que admiten todos: su material, un fotograma de duración y, salvo en Ripple, sus vecinos.
+    FramePos lo = INT64_MIN / 2, hi = INT64_MAX / 2;
+    for (const auto& [id, e] : edges) {
+        const auto loc = p.locateClip(id);
+        const Clip& c = *loc.clip();
+        const auto& clips = loc.track->clips;
+        if (e == Edge::Start) {
+            lo = std::max(lo, -framesBefore(p, c));
+            hi = std::min(hi, c.duration - 1);
+            const Clip* prev = loc.index > 0 ? &clips[loc.index - 1] : nullptr;
+            if (mode != TrimMode::Ripple && !(prev && edges.contains({prev->id, Edge::End})))
+                lo = std::max(lo, (prev ? prev->end() : 0) - c.start);
+        } else {
+            lo = std::max(lo, 1 - c.duration);
+            hi = std::min(hi, maxClipFrames(p, c) - c.duration);
+            const Clip* next = loc.index + 1 < clips.size() ? &clips[loc.index + 1] : nullptr;
+            if (mode != TrimMode::Ripple && next && !edges.contains({next->id, Edge::Start}))
+                hi = std::min(hi, next->start - c.end());
+        }
+    }
+    const FramePos delta = std::clamp(position - origin, std::min<FramePos>(lo, 0), std::max<FramePos>(hi, 0));
+    if (delta == 0)
+        return origin;
+
+    const auto before = linkedStarts(p);
+    for (const auto& [id, e] : edges) {
+        const auto loc = p.locateClip(id);
+        Clip& c = *loc.clip();
+        const FramePos oldEnd = c.end();
+        if (e == Edge::Start)
+            shiftStart(p, c, delta);
+        else
+            shiftEnd(p, c, delta);
+        if (mode != TrimMode::Ripple)
+            continue;
+        const FramePos push = e == Edge::Start ? -delta : delta;
+        if (e == Edge::Start)
+            c.start -= delta; // el clip no se mueve: cambia por dónde empieza
+        for (Clip& o : loc.track->clips)
+            if (o.id != id && o.start >= oldEnd)
+                o.start += push;
+    }
+    if (mode == TrimMode::Ripple)
+        followLinks(p, before);
     normalize(p);
-    return newEnd;
+    return origin + delta;
+}
+
+std::optional<FramePos> slipClip(Project& p, Id clipId, FramePos delta, bool linked)
+{
+    const auto target = p.locateClip(clipId);
+    if (!target.track || target.track->locked || endlessClip(p, *target.clip()))
+        return std::nullopt;
+    struct Slip {
+        Id id;
+        double speed;
+        TimeUs last; // el mayor sourceIn posible
+    };
+    std::vector<Slip> slips;
+    FramePos lo = INT64_MIN / 2, hi = INT64_MAX / 2;
+    for (Id id : linked ? withLinked(p, {clipId}) : std::vector<Id>{clipId}) {
+        const Clip& c = *p.findClip(id);
+        if (endlessClip(p, c))
+            continue;
+        const TimeUs span = clipSourceSpan(p.settings, c);
+        const TimeUs last = std::max(c.sourceIn, sourceLength(p, c) - span);
+        // Con velocidad variable, la media del clip.
+        const double speed = c.hasRamp() ? std::max(0.01, double(span) / double(p.settings.frameToTime(c.duration))) : c.speed;
+        const FramePos earlier = p.settings.timeToFrame(TimeUs(double(c.sourceIn) / speed));
+        const FramePos later = p.settings.timeToFrame(TimeUs(double(last - c.sourceIn) / speed));
+        lo = std::max(lo, -(c.reverse ? earlier : later));
+        hi = std::min(hi, c.reverse ? later : earlier);
+        slips.push_back({id, speed, last});
+    }
+    delta = std::clamp(delta, std::min<FramePos>(lo, 0), std::max<FramePos>(hi, 0));
+    if (delta == 0)
+        return 0;
+    for (const Slip& slip : slips) {
+        Clip& c = *p.findClip(slip.id);
+        const TimeUs shift = TimeUs(std::llround(double(p.settings.frameToTime(std::abs(delta))) * slip.speed));
+        const bool earlier = (delta > 0) != c.reverse;
+        c.sourceIn = std::clamp<TimeUs>(c.sourceIn + (earlier ? -shift : shift), 0, slip.last);
+    }
+    return delta;
+}
+
+// --- Clips vinculados ---
+
+std::vector<Id> withLinked(const Project& p, const std::vector<Id>& clipIds)
+{
+    std::set<Id> seen, links;
+    std::vector<Id> out;
+    for (Id id : clipIds) {
+        const Clip* c = p.findClip(id);
+        if (!c || !seen.insert(id).second)
+            continue;
+        out.push_back(id);
+        if (c->link != kNoId)
+            links.insert(c->link);
+    }
+    if (links.empty())
+        return out;
+    for (const auto* list : {&p.videoTracks, &p.audioTracks})
+        for (const Track& t : *list)
+            for (const Clip& c : t.clips)
+                if (!t.locked && links.contains(c.link) && seen.insert(c.id).second)
+                    out.push_back(c.id);
+    return out;
+}
+
+bool linkClips(Project& p, const std::vector<Id>& clipIds)
+{
+    std::set<Id> ids, links;
+    for (Id id : clipIds)
+        if (const auto loc = p.locateClip(id); loc.track && !loc.track->locked) {
+            ids.insert(id);
+            links.insert(loc.clip()->link);
+        }
+    if (ids.size() < 2 || (links.size() == 1 && *links.begin() != kNoId))
+        return false; // no hay pareja, o ya están vinculados
+    const Id link = p.newId();
+    for (Id id : ids)
+        p.findClip(id)->link = link;
+    normalize(p);
+    return true;
+}
+
+bool unlinkClips(Project& p, const std::vector<Id>& clipIds)
+{
+    std::set<Id> links;
+    for (Id id : clipIds)
+        if (const Clip* c = p.findClip(id); c && c->link != kNoId)
+            links.insert(c->link);
+    if (links.empty())
+        return false;
+    for (auto* list : {&p.videoTracks, &p.audioTracks})
+        for (Track& t : *list)
+            for (Clip& c : t.clips)
+                if (links.contains(c.link))
+                    c.link = kNoId;
+    return true;
 }
 
 Id splitClip(Project& p, Id clipId, FramePos at)
@@ -1988,9 +2374,16 @@ std::vector<Id> splitAt(Project& p, FramePos at, const std::vector<Id>& clipIds)
                         targets.push_back(c->id);
     }
     std::vector<Id> created;
-    for (Id id : targets)
-        if (Id right = splitClip(p, id, at); right != kNoId)
+    std::map<Id, std::vector<Id>> rights; // por el vínculo que tenían
+    for (Id id : targets) {
+        const Clip* c = p.findClip(id);
+        const Id link = c ? c->link : kNoId;
+        if (Id right = splitClip(p, id, at); right != kNoId) {
             created.push_back(right);
+            rights[link].push_back(right);
+        }
+    }
+    linkGroups(p, rights);
     return created;
 }
 
@@ -2009,6 +2402,7 @@ bool deleteClips(Project& p, const std::vector<Id>& clipIds, bool ripple)
     if (byTrack.empty())
         return false;
 
+    const auto before = ripple ? linkedStarts(p) : std::map<Id, FramePos>{};
     for (auto& [track, removed] : byTrack) {
         std::sort(removed.begin(), removed.end(), [](const Clip& a, const Clip& b) { return a.start > b.start; });
         for (const Clip& r : removed) {
@@ -2020,6 +2414,8 @@ bool deleteClips(Project& p, const std::vector<Id>& clipIds, bool ripple)
             }
         }
     }
+    if (ripple)
+        followLinks(p, before);
     normalize(p);
     return true;
 }
@@ -2048,6 +2444,7 @@ Id freezeFrame(Project& p, Id clipId, FramePos at, FramePos duration)
         }
     }
     frozen.id = p.newId();
+    frozen.link = kNoId;
     frozen.start = at;
     frozen.duration = duration;
     frozen.sourceIn = std::max<TimeUs>(0, sourceTimeAt(p.settings, source, at));
@@ -2060,8 +2457,10 @@ Id freezeFrame(Project& p, Id clipId, FramePos at, FramePos duration)
     frozen.transitionIn = {};
     frozen.animations = {};
     const Id id = frozen.id;
+    const auto before = linkedStarts(p);
     openGap(p, *loc.track, at, duration); // divide el clip si el punto cae dentro
     insertSorted(*loc.track, std::move(frozen));
+    followLinks(p, before);
     normalize(p);
     return id;
 }
@@ -2858,6 +3257,9 @@ Id detachAudio(Project& p, Id clipId)
 
     Clip* original = p.findClip(clipId); // la inserción pudo reubicar vectores de otras pistas
     original->audioDetached = true;
+    if (original->link == kNoId)
+        original->link = p.newId();
+    p.findClip(audio.id)->link = original->link;
     normalize(p);
     return audio.id;
 }
@@ -2884,6 +3286,7 @@ Clipboard copyClips(const Project& p, const std::vector<Id>& clipIds)
 std::vector<Id> pasteClips(Project& p, const Clipboard& cb, FramePos at)
 {
     std::vector<Id> created;
+    std::map<Id, Id> links; // las copias se vinculan entre sí, no con los originales
     for (const Clipboard::Item& item : cb.items) {
         if (item.clip.isCompound() ? !p.videoTracksOf(item.clip.sequenceId) || sequenceContains(p, item.clip.sequenceId, p.activeSequence)
                                    : !item.clip.isSynthetic() && !p.findMedia(item.clip.mediaId))
@@ -2897,6 +3300,12 @@ std::vector<Id> pasteClips(Project& p, const Clipboard& cb, FramePos at)
         Clip c = item.clip;
         c.id = p.newId();
         c.start = std::max<FramePos>(0, at + (item.clip.start - cb.origin));
+        if (c.link != kNoId) {
+            auto [it, added] = links.try_emplace(c.link, kNoId);
+            if (added)
+                it->second = p.newId();
+            c.link = it->second;
+        }
         clearRange(p, t, c.start, c.end());
         insertSorted(t, c);
         created.push_back(c.id);

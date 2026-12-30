@@ -192,6 +192,8 @@ QVariant ClipListModel::data(const QModelIndex& index, int role) const
     case TransitionRole: return i.clip.transitionIn.active() ? qint64(i.clip.transitionIn.duration) : qint64(0);
     case FadeInRole: return qint64(i.clip.fadeIn);
     case FadeOutRole: return qint64(i.clip.fadeOut);
+    case LinkedRole: return i.clip.link != kNoId;
+    case PartnerSelectedRole: return i.partnerSelected;
     }
     return {};
 }
@@ -204,12 +206,17 @@ QHash<int, QByteArray> ClipListModel::roleNames() const
             {HasAudioRole, "hasAudio"}, {HasVideoRole, "hasVideo"}, {EnabledRole, "clipEnabled"}, {GainRole, "gain"},
             {SelectedRole, "selected"}, {IsTitleRole, "isTitle"}, {IsCompoundRole, "isCompound"}, {IsGeneratorRole, "isGenerator"},
             {IsAdjustmentRole, "isAdjustment"}, {IsMattedRole, "isMatted"}, {IsGraphicRole, "isGraphic"}, {IsStillRole, "isStill"}, {SpeedRole, "speed"},
-            {TransitionRole, "transitionFrames"}, {FadeInRole, "fadeIn"}, {FadeOutRole, "fadeOut"}, {IsFrozenRole, "isFrozen"}};
+            {TransitionRole, "transitionFrames"}, {FadeInRole, "fadeIn"}, {FadeOutRole, "fadeOut"}, {IsFrozenRole, "isFrozen"},
+            {LinkedRole, "linked"}, {PartnerSelectedRole, "partnerSelected"}};
 }
 
 void ClipListModel::sync(const Project& project, const QSet<Id>& selection)
 {
     std::vector<Item> next;
+    QSet<Id> selectedLinks;
+    for (Id id : selection)
+        if (const Clip* c = project.findClip(id); c && c->link != kNoId)
+            selectedLinks.insert(c->link);
     // Multicámara: la secuencia y el ángulo que se ve.
     auto multicamName = [](const Project& p, const Clip& c) {
         const auto* angles = p.videoTracksOf(c.sequenceId);
@@ -239,7 +246,8 @@ void ClipListModel::sync(const Project& project, const QSet<Id>& selection)
                                                              : 0;
                 next.push_back({c, t.id, TrackListModel::displayRow(project, kind, ti), kind, name,
                                 m ? QString::fromStdString(m->path) : QString(), sourceDuration, audio,
-                                c.isGenerated() || (m && m->hasVideo), selection.contains(c.id), m && m->isStill});
+                                c.isGenerated() || (m && m->hasVideo), selection.contains(c.id), m && m->isStill,
+                                !selection.contains(c.id) && selectedLinks.contains(c.link)});
             }
         }
     };
