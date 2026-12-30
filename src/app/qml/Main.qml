@@ -40,24 +40,26 @@ ApplicationWindow {
 
     ProjectController {
         id: project
-        onErrorOccurred: (message) => banner.show(message, true)
+        onErrorOccurred: (message) => window.showError(message)
         onNotice: (message) => banner.show(message, false)
-        onRecoveryAvailable: (when) => {
+        onRecoveryAvailable: (when, name) => {
             recoveryDialog.when = when
+            recoveryDialog.name = name
             recoveryDialog.open()
         }
+        onMissingFilesFound: missingDialog.open()
     }
 
     AiController {
         id: ai
         project: project
-        onErrorOccurred: (message) => banner.show(message, true)
+        onErrorOccurred: (message) => window.showError(message)
         onNotice: (message) => banner.show(message, false)
     }
 
     UpdateController {
         id: updates
-        onErrorOccurred: (message) => banner.show(message, true)
+        onErrorOccurred: (message) => window.showError(message)
         onNotice: (message) => banner.show(message, false)
     }
 
@@ -75,6 +77,10 @@ ApplicationWindow {
             project.importFiles([initialFile])
     }
 
+    function showError(message) {
+        console.warn(message) // queda en el registro aunque el aviso se cierre
+        banner.show(message, true)
+    }
     function saveFrameAs() {
         if (project.durationFrames <= 0)
             return
@@ -185,6 +191,55 @@ ApplicationWindow {
             MenuItem { text: qsTr("&Nuevo proyecto") + "\t" + keys.text("new"); onTriggered: window.guard(() => project.newProject()) }
             MenuItem { text: qsTr("&Abrir proyecto…") + "\t" + keys.text("open"); onTriggered: window.guard(() => openDialog.open()) }
             Menu {
+                id: recentMenu
+                title: qsTr("Abrir &reciente")
+                width: 420
+                enabled: project.recentProjects.length > 0
+                Instantiator {
+                    model: project.recentProjects
+                    delegate: MenuItem {
+                        required property var modelData
+                        text: modelData.name
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 500
+                        ToolTip.text: modelData.folder
+                        onTriggered: {
+                            const url = modelData.url // la lista cambia al abrirlo
+                            window.guard(() => project.openProject(url))
+                        }
+                    }
+                    onObjectAdded: (index, object) => recentMenu.insertItem(index, object)
+                    onObjectRemoved: (index, object) => recentMenu.removeItem(object)
+                }
+                MenuSeparator {}
+                MenuItem { text: qsTr("Vaciar la lista"); onTriggered: project.clearRecentProjects() }
+            }
+            Menu {
+                id: versionsMenu
+                property var versions: []
+                title: qsTr("Abrir una versión an&terior")
+                width: 300
+                enabled: project.fileUrl.toString() !== ""
+                onAboutToShow: versions = project.projectVersions()
+                Instantiator {
+                    model: versionsMenu.versions
+                    delegate: MenuItem {
+                        required property var modelData
+                        text: modelData.when
+                        onTriggered: {
+                            const file = modelData.file
+                            window.guard(() => project.openVersion(file))
+                        }
+                    }
+                    onObjectAdded: (index, object) => versionsMenu.insertItem(index, object)
+                    onObjectRemoved: (index, object) => versionsMenu.removeItem(object)
+                }
+                MenuItem {
+                    enabled: false
+                    text: versionsMenu.versions.length > 0 ? qsTr("Fecha en que se guardó cada una") : qsTr("Todavía no hay: se crean al guardar")
+                }
+            }
+            Menu {
                 id: newFromTemplateMenu
                 title: qsTr("Nuevo desde p&lantilla")
                 enabled: project.projectTemplates.length > 0
@@ -219,6 +274,11 @@ ApplicationWindow {
             }
             MenuSeparator {}
             MenuItem { text: qsTr("&Importar medios…") + "\t" + keys.text("import"); onTriggered: importDialog.open() }
+            MenuItem {
+                text: qsTr("Archivos que &faltan…")
+                enabled: project.missingFiles.length > 0
+                onTriggered: missingDialog.open()
+            }
             MenuItem { text: qsTr("&Exportar video…") + "\t" + keys.text("export"); onTriggered: exportDialog.open() }
             MenuItem {
                 text: qsTr("Guardar &fotograma como imagen…") + "\t" + keys.text("saveFrame")
@@ -442,6 +502,7 @@ ApplicationWindow {
                 onTriggered: updates.autoCheck = checked
             }
             MenuSeparator {}
+            MenuItem { text: qsTr("Abrir la carpeta de &registros"); onTriggered: project.openLogsFolder() }
             MenuItem { text: qsTr("&Acerca de Nova MovixStudio"); onTriggered: aboutDialog.open() }
         }
     }
@@ -467,6 +528,7 @@ ApplicationWindow {
                 }
                 onTimelineRequested: viewer.showTimeline()
                 onImportRequested: importDialog.open()
+                onMissingRequested: missingDialog.open()
                 onDrawRequested: (tool) => viewer.startDrawing(tool)
                 onStickerImportRequested: stickerDialog.open()
                 onPreviewRequested: (mediaId) => {
@@ -630,6 +692,7 @@ ApplicationWindow {
     Dialog {
         id: recoveryDialog
         property string when
+        property string name
         property url pendingFile // archivo con el que se abrió la aplicación, a la espera de la decisión
         readonly property string pendingName: pendingFile.toString() === ""
                                               ? "" : decodeURIComponent(pendingFile.toString().split("/").pop())
@@ -641,8 +704,8 @@ ApplicationWindow {
             width: parent.width
             wrapMode: Text.WordWrap
             text: recoveryDialog.pendingName === ""
-                  ? qsTr("Nova MovixStudio no se cerró correctamente. Hay una copia automática del %1.\n¿Quieres recuperarla?").arg(recoveryDialog.when)
-                  : qsTr("Nova MovixStudio no se cerró correctamente. Hay una copia automática del %1.\n¿Quieres recuperarla en lugar de abrir «%2»?").arg(recoveryDialog.when).arg(recoveryDialog.pendingName)
+                  ? qsTr("Nova MovixStudio no se cerró correctamente. Hay una copia automática de «%1» (%2).\n¿Quieres recuperarla?").arg(recoveryDialog.name).arg(recoveryDialog.when)
+                  : qsTr("Nova MovixStudio no se cerró correctamente. Hay una copia automática de «%1» (%2).\n¿Quieres recuperarla en lugar de abrir «%3»?").arg(recoveryDialog.name).arg(recoveryDialog.when).arg(recoveryDialog.pendingName)
         }
         footer: DialogButtonBox {
             Button {
@@ -657,8 +720,9 @@ ApplicationWindow {
             Button {
                 text: recoveryDialog.pendingName === "" ? qsTr("Descartar") : qsTr("Descartar y abrir «%1»").arg(recoveryDialog.pendingName)
                 onClicked: {
-                    project.discardAutosave()
-                    recoveryDialog.close()
+                    project.discardRecovery()
+                    if (!project.checkRecovery()) // puede haber más de un cierre inesperado
+                        recoveryDialog.close()
                 }
             }
         }
@@ -673,6 +737,7 @@ ApplicationWindow {
     }
 
     ExportDialog { id: exportDialog; project: project }
+    MissingFilesDialog { id: missingDialog; project: project }
     ProjectSettingsDialog { id: settingsDialog; project: project }
     EasingDialog { id: easingDialog; project: project }
     Connections {

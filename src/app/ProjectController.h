@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AutosaveStore.h"
 #include "ExportController.h"
 #include "RecordController.h"
 #include "TemplateStore.h"
@@ -118,9 +119,24 @@ public:
     Q_PROPERTY(bool linearLight READ linearLight NOTIFY settingsChanged)
     bool linearLight() const { return project().settings.linearLight; }
     Q_INVOKABLE void setLinearLight(bool on);
-    Q_INVOKABLE void checkRecovery();
+    // Copias de un cierre inesperado: si hay, las reserva para esta ventana y emite recoveryAvailable.
+    Q_INVOKABLE bool checkRecovery();
     Q_INVOKABLE void recoverAutosave();
-    Q_INVOKABLE void discardAutosave();
+    Q_INVOKABLE void discardRecovery();
+    // Últimos proyectos abiertos o guardados: [{name, folder, url}].
+    Q_PROPERTY(QVariantList recentProjects READ recentProjects NOTIFY recentProjectsChanged)
+    QVariantList recentProjects() const;
+    Q_INVOKABLE void clearRecentProjects();
+    // Lo que contenía el archivo del proyecto antes de cada guardado: [{file, when}].
+    Q_INVOKABLE QVariantList projectVersions() const;
+    Q_INVOKABLE bool openVersion(const QString& path);
+    // Archivos del proyecto que no se encontraron: [{path, name}]. Se buscan en segundo plano.
+    Q_PROPERTY(QVariantList missingFiles READ missingFiles NOTIFY missingFilesChanged)
+    Q_PROPERTY(bool locating READ locating NOTIFY missingFilesChanged)
+    QVariantList missingFiles() const { return m_missingFiles; }
+    bool locating() const { return m_locating; }
+    Q_INVOKABLE void locateMissing(const QString& path, const QUrl& url); // el archivo elegido
+    Q_INVOKABLE void locateMissingIn(const QUrl& folder);                 // por nombre, con subcarpetas
     Q_INVOKABLE void shutdown(); // cierre ordenado: elimina el autoguardado
     // Intercambio con OpenTimelineIO: importar crea un proyecto nuevo (sin guardar) con la línea
     // de tiempo; exportar escribe la secuencia principal.
@@ -263,6 +279,7 @@ public:
     Q_INVOKABLE void reloadScripts();
     Q_INVOKABLE bool runScript(const QString& path); // un solo paso de deshacer
     Q_INVOKABLE void openScriptsFolder();
+    Q_INVOKABLE void openLogsFolder(); // registros de la aplicación y volcados de fallos (ver AppLog.h)
     QString scriptsFolder() const;
 
     // --- Color (F3) ---
@@ -479,7 +496,7 @@ private:
     // medios y devuelve sus nombres.
     static QStringList adoptOrientation(movix::core::LoadResult& result);
     // Avisa de lo que haya que revisar al abrir: medios que faltan y videos que ahora se giran.
-    void reportLoad(const movix::core::LoadResult& result, const QStringList& reoriented);
+    void reportLoad(const QStringList& reoriented);
     std::vector<movix::core::Id> selectedVideoClips() const;
 public:
 
@@ -547,7 +564,10 @@ signals:
     void sourceChanged();
     void errorOccurred(const QString& message);
     void notice(const QString& message);
-    void recoveryAvailable(const QString& when);
+    void recoveryAvailable(const QString& when, const QString& name);
+    void recentProjectsChanged();
+    void missingFilesChanged();
+    void missingFilesFound(); // al abrir un proyecto al que le faltan archivos
     void clipboardChanged();
     void insertModeChanged();
     void normalizingChanged();
@@ -567,9 +587,12 @@ private:
     bool apply(const QString& text, const std::function<bool(movix::core::Project&)>& edit, const QString& mergeKey = {});
     void refresh();
     void updateMediaTags();
-    void resetTo(movix::core::Project project, const QUrl& url);
+    void resetTo(movix::core::Project project, const QUrl& url, const QStringList& missing = {});
     void autosave();
-    QString autosavePath() const;
+    static QString dataFolder(const QString& name);
+    void rememberProject(const QString& path, bool keep = true); // false: lo quita de los recientes
+    void updateMissing();
+    void locate(const QStringList& paths, const QString& place, bool chosen);
     void finishImport();
     void finishAnalysis(movix::core::Id clipId, movix::core::Id mediaId, movix::TimeUs from, movix::TimeUs to, const QVariantMap& settings,
                         const std::shared_ptr<const movix::core::MotionTrack>& motion);
@@ -621,6 +644,13 @@ private:
     QString m_sourceName;
     QTimer m_autosaveTimer;
     uint64_t m_autosavedRevision = 0;
+    bool m_autosaveFailed = false;
+    AutosaveStore m_autosaves{dataFolder(QStringLiteral("autosave"))};
+    ProjectVersions m_versions{dataFolder(QStringLiteral("versiones"))};
+    QSet<QString> m_missing;     // rutas que no se encontraron al abrir (deshacer puede volver a ellas)
+    QVariantList m_missingFiles; // las que el proyecto usa ahora
+    bool m_locating = false;
+    std::shared_ptr<std::atomic<bool>> m_locateCancel = std::make_shared<std::atomic<bool>>(false);
     int m_importing = 0;
     std::vector<std::pair<int, movix::core::MediaItem>> m_imported; // (orden, medio)
     QStringList m_importErrors;

@@ -653,7 +653,7 @@ arrastre (las pruebas componen en la GPU sin ventana y la interfaz se revisó co
 ## F9 — Grabación (en curso)
 
 - [x] Grabar a la vez la pantalla (entera, una región o una ventana), la cámara, el micrófono y el
-      audio del sistema, desde «Archivo → Grabar pantalla o cámara…» (Ctrl+Mayús+G). Cada fuente va
+      audio del sistema, desde «Archivo → Grabar pantalla o cámara…» (Ctrl+Mayús+P). Cada fuente va
       a su archivo (video `.mkv`, audio `.wav`) y al detener se colocan juntas al final de la línea
       de tiempo, con la cámara en un recuadro sobre la pantalla. La pantalla usa
       Windows.Graphics.Capture; la cámara, DirectShow; el audio del sistema, el bucle de WASAPI
@@ -692,6 +692,27 @@ Windows 10.
       recortes hechos sobre ellos hay que revisarlos). Los proxies se vuelven a crear. Límites: esos
       videos se giran en memoria (sin copia cero; unos 2 ms por fotograma en 1080p y 7 ms en 4K);
       las fotos con orientación EXIF también se giran
+
+## 0.9.1 — Confianza (en curso)
+
+Antes de la F11, una versión dedicada a no perder trabajo.
+
+- [x] Atajos: «Grabar pantalla o cámara» compartía Ctrl+Mayús+G con «Romper clip compuesto»; ahora es
+      Ctrl+Mayús+P. Una prueba comprueba que ningún atajo por defecto se repita
+- [x] Autoguardado por ventana: cada una tiene su carpeta y un bloqueo mientras vive, así que dos
+      ventanas abiertas ya no se ofrecen ni se borran las copias. Se guardan las 5 últimas copias (si la
+      más nueva no se puede leer, se usa la anterior) y se reconoce la que dejó una versión anterior
+- [x] Versiones anteriores («Archivo → Abrir una versión anterior»): al guardar se conserva lo que
+      contenía el archivo; quedan las 10 últimas y la última de cada día, hasta 30
+- [x] Archivos que faltan: al abrir un proyecto se listan los medios, LUT y videos de la IA que no están
+      y se buscan en una carpeta (por nombre, y en los medios también por tamaño y duración) o uno a uno.
+      Un paso de deshacer. Límites: los stickers importados no se comprueban
+- [x] Proyectos recientes («Archivo → Abrir reciente», los 10 últimos)
+- [x] Registro de errores: un archivo por ejecución (los 10 últimos) y, si el programa se cierra por un
+      fallo, un volcado (los 5 últimos), en «Ayuda → Abrir la carpeta de registros». Se quedan en el
+      equipo; contienen rutas de archivos. El proceso de IA no los tiene todavía
+
+Para probar la aplicación sin tocar los ajustes ni las copias del usuario: `MOVIX_PERFIL=nombre`.
 
 ## F10 — IA de edición (en curso)
 

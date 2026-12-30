@@ -49,6 +49,7 @@ QVariant MediaListModel::data(const QModelIndex& index, int role) const
     }
     case HitTextRole: return item.hitText;
     case HitTimeRole: return item.hitTime;
+    case MissingRole: return item.missing;
     }
     return {};
 }
@@ -58,7 +59,8 @@ QHash<int, QByteArray> MediaListModel::roleNames() const
     return {{IdRole, "mediaId"}, {NameRole, "name"}, {PathRole, "path"}, {DurationRole, "duration"},
             {HasVideoRole, "hasVideo"}, {HasAudioRole, "hasAudio"}, {WidthRole, "mediaWidth"}, {HeightRole, "mediaHeight"},
             {FrameRateRole, "mediaFrameRate"}, {ThumbnailRole, "thumbnail"}, {UsageRole, "usage"},
-            {TagsRole, "tags"}, {AutoTagsRole, "autoTags"}, {HitTextRole, "hitText"}, {HitTimeRole, "hitTime"}};
+            {TagsRole, "tags"}, {AutoTagsRole, "autoTags"}, {HitTextRole, "hitText"}, {HitTimeRole, "hitTime"},
+            {MissingRole, "missing"}};
 }
 
 void MediaListModel::sync(const Project& project)
@@ -74,7 +76,7 @@ void MediaListModel::sync(const Project& project)
         const int uses = usage[m.id];
         if (!matchesSearch(m, uses, query))
             continue;
-        Item item{m, uses, {}, -1.0};
+        Item item{m, uses, {}, -1.0, !m_missing.isEmpty() && m_missing.contains(QString::fromStdString(m.path))};
         if (const auto hit = searchHit(m, query)) {
             item.hitText = QString::fromStdString(hit->snippet);
             item.hitTime = toSeconds(hit->time);

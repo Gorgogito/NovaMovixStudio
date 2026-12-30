@@ -11,6 +11,7 @@ Rectangle {
     required property ProjectController project
     required property AiController ai
     signal importRequested()
+    signal missingRequested()
     signal previewRequested(var mediaId)
     signal transcribeRequested()
     signal timelineRequested()
@@ -75,6 +76,7 @@ Rectangle {
             MediaBin {
                 project: library.project
                 onImportRequested: library.importRequested()
+                onMissingRequested: library.missingRequested()
                 onPreviewRequested: (id) => library.previewRequested(id)
             }
 

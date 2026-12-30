@@ -216,7 +216,9 @@ void ProjectController::refresh()
     // La selección solo puede contener clips que existen.
     for (auto it = m_selection.begin(); it != m_selection.end();)
         it = project().findClip(*it) ? std::next(it) : m_selection.erase(it);
+    m_media.setMissing(m_missing);
     m_media.sync(project());
+    updateMissing();
     updateMediaTags();
     m_tracks.sync(project());
     m_clips.sync(project(), m_selection);
@@ -235,8 +237,9 @@ void ProjectController::refresh()
         emit settingsChanged();
 }
 
-void ProjectController::resetTo(Project project, const QUrl& url)
+void ProjectController::resetTo(Project project, const QUrl& url, const QStringList& missing)
 {
+    m_missing = QSet<QString>(missing.begin(), missing.end());
     m_voiceover.interrupt(); // la grabación pertenecía al proyecto anterior
     m_recording.interrupt();
     m_player->pause();
@@ -272,7 +275,7 @@ void ProjectController::endInteraction()
 void ProjectController::newProject()
 {
     resetTo(Project::createDefault(), QUrl());
-    discardAutosave();
+    m_autosaves.discard();
 }
 
 QStringList ProjectController::adoptOrientation(LoadResult& result)
@@ -292,13 +295,10 @@ QStringList ProjectController::adoptOrientation(LoadResult& result)
     return names;
 }
 
-void ProjectController::reportLoad(const LoadResult& result, const QStringList& reoriented)
+void ProjectController::reportLoad(const QStringList& reoriented)
 {
     // Todo en un solo mensaje: el aviso solo muestra el último.
     QStringList problems;
-    if (!result.missingMedia.isEmpty())
-        problems.append(tr("No se encontraron %n archivos de medios:\n%1", nullptr, int(result.missingMedia.size()))
-                            .arg(result.missingMedia.join(QLatin1Char('\n'))));
     if (!reoriented.isEmpty())
         problems.append(tr("Estos medios se ven ahora con la orientación con que se grabaron:\n%1\n"
                            "Si en este proyecto había girado sus clips a mano, quite ese giro. Revise también las máscaras, "
@@ -306,6 +306,8 @@ void ProjectController::reportLoad(const LoadResult& result, const QStringList& 
                             .arg(reoriented.join(QLatin1Char('\n'))));
     if (!problems.isEmpty())
         emit errorOccurred(problems.join(QStringLiteral("\n\n")));
+    if (!m_missingFiles.isEmpty())
+        emit missingFilesFound();
 }
 
 bool ProjectController::openProject(const QUrl& url)
@@ -313,12 +315,15 @@ bool ProjectController::openProject(const QUrl& url)
     LoadResult result = loadProjectFile(url.toLocalFile());
     if (!result.project) {
         emit errorOccurred(result.error);
+        if (!QFileInfo::exists(url.toLocalFile()))
+            rememberProject(url.toLocalFile(), false);
         return false;
     }
     const QStringList reoriented = adoptOrientation(result);
-    resetTo(*result.project, url);
-    discardAutosave();
-    reportLoad(result, reoriented);
+    resetTo(*result.project, url, result.missingMedia);
+    m_autosaves.discard();
+    rememberProject(url.toLocalFile());
+    reportLoad(reoriented);
     return true;
 }
 
@@ -334,6 +339,7 @@ bool ProjectController::saveAs(const QUrl& url)
     QString path = url.toLocalFile();
     if (QFileInfo(path).suffix().compare(QLatin1String(kProjectExtension), Qt::CaseInsensitive) != 0)
         path += QLatin1Char('.') + QLatin1String(kProjectExtension);
+    m_versions.keep(path); // lo que se va a sobrescribir
     QString error;
     if (!saveProjectFile(project(), path, &error)) {
         emit errorOccurred(tr("No se pudo guardar el proyecto: %1").arg(error));
@@ -341,7 +347,8 @@ bool ProjectController::saveAs(const QUrl& url)
     }
     m_history.markClean();
     m_fileUrl = QUrl::fromLocalFile(path);
-    discardAutosave();
+    rememberProject(path);
+    m_autosaves.discard();
     emit fileChanged();
     emit historyChanged();
     return true;
@@ -479,20 +486,19 @@ void ProjectController::importOtio(const QUrl& url)
         }));
         QMetaObject::invokeMethod(this, [this, url, result] {
             if (result->project) {
-                resetTo(std::move(*result->project), QUrl());
+                resetTo(std::move(*result->project), QUrl(), result->missingMedia);
                 m_history.markDirty(); // aún no tiene archivo de proyecto
                 emit historyChanged();
-                discardAutosave();
+                m_autosaves.discard();
                 QStringList problems;
-                if (!result->missingMedia.isEmpty())
-                    problems.append(tr("No se encontraron %n archivos de medios:\n%1", nullptr, int(result->missingMedia.size()))
-                                        .arg(result->missingMedia.join(QLatin1Char('\n'))));
                 if (!result->warnings.isEmpty())
                     problems.append(tr("Algunos elementos no se importaron:\n%1").arg(result->warnings.join(QLatin1Char('\n'))));
                 if (problems.isEmpty())
                     emit notice(tr("Línea de tiempo importada de «%1».").arg(QFileInfo(url.toLocalFile()).fileName()));
                 else
                     emit errorOccurred(problems.join(QStringLiteral("\n\n")));
+                if (!m_missingFiles.isEmpty())
+                    emit missingFilesFound();
             } else {
                 emit errorOccurred(tr("No se pudo importar la línea de tiempo: %1").arg(result->error));
             }
@@ -605,8 +611,8 @@ bool ProjectController::newFromTemplate(const QString& name)
     resetTo(*result.project, QUrl()); // sin archivo: guardarlo no pisa la plantilla
     m_history.markDirty();
     emit historyChanged();
-    discardAutosave();
-    reportLoad(result, reoriented);
+    m_autosaves.discard();
+    reportLoad(reoriented);
     return true;
 }
 
@@ -654,7 +660,7 @@ void ProjectController::queueProxies()
     const std::string dir = proxyFolder().toStdString();
     bool changed = false;
     for (const MediaItem& m : project().media) {
-        if (!m.hasVideo || m.isStill || m_proxyBuilding.count(m.path))
+        if (!m.hasVideo || m.isStill || m_proxyBuilding.count(m.path) || m_missing.contains(QString::fromStdString(m.path)))
             continue;
         {
             std::lock_guard lock(m_proxies->mutex);
@@ -799,6 +805,13 @@ bool ProjectController::runScript(const QString& path)
     emit notice(result.changed ? (log.isEmpty() ? tr("«%1» terminado.").arg(name) : QStringLiteral("%1: %2").arg(name, log))
                                : tr("«%1» no cambió nada.").arg(name) + (log.isEmpty() ? QString() : QStringLiteral(" ") + log));
     return true;
+}
+
+void ProjectController::openLogsFolder()
+{
+    const QString folder = dataFolder(QStringLiteral("registros"));
+    QDir().mkpath(folder);
+    QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
 }
 
 void ProjectController::openScriptsFolder()
@@ -962,71 +975,17 @@ void ProjectController::createMulticam(const QVariantList& mediaIds, bool syncBy
     });
 }
 
-// --- Autoguardado y recuperación ---
-
-QString ProjectController::autosavePath() const
-{
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/autosave");
-    QDir().mkpath(dir);
-    return dir + QStringLiteral("/recuperacion.") + QLatin1String(kProjectExtension);
-}
-
-void ProjectController::autosave()
-{
-    if (m_history.isClean() || m_history.revision() == m_autosavedRevision)
-        return;
-    if (saveProjectFile(project(), autosavePath())) {
-        m_autosavedRevision = m_history.revision();
-        // Junto a la copia se recuerda qué archivo era, para que al recuperar se pueda guardar en él.
-        QSaveFile origin(autosavePath() + QStringLiteral(".origen"));
-        if (origin.open(QIODevice::WriteOnly)) {
-            origin.write(m_fileUrl.toString().toUtf8());
-            origin.commit();
-        }
-    }
-}
-
-void ProjectController::checkRecovery()
-{
-    const QFileInfo info(autosavePath());
-    if (info.exists())
-        emit recoveryAvailable(QLocale().toString(info.lastModified(), QLocale::ShortFormat));
-}
-
-void ProjectController::recoverAutosave()
-{
-    LoadResult result = loadProjectFile(autosavePath());
-    if (!result.project) {
-        emit errorOccurred(result.error);
-        return;
-    }
-    const QStringList reoriented = adoptOrientation(result);
-    QUrl origin;
-    QFile originFile(autosavePath() + QStringLiteral(".origen"));
-    if (originFile.open(QIODevice::ReadOnly))
-        origin = QUrl(QString::fromUtf8(originFile.readAll()));
-    resetTo(*result.project, origin);
-    m_history.markDirty(); // recuperado pero aún no guardado
-    emit historyChanged();
-    reportLoad(result, reoriented);
-}
-
-void ProjectController::discardAutosave()
-{
-    QFile::remove(autosavePath());
-    QFile::remove(autosavePath() + QStringLiteral(".origen"));
-}
-
 void ProjectController::shutdown()
 {
     m_voiceover.interrupt(); // lo grabado se conserva
     m_recording.interrupt();
     cancelAnalysis();
+    *m_locateCancel = true;
     *m_proxyCancel = true; // un proxy a medias no debe retrasar el cierre
     m_player->pause();
     m_sourcePlayer->pause();
     m_exporter.cancel();
-    discardAutosave();
+    m_autosaves.discard();
 }
 
 // --- Medios ---

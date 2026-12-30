@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Colaboradores de Nova MovixStudio
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "AppLog.h"
 #include "ColorWheelProvider.h"
 #include "LibraryPreviews.h"
 #include "ThumbnailProvider.h"
@@ -13,6 +14,7 @@
 #include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QStandardPaths>
 #include <QTranslator>
 #include <QUrl>
 
@@ -27,10 +29,15 @@ int main(int argc, char* argv[])
     // se conservan los anteriores al cambio de nombre para no perderlos al actualizar.
     QGuiApplication::setOrganizationName(QStringLiteral("MovixStudio"));
     QGuiApplication::setApplicationName(QStringLiteral("MovixStudio"));
+    // Perfil aparte (ajustes, copias y registros propios) para probar sin tocar los del usuario.
+    if (const QString profile = qEnvironmentVariable("MOVIX_PERFIL"); !profile.isEmpty())
+        QGuiApplication::setApplicationName(QStringLiteral("MovixStudio-") + profile);
     QGuiApplication::setApplicationVersion(QStringLiteral(MOVIX_VERSION));
     QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/MovixStudio/icons/logo.svg")));
     QQuickStyle::setStyle(QStringLiteral("Fusion"));
     av_log_set_level(AV_LOG_ERROR);
+    movix::app::log::start(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/registros"),
+                           QStringLiteral(MOVIX_VERSION));
 
     // Español de Perú, sea cual sea el idioma del sistema: punto decimal y los textos propios de Qt.
     QLocale::setDefault(QLocale(QLocale::Spanish, QLocale::Peru));
@@ -57,5 +64,7 @@ int main(int argc, char* argv[])
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(-1); },
                      Qt::QueuedConnection);
     engine.loadFromModule("MovixStudio", "Main");
-    return QGuiApplication::exec();
+    const int result = QGuiApplication::exec();
+    movix::app::log::stop();
+    return result;
 }

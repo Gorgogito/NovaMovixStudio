@@ -54,6 +54,9 @@ public:
     void setProject(std::shared_ptr<const core::Project> project);
     // Archivo que se decodifica para cada medio (proxies); se aplica en el siguiente fotograma.
     void setPathMapper(std::function<std::string(const core::MediaItem&)> mapper);
+    // Vuelve a abrir los archivos, también los que no se pudieron abrir (p. ej. al reconectar un disco).
+    // Se aplica en el siguiente fotograma: conviene llamar después a setProject.
+    void reopenFiles() { ++m_filesVersion; }
     // Copia cero: decodificar en este dispositivo (ID3D11Device* del que dibuja la vista previa,
     // preparado con media::enableMultithreadProtection) para que los fotogramas no bajen a memoria;
     // nullptr, en memoria. Al cambiarlo se vuelven a componer los fotogramas que esperaban.
@@ -139,6 +142,7 @@ private:
     mutable std::mutex m_videoMutex;
     std::function<std::string(const core::MediaItem&)> m_pathMapper; // con m_videoMutex
     uint64_t m_pathMapperVersion = 0;
+    std::atomic<uint64_t> m_filesVersion{0};
     void* m_gpuDevice = nullptr; // con m_videoMutex
     std::condition_variable m_videoCv;
     std::deque<std::shared_ptr<engine::FrameBundle>> m_videoQueue;

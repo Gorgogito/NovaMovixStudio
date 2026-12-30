@@ -171,7 +171,9 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 **Proyecto**
 - Crear, abrir y guardar proyectos (`.mxproj`, JSON legible y versionado). Si se mueve la carpeta
   del proyecto junto con sus medios, estos se encuentran por ruta relativa.
-- Autoguardado cada 30 s y recuperación tras un cierre inesperado; aviso de cambios sin guardar.
+- Autoguardado cada 30 s (las 5 últimas copias de cada ventana) y recuperación tras un cierre
+  inesperado; aviso de cambios sin guardar.
+- Proyectos recientes, versiones anteriores de cada proyecto y búsqueda de los archivos que se movieron.
 - Ajustes de resolución y fotogramas/s (cambiar los fps conserva los instantes de los clips). Al
   añadir el primer clip, el proyecto adopta su resolución y velocidad.
 - Deshacer/rehacer ilimitado (300 pasos) de todas las ediciones.
@@ -210,6 +212,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 | Crear / deshacer clip compuesto | `Ctrl+G` / `Ctrl+Mayús+G` | Abrir clip compuesto | doble clic |
 | Congelar fotograma | `Mayús+F` | Guardar fotograma como imagen | `Ctrl+Mayús+E` |
 | Mezclador de audio | `Ctrl+Mayús+M` | Grabar voz en off | `Ctrl+Mayús+R` |
+| Grabar pantalla o cámara | `Ctrl+Mayús+P` | | |
 
 ## Arquitectura
 

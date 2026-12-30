@@ -64,6 +64,7 @@ add_executable(movix_tests
     test_editing_ai.cpp
     test_faces.cpp
     test_orientation.cpp
+    test_project_files.cpp
     ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.h ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.h ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.cpp
     ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.h ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.cpp
@@ -71,6 +72,9 @@ add_executable(movix_tests
     ${PROJECT_SOURCE_DIR}/src/app/ProjectController.h ${PROJECT_SOURCE_DIR}/src/app/ProjectController.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ProjectControllerColor.cpp ${PROJECT_SOURCE_DIR}/src/app/ProjectControllerOfx.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ProjectControllerEffects.cpp ${PROJECT_SOURCE_DIR}/src/app/ProjectControllerElements.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/ProjectControllerFiles.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/AutosaveStore.h ${PROJECT_SOURCE_DIR}/src/app/AutosaveStore.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/AppLog.h ${PROJECT_SOURCE_DIR}/src/app/AppLog.cpp
     ${PROJECT_SOURCE_DIR}/src/app/OfxOverlayItem.h ${PROJECT_SOURCE_DIR}/src/app/OfxOverlayItem.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ExportController.h ${PROJECT_SOURCE_DIR}/src/app/ExportController.cpp
     ${PROJECT_SOURCE_DIR}/src/app/VoiceoverController.h ${PROJECT_SOURCE_DIR}/src/app/VoiceoverController.cpp
@@ -83,7 +87,7 @@ add_executable(movix_tests
     test_ai_app.cpp
     ${PROJECT_SOURCE_DIR}/cmake/utf8.manifest
 )
-target_link_libraries(movix_tests PRIVATE movix_media movix_core movix_color movix_engine movix_render movix_export movix_playback movix_record movix_ai Qt6::Test Catch2::Catch2 $<$<PLATFORM_ID:Windows>:winmm>)
+target_link_libraries(movix_tests PRIVATE movix_media movix_core movix_color movix_engine movix_render movix_export movix_playback movix_record movix_ai Qt6::Test Catch2::Catch2 $<$<PLATFORM_ID:Windows>:winmm> $<$<PLATFORM_ID:Windows>:dbghelp>)
 target_include_directories(movix_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
 target_link_libraries(movix_tests PRIVATE Qt6::Quick)
 # Los scripts incluidos, como en la aplicación (":/scripts/*.js").

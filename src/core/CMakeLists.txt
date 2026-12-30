@@ -15,6 +15,7 @@ add_library(movix_core STATIC
     Project.h Project.cpp
     Edits.h Edits.cpp
     MediaSearch.h MediaSearch.cpp
+    MediaFiles.h MediaFiles.cpp
     History.h History.cpp
     ProjectFile.h ProjectFile.cpp
     Timeline.h Timeline.cpp

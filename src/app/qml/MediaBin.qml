@@ -11,6 +11,7 @@ Rectangle {
 
     required property ProjectController project
     signal importRequested()
+    signal missingRequested() // ver los archivos que faltan
     signal previewRequested(var mediaId)
     // Medios elegidos (Ctrl+clic añade o quita): para crear una multicámara.
     property var picked: []
@@ -166,6 +167,7 @@ Rectangle {
                 required property var tags
                 required property string hitText
                 required property real hitTime
+                required property bool missing
                 required property int index
                 // "" sin proxy, "ready" o el porcentaje mientras se crea.
                 readonly property string proxy: bin.project.proxyRevision >= 0 && tile.hasVideo ? bin.project.proxyState(tile.mediaId) : ""
@@ -202,7 +204,7 @@ Rectangle {
 
                         Image {
                             anchors.fill: parent
-                            source: tile.thumbnail
+                            source: tile.missing ? "" : tile.thumbnail
                             sourceSize.width: 320
                             fillMode: Image.PreserveAspectFit
                             asynchronous: true
@@ -214,6 +216,22 @@ Rectangle {
                             sourceSize: Qt.size(36, 36)
                             visible: !tile.hasVideo
                             color: Theme.clipAudio
+                        }
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: missingText.implicitWidth + 12
+                            height: missingText.implicitHeight + 6
+                            radius: 3
+                            color: Theme.dangerSurface
+                            border.color: Theme.danger
+                            visible: tile.missing
+                            Text {
+                                id: missingText
+                                anchors.centerIn: parent
+                                text: qsTr("Falta el archivo")
+                                color: Theme.text
+                                font.pixelSize: Theme.fontSmall
+                            }
                         }
                         Rectangle {
                             anchors.right: parent.right
@@ -316,6 +334,12 @@ Rectangle {
 
                     Menu {
                         id: contextMenu
+                        MenuItem {
+                            text: qsTr("Buscar el archivo que falta…")
+                            visible: tile.missing
+                            height: visible ? implicitHeight : 0
+                            onTriggered: bin.missingRequested()
+                        }
                         MenuItem { text: qsTr("Vista previa"); onTriggered: bin.previewRequested(tile.mediaId) }
                         MenuItem { text: qsTr("Añadir a la línea de tiempo"); onTriggered: bin.project.appendToTimeline(tile.mediaId) }
                         MenuItem {

@@ -11,7 +11,9 @@ qt_add_executable(MovixStudio WIN32
     LibraryPreviews.h LibraryPreviews.cpp
     Waveform.h Waveform.cpp
     TimelineModels.h TimelineModels.cpp
-    ProjectController.h ProjectController.cpp ProjectControllerColor.cpp ProjectControllerOfx.cpp ProjectControllerEffects.cpp ProjectControllerElements.cpp
+    ProjectController.h ProjectController.cpp ProjectControllerColor.cpp ProjectControllerOfx.cpp ProjectControllerEffects.cpp ProjectControllerElements.cpp ProjectControllerFiles.cpp
+    AutosaveStore.h AutosaveStore.cpp
+    AppLog.h AppLog.cpp
     OfxOverlayItem.h OfxOverlayItem.cpp
     ExportController.h ExportController.cpp
     VoiceoverController.h VoiceoverController.cpp
@@ -107,6 +109,7 @@ qt_add_qml_module(MovixStudio
         qml/UpdateBanner.qml
         qml/MulticamOverlay.qml
         qml/NameDialog.qml
+        qml/MissingFilesDialog.qml
         qml/OfxEffects.qml
         qml/KeyframeButton.qml
         qml/ShortcutsDialog.qml
@@ -123,7 +126,7 @@ qt_add_resources(MovixStudio movix_scripts PREFIX / FILES ${MOVIX_SCRIPTS})
 
 target_link_libraries(MovixStudio PRIVATE
     movix_core movix_engine movix_render movix_export movix_playback movix_record movix_ai
-    Qt6::Gui Qt6::GuiPrivate Qt6::Quick Qt6::QuickControls2)
+    Qt6::Gui Qt6::GuiPrivate Qt6::Quick Qt6::QuickControls2 $<$<PLATFORM_ID:Windows>:dbghelp>)
 
 # La interfaz está solo en español de Perú (las cadenas del código). Los textos propios de Qt
 # (Aceptar, Cancelar, Cerrar...) vienen de su traducción, que va dentro del ejecutable.

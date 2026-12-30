@@ -141,6 +141,7 @@ void TimelinePlayer::videoLoop()
 {
     engine::VideoSources sources(m_options.hardwareDecoding);
     uint64_t mapperVersion = 0;
+    uint64_t filesVersion = 0;
     sources.setGraphicsRenderer(std::make_shared<render::QtGraphicsRenderer>());
     sources.setMaskRenderer(std::make_shared<render::QtMaskRenderer>());
     sources.setBundleRenderer(std::make_shared<render::QtBundleRenderer>());
@@ -164,6 +165,10 @@ void TimelinePlayer::videoLoop()
         }
         sources.setGpuDevice(m_gpuDevice);
         lock.unlock();
+        if (const uint64_t v = m_filesVersion; v != filesVersion) {
+            sources.clear();
+            filesVersion = v;
+        }
 
         const auto proj = project();
         if (!proj || k >= proj->duration()) {
@@ -191,6 +196,7 @@ void TimelinePlayer::audioLoop()
     int64_t samplePos = 0;
     uint64_t generation = m_audio.generation();
     bool endSignalled = false;
+    uint64_t filesVersion = 0;
 
     while (!m_audioQuit) {
         {
@@ -219,6 +225,10 @@ void TimelinePlayer::audioLoop()
 
         const int n = int(std::min<int64_t>(kAudioBlock, endSample - samplePos));
         engine::MixLevels levels;
+        if (const uint64_t v = m_filesVersion; v != filesVersion) {
+            mixer.clear();
+            filesVersion = v;
+        }
         mixer.mix(*proj, samplePos, n, block.data(), &levels);
         {
             const TimeUs at = samplePos * kUsPerSecond / m_sampleRate;
