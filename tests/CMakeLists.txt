@@ -67,6 +67,7 @@ add_executable(movix_tests
     test_project_files.cpp
     test_daily_editing.cpp
     test_workspace.cpp
+    test_images.cpp
     ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.h ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.h ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.cpp
     ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.h ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.cpp

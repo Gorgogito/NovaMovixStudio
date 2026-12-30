@@ -1,5 +1,6 @@
 #include "AiController.h"
 
+#include "ai/GpuMemory.h"
 #include "ai/Tracking.h"
 #include "ai/WorkerProtocol.h"
 #include "core/Edits.h"
@@ -13,7 +14,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QJsonArray>
+#include <QLocale>
 #include <QDateTime>
 #include <QSaveFile>
 #include <QSettings>
@@ -83,6 +86,31 @@ AiController::AiController(QObject* parent)
     connect(&m_downloader, &ai::ModelDownloader::finished, this, &AiController::onDownloadFinished);
     connect(this, &AiController::modelsChanged, this, &publishDenoiseModel);
     publishDenoiseModel();
+    connect(&m_images, &ai::ImageServer::ready, this, [this](const QStringList& models, const QString& current) {
+        m_imageState = QStringLiteral("ready");
+        m_imageModels = models;
+        m_imageCurrent = current;
+        emit imageServerChanged();
+    });
+    connect(&m_images, &ai::ImageServer::unavailable, this, [this](const QString& reason) {
+        m_imageState = QStringLiteral("off");
+        m_imageMessage = reason;
+        emit imageServerChanged();
+    });
+    connect(&m_images, &ai::ImageServer::progress, this, [this](double value, bool queued, double secondsLeft) {
+        if (m_task != Task::Images)
+            return;
+        QString status = queued ? tr("Stable Diffusion está ocupado; esperando turno…") : tr("Creando imágenes…");
+        if (!queued && value > 0.05 && secondsLeft >= 1) // al principio la estimación no vale
+            status += QLatin1Char(' ')
+                + (secondsLeft < 90 ? tr("quedan unos %1 s").arg(int(std::ceil(secondsLeft / 5) * 5)) : tr("quedan unos %1 min").arg(int(std::ceil(secondsLeft / 60))));
+        setState(m_task, status, queued ? -1.0 : value);
+    });
+    connect(&m_images, &ai::ImageServer::failed, this, [this](const QString& message) {
+        if (m_task == Task::Images)
+            failTask(message);
+    });
+    connect(&m_images, &ai::ImageServer::finished, this, &AiController::onImages);
     connect(&m_worker, &ai::AiWorkerClient::finished, this, &AiController::onJobFinished);
     connect(&m_worker, &ai::AiWorkerClient::failed, this, &AiController::onJobFailed);
     connect(&m_worker, &ai::AiWorkerClient::progress, this, [this](int job, double value, const QString& stage) {
@@ -224,7 +252,9 @@ void AiController::cancel()
     if (!busy())
         return;
     m_canceling = true;
-    if (m_downloader.busy()) {
+    if (m_task == Task::Images) {
+        m_images.cancel();
+    } else if (m_downloader.busy()) {
         m_downloader.cancel(); // onDownloadFinished termina la tarea (ahora o al volver al bucle)
     } else if (m_currentJob >= 0) {
         m_worker.cancel(m_currentJob); // onJobFailed(canceled) termina la tarea
@@ -313,8 +343,22 @@ bool AiController::startTask(Task task, std::vector<MediaJob> media, QStringList
             m_downloads.append(id);
     m_speech.clear();
     setState(task, tr("Preparando…"), -1.0);
+    warnIfGpuBusy();
     continueTask();
     return true;
+}
+
+void AiController::warnIfGpuBusy()
+{
+    static const std::set<Task> heavy{Task::Transcribe, Task::Separate, Task::Matte, Task::Upscale, Task::SlowMotion,
+                                      Task::Erase,      Task::Depth,    Task::Track, Task::Reframe};
+    if (!heavy.contains(m_task))
+        return;
+    const auto gpu = ai::gpuMemory();
+    if (!gpu || gpu->available() >= 1'500'000'000)
+        return;
+    emit notice(tr("A la tarjeta gráfica le quedan %1 GB libres de %2. Si otro programa la está usando (por ejemplo, Stable Diffusion), esta tarea puede tardar mucho más o fallar.")
+                    .arg(QLocale().toString(double(gpu->available()) / (1 << 30), 'f', 1), QLocale().toString(double(gpu->total) / (1 << 30), 'f', 0)));
 }
 
 void AiController::continueTask()
@@ -1425,6 +1469,131 @@ Id AiController::addGeneratedAudio(Project& p, const QString& path, FramePos fra
     if (Clip* c = p.findClip(clip); c && speed != 1.0)
         edit::setClipSpeed(p, clip, speed);
     return clip;
+}
+
+// --- Imágenes ---
+
+namespace {
+const QString kImageServerKey = QStringLiteral("imagenes/direccion");
+}
+
+QVariantMap AiController::imageServer() const
+{
+    QString memory;
+    if (const auto gpu = ai::gpuMemory())
+        memory = tr("Tarjeta gráfica: %1 GB libres de %2 (contando lo que ya ocupa Stable Diffusion).")
+                     .arg(QLocale().toString(double(gpu->available()) / (1 << 30), 'f', 1), QLocale().toString(double(gpu->total) / (1 << 30), 'f', 0));
+    return {{"state", m_imageState}, {"message", m_imageMessage}, {"address", m_images.address().toString()},
+            {"models", m_imageModels}, {"current", m_imageCurrent}, {"memory", memory}};
+}
+
+QVariantList AiController::generatedImages() const
+{
+    QVariantList list;
+    for (const Picture& p : m_pictures)
+        list.append(QVariantMap{{"url", QUrl::fromLocalFile(p.path)}, {"seed", p.seed}, {"added", p.added}});
+    return list;
+}
+
+void AiController::checkImageServer()
+{
+    const QUrl saved = ai::imageServerUrl(QSettings().value(kImageServerKey).toString());
+    m_images.setAddress(saved.isEmpty() ? QUrl(QStringLiteral("http://127.0.0.1:7860")) : saved);
+    m_imageState = QStringLiteral("checking");
+    emit imageServerChanged();
+    m_images.probe();
+}
+
+void AiController::setImageServerAddress(const QString& address)
+{
+    const QUrl url = ai::imageServerUrl(address);
+    if (url.isEmpty() && !address.trimmed().isEmpty()) {
+        m_imageState = QStringLiteral("off");
+        m_imageMessage = tr("«%1» no es una dirección válida. Ejemplo: http://127.0.0.1:7860").arg(address.trimmed());
+        emit imageServerChanged();
+        return;
+    }
+    if (url.isEmpty())
+        QSettings().remove(kImageServerKey);
+    else
+        QSettings().setValue(kImageServerKey, url.toString());
+    checkImageServer();
+}
+
+QSize AiController::imageSize(double megapixels) const
+{
+    const double aspect = m_project ? double(m_project->canvasWidth()) / std::max(1, m_project->canvasHeight()) : 16.0 / 9;
+    return ai::imageSizeFor(aspect, megapixels);
+}
+
+void AiController::createImages(const QVariantMap& options)
+{
+    ai::ImageRequest r;
+    r.prompt = options.value("prompt").toString().trimmed();
+    if (busy() || r.prompt.isEmpty())
+        return;
+    r.negative = options.value("negative").toString().trimmed();
+    r.model = options.value("model").toString();
+    r.size = imageSize(options.value("megapixels", 1.0).toDouble());
+    r.count = std::clamp(options.value("count", 1).toInt(), 1, 4);
+    r.steps = std::clamp(options.value("steps", 25).toInt(), 1, 100);
+    r.seed = options.value("seed", -1).toLongLong();
+    setState(Task::Images, tr("Enviando a Stable Diffusion…"), -1.0);
+    m_images.generate(r);
+}
+
+void AiController::onImages(const QList<ai::GeneratedImage>& images)
+{
+    if (m_task != Task::Images)
+        return;
+    if (!m_pictureDir)
+        m_pictureDir = std::make_unique<QTemporaryDir>();
+    std::vector<Picture> pictures;
+    for (const ai::GeneratedImage& image : images) {
+        const QString path = m_pictureDir->filePath(QStringLiteral("%1.png").arg(++m_pictureCount));
+        QFile file(path);
+        if (QImage::fromData(image.png).isNull() || !file.open(QIODevice::WriteOnly) || file.write(image.png) != image.png.size())
+            continue;
+        pictures.push_back({path, image.seed, false});
+    }
+    if (pictures.empty()) {
+        failTask(tr("No se pudieron leer las imágenes que devolvió Stable Diffusion."));
+        return;
+    }
+    for (const Picture& p : m_pictures) // las anteriores que no se eligieron
+        QFile::remove(p.path);
+    m_pictures = std::move(pictures);
+    const int count = int(m_pictures.size());
+    finishTask();
+    emit generatedImagesChanged();
+    emit imagesCreated();
+    emit notice(count == 1 ? tr("La imagen está lista en «Crear imágenes».") : tr("Las %1 imágenes están listas en «Crear imágenes».").arg(count));
+}
+
+int AiController::addGeneratedImages(const QVariantList& indexes)
+{
+    if (!m_project)
+        return 0;
+    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+    QList<QUrl> files;
+    for (const QVariant& v : indexes) {
+        const int i = v.toInt();
+        if (i < 0 || i >= int(m_pictures.size()) || m_pictures[size_t(i)].added)
+            continue;
+        Picture& p = m_pictures[size_t(i)];
+        const QString path = generatedFolder() + QStringLiteral("/imagen %1 %2.png").arg(stamp).arg(p.seed >= 0 ? QString::number(p.seed) : QString::number(i + 1));
+        if (!QFile::copy(p.path, path)) {
+            emit errorOccurred(tr("No se pudo guardar la imagen en «%1».").arg(QDir::toNativeSeparators(path)));
+            continue;
+        }
+        p.added = true;
+        files.append(QUrl::fromLocalFile(path));
+    }
+    if (!files.isEmpty()) {
+        m_project->importFiles(files);
+        emit generatedImagesChanged();
+    }
+    return int(files.size());
 }
 
 QVariantList AiController::voices() const

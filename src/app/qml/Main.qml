@@ -560,6 +560,8 @@ ApplicationWindow {
             }
             Menu {
                 title: qsTr("&Imagen")
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Crear imá&genes…"); onTriggered: imagesDialog.open() }
+                MenuSeparator {}
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Quitar el fondo (&personas)"); needsClip: true; onTriggered: ai.removeBackground("portrait") }
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Quitar el fondo (cualquier &sujeto)"); needsClip: true; onTriggered: ai.removeBackground("general") }
                 Menu {
@@ -939,6 +941,7 @@ ApplicationWindow {
         }
     }
     TtsDialog { id: ttsDialog; ai: ai }
+    ImagesDialog { id: imagesDialog; ai: ai; project: project }
     TranslateDialog { id: translateDialog; ai: ai }
     SpellingDialog { id: spellingDialog; ai: ai }
     FileDialog {

@@ -1,6 +1,7 @@
 # Propuesta de la F11 · IA generativa
 
-30-12-2026 · Borrador para decidir. No se ha descargado ningún modelo ni cambiado código.
+30-12-2026 · Aprobado empezar por el turno de la GPU y las imágenes; su estado está en la
+[hoja de ruta](ROADMAP.md). El resto es un borrador para decidir. No se ha descargado ningún modelo.
 
 Reglas ya acordadas: solo modelos locales o servicios gratuitos, y avisar de las condiciones de uso
 antes de añadir un modelo.

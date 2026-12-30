@@ -109,6 +109,7 @@ qt_add_qml_module(MovixStudio
         qml/TranscriptPanel.qml
         qml/SilenceDialog.qml
         qml/TtsDialog.qml
+        qml/ImagesDialog.qml
         qml/TranslateDialog.qml
         qml/UpdateBanner.qml
         qml/MulticamOverlay.qml

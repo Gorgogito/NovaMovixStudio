@@ -750,6 +750,23 @@ entre sus vecinos sin dejar hueco (slide).
 Límites: el historial no se guarda al cerrar; el espacio de trabajo se guarda al cerrar, así que un fallo
 pierde los cambios de esa sesión; el tamaño de la letra no se puede cambiar.
 
+## F11 — IA generativa (en curso)
+
+Detalle y orden en la [propuesta](PROPUESTA_F11.md).
+
+- [x] Turno de la GPU: antes de las tareas de IA pesadas se mira la memoria libre de la tarjeta, contando
+      la de todos los programas, y se avisa si quedan menos de 1,5 GB. Solo avisa: no cierra ni descarga
+      otros programas, y sigue habiendo una sola tarea de IA a la vez. Solo en Windows
+- [x] Crear imágenes («IA → Imagen → Crear imágenes…») con el Stable Diffusion WebUI del usuario (API de
+      AUTOMATIC1111, `http://127.0.0.1:7860` u otra dirección): descripción, qué evitar, modelo, tamaño con
+      la proporción del proyecto, de 1 a 4 imágenes, pasos y semilla. Muestra el avance y el tiempo que
+      queda, respeta la cola del servidor y al cancelar interrumpe solo el encargo propio. Las elegidas se
+      copian junto al proyecto y pasan a la biblioteca; las demás se descartan. No cambia los ajustes del
+      servidor ni guarda nada en él. Límites: hace falta tenerlo abierto con `--api`; medido en una RTX 3050
+      de 8 GB, una imagen de 1024 × 576 con 12 pasos tardó 92 s (un modelo SDXL casi no cabe en su memoria)
+- [ ] Variar el fotograma actual y crear miniaturas de portada
+- [ ] Asistente por órdenes escritas, voces, música, efectos de sonido, video y guion a video
+
 ## F10 — IA de edición (en curso)
 
 - [x] Subtítulos dinámicos: la palabra que se dice se resalta con color, recuadro, karaoke,

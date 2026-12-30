@@ -3,6 +3,7 @@
 #include "ProjectController.h"
 #include "ai/AiWorkerClient.h"
 #include "ai/Highlights.h"
+#include "ai/ImageServer.h"
 #include "ai/ModelDownloader.h"
 #include "ai/Spelling.h"
 #include "core/Project.h"
@@ -12,6 +13,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QSet>
+#include <QTemporaryDir>
 #include <QUrl>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
@@ -45,6 +47,11 @@ class AiController : public QObject {
     // [{index, startFrame, endFrame, seconds, score, text}] en fotogramas de la línea de tiempo.
     Q_PROPERTY(bool findingShorts READ findingShorts NOTIFY shortsChanged)
     Q_PROPERTY(QVariantList shorts READ shorts NOTIFY shortsChanged)
+    // Stable Diffusion del usuario: {state: "checking", "ready" u "off", message, address, models, current,
+    // memory (texto: lo libre en la tarjeta)}.
+    Q_PROPERTY(QVariantMap imageServer READ imageServer NOTIFY imageServerChanged)
+    // Las últimas creadas: [{url, seed, added}].
+    Q_PROPERTY(QVariantList generatedImages READ generatedImages NOTIFY generatedImagesChanged)
 
 public:
     explicit AiController(QObject* parent = nullptr);
@@ -123,6 +130,20 @@ public:
     // [{id, name, language}]
     Q_INVOKABLE QVariantList voices() const;
     Q_INVOKABLE void speak(const QString& text, const QString& voice, double speed);
+
+    // Imágenes a partir de una descripción, con el Stable Diffusion del usuario (API de AUTOMATIC1111).
+    QVariantMap imageServer() const;
+    QVariantList generatedImages() const;
+    Q_INVOKABLE void checkImageServer();
+    // Guarda la dirección y comprueba. "" = la de este equipo.
+    Q_INVOKABLE void setImageServerAddress(const QString& address);
+    // Medidas con la proporción del proyecto.
+    Q_INVOKABLE QSize imageSize(double megapixels) const;
+    // {prompt, negative, model, megapixels, count, steps, seed}. Termina con imagesCreated().
+    Q_INVOKABLE void createImages(const QVariantMap& options);
+    // Copia las elegidas junto al proyecto y las importa. Devuelve cuántas.
+    Q_INVOKABLE int addGeneratedImages(const QVariantList& indexes);
+
     // Traduce la pista de subtítulos (ver exportSrt) a una pista nueva con los mismos tiempos.
     Q_INVOKABLE void translateSubtitles(const QString& from, const QString& to);
     // Separa la voz del resto del audio del clip seleccionado en dos pistas nuevas.
@@ -180,13 +201,16 @@ signals:
     void stateChanged();
     void wordsChanged();
     void shortsChanged();
+    void imageServerChanged();
+    void generatedImagesChanged();
+    void imagesCreated();
     void errorOccurred(const QString& message);
     void notice(const QString& message);
 
 private:
     enum class Task {
         None, Download, Transcribe, Silences, Duck, Beats, Scenes, Speak, Translate, Separate, Matte, Upscale, SlowMotion, Track,
-        Reframe, Faces, Erase, Depth, Plane, Tags
+        Reframe, Faces, Erase, Depth, Plane, Tags, Images
     };
     // Clip sobre el que se analiza (pulsos, escenas) y cómo se lleva su tiempo a la línea de tiempo.
     struct ClipContext {
@@ -237,6 +261,24 @@ private:
     QString m_status;
     double m_progress = -1.0;
     bool m_canceling = false;
+    // Avisa si otro programa ocupa la tarjeta gráfica: la tarea puede tardar mucho más o fallar.
+    void warnIfGpuBusy();
+    void onImages(const QList<movix::ai::GeneratedImage>& images);
+
+    // Crear imágenes
+    struct Picture {
+        QString path;
+        qint64 seed = -1;
+        bool added = false;
+    };
+    movix::ai::ImageServer m_images;
+    QString m_imageState = QStringLiteral("checking");
+    QString m_imageMessage;
+    QString m_imageCurrent;
+    QStringList m_imageModels;
+    std::vector<Picture> m_pictures;
+    std::unique_ptr<QTemporaryDir> m_pictureDir; // hasta que se eligen; se borra al cerrar
+    int m_pictureCount = 0;
 
     // Tarea en curso
     QStringList m_downloads;        // modelos pendientes de descargar

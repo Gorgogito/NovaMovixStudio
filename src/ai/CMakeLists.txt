@@ -18,6 +18,8 @@ add_library(movix_ai STATIC
     ModelDownloader.h ModelDownloader.cpp
     WorkerProtocol.h
     AiWorkerClient.h AiWorkerClient.cpp
+    ImageServer.h ImageServer.cpp
+    GpuMemory.h GpuMemory.cpp
     Speech.h Speech.cpp
     Scenes.h Scenes.cpp
     Beats.h Beats.cpp
@@ -54,6 +56,9 @@ target_link_libraries(movix_ai
     PUBLIC movix_core movix_media Qt6::Core Qt6::Network onnxruntime::onnxruntime
     PRIVATE whisper ${ESPEAKNG_LIBRARY} ${HUNSPELL_LIBRARY})
 target_link_libraries(movix_ai PRIVATE ${SENTENCEPIECE_LIBRARY} protobuf::libprotobuf-lite absl::flags absl::flags_marshalling absl::flags_reflection)
+if(WIN32)
+    target_link_libraries(movix_ai PRIVATE dxgi pdh)
+endif()
 
 # Datos de eSpeak NG (fonemas y diccionarios de todos los idiomas): van junto al ejecutable.
 set(MOVIX_ESPEAK_DATA "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/espeak-ng/espeak-ng-data" CACHE INTERNAL "")
