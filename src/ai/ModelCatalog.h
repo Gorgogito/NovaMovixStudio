@@ -27,6 +27,7 @@ enum class ModelTask {
     Depth,         // profundidad para reiluminar: Depth Anything V2 Small (ONNX)
     Dictionary,    // corrección ortográfica: diccionarios Hunspell de LibreOffice
     SkinParsing,   // piel de la cara píxel a píxel para el retoque: BiSeNet (ONNX)
+    Music,         // crear música: ACE Music v1 Flash (acemusic.cpp)
     Tagging,       // etiquetas por el contenido de la imagen: CLIP ViT-B/32 (ONNX)
 };
 
@@ -59,6 +60,7 @@ QString defaultDenoiseModel();
 QString speechModel();
 QString mexicanVoiceModel(); // voz de Piper
 QString cloneModel();        // voz imitada; no se descarga (ver ModelInfo::downloadable)
+QString musicModel();
 QString separationModel();
 QString portraitMatteModel();
 QString generalMatteModel();

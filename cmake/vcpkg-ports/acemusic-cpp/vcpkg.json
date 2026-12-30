@@ -1,0 +1,15 @@
+{
+  "name": "acemusic-cpp",
+  "version-date": "2026-12-24",
+  "description": "ACE Music v1 Flash (crear música) sobre ggml, como programa independiente",
+  "homepage": "https://github.com/ServeurpersoCom/acemusic.cpp",
+  "license": "MIT",
+  "dependencies": [
+    { "name": "glslang", "host": true },
+    { "name": "shaderc", "host": true },
+    "spirv-headers",
+    { "name": "vcpkg-cmake", "host": true },
+    "vulkan-headers",
+    "vulkan-loader"
+  ]
+}

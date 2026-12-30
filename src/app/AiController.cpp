@@ -28,6 +28,7 @@
 #include <map>
 #include <numbers>
 #include <set>
+#include <utility>
 
 using namespace movix;
 using namespace movix::core;
@@ -125,6 +126,15 @@ AiController::AiController(QObject* parent)
             failTask(message);
     });
     connect(&m_images, &ai::ImageServer::finished, this, &AiController::onImages);
+    connect(&m_music, &ai::MusicEngine::progress, this, [this](double value) {
+        if (m_task == Task::Music)
+            setState(m_task, m_status, value);
+    });
+    connect(&m_music, &ai::MusicEngine::failed, this, [this](const QString& message) {
+        if (m_task == Task::Music)
+            failTask(message);
+    });
+    connect(&m_music, &ai::MusicEngine::finished, this, &AiController::onMusic);
     connect(&m_worker, &ai::AiWorkerClient::finished, this, &AiController::onJobFinished);
     connect(&m_worker, &ai::AiWorkerClient::failed, this, &AiController::onJobFailed);
     connect(&m_worker, &ai::AiWorkerClient::progress, this, [this](int job, double value, const QString& stage) {
@@ -273,6 +283,8 @@ void AiController::cancel()
     m_canceling = true;
     if (m_task == Task::Images) {
         m_images.cancel();
+    } else if (m_music.busy()) {
+        m_music.cancel();
     } else if (m_downloader.busy()) {
         m_downloader.cancel(); // onDownloadFinished termina la tarea (ahora o al volver al bucle)
     } else if (m_currentJob >= 0) {
@@ -316,7 +328,12 @@ void AiController::removeModel(const QString& id)
     const ai::ModelInfo* m = ai::findModel(id);
     if (!m || (m_downloader.busy() && m_downloader.currentModel() == id))
         return;
-    if (!QFile::remove(ai::modelPath(*m)))
+    bool removed = true;
+    for (const ai::ModelFile& file : m->files) {
+        const QString path = ai::modelFilePath(*m, file.name);
+        removed = (!QFile::exists(path) || QFile::remove(path)) && removed;
+    }
+    if (!removed)
         emit errorOccurred(tr("No se pudo eliminar el modelo (¿está en uso?)."));
     emit modelsChanged();
 }
@@ -386,11 +403,12 @@ void AiController::warnIfGpuBusy()
     static const std::set<Task> heavy{Task::Transcribe, Task::Separate, Task::Matte, Task::Upscale, Task::SlowMotion,
                                       Task::Erase,      Task::Depth,    Task::Track, Task::Reframe};
     // La voz imitada ocupa unos 5,5 GB de la tarjeta.
-    const bool clone = m_task == Task::Learn || m_request["engine"] == QLatin1String("clone");
-    if (!heavy.contains(m_task) && !clone)
+    const bool clone = m_task == Task::Learn || m_request.value("engine") == QLatin1String("clone");
+    const bool music = m_task == Task::Music; // hasta 3,8 GB con las pistas largas
+    if (!heavy.contains(m_task) && !clone && !music)
         return;
     const auto gpu = ai::gpuMemory();
-    if (!gpu || gpu->available() >= (clone ? 5'800'000'000 : 1'500'000'000))
+    if (!gpu || gpu->available() >= (clone ? 5'800'000'000 : music ? 4'200'000'000 : 1'500'000'000))
         return;
     emit notice(tr("A la tarjeta gráfica le quedan %1 GB libres de %2. Si otro programa la está usando (por ejemplo, Stable Diffusion), esta tarea puede tardar mucho más o fallar.")
                     .arg(QLocale().toString(double(gpu->available()) / (1 << 30), 'f', 1), QLocale().toString(double(gpu->total) / (1 << 30), 'f', 0)));
@@ -481,6 +499,16 @@ void AiController::continueTask()
                  0.0);
         return;
     }
+    if (m_task == Task::Music) {
+        if (m_request.isEmpty()) {
+            startMusic();
+            return;
+        }
+        m_currentJob = m_worker.submit(m_request); // la descripción, al inglés
+        m_request = {};
+        setState(m_task, tr("Preparando la descripción…"), -1.0);
+        return;
+    }
     // 4. Resultado sobre la línea de tiempo.
     if (m_task == Task::Transcribe)
         completeTranscription();
@@ -526,6 +554,12 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
             emit notice(tr("Escucha estas partes: puede que la voz no diga exactamente el texto. %1")
                             .arg(QStringLiteral("«") + doubtful.toVariantList().first().toString() + QStringLiteral("»")
                                  + (doubtful.size() > 1 ? tr(" y %n más", nullptr, int(doubtful.size()) - 1) : QString())));
+        return;
+    } else if (m_task == Task::Music) {
+        const QString details = result["texts"].toArray().at(0).toString().trimmed();
+        QString& description = m_musicRequest.description;
+        description = description.isEmpty() ? details : details.isEmpty() ? description : description + QStringLiteral(". ") + details;
+        startMusic();
         return;
     } else if (m_task == Task::Learn) {
         finishTask(); // avisa de que cambió la lista de voces
@@ -1640,6 +1674,97 @@ int AiController::addGeneratedImages(const QVariantList& indexes)
         emit generatedImagesChanged();
     }
     return int(files.size());
+}
+
+// --- Música ---
+
+QVariantList AiController::generatedMusic() const
+{
+    QVariantList list;
+    for (const Tune& t : m_tunes)
+        list.append(QVariantMap{{"url", QUrl::fromLocalFile(t.path)}, {"seconds", t.seconds}, {"added", t.added}});
+    return list;
+}
+
+void AiController::createMusic(const QVariantMap& options)
+{
+    if (busy() || !m_project)
+        return;
+    m_musicRequest = {};
+    m_musicRequest.description = options.value("style").toString().trimmed();
+    m_musicRequest.seconds = options.value("seconds", 60).toDouble();
+    m_musicRequest.count = options.value("count", 1).toInt();
+    const QString details = options.value("details").toString().simplified();
+    if (m_musicRequest.description.isEmpty() && details.isEmpty()) {
+        emit errorOccurred(tr("Elige un estilo o describe la música que quieres."));
+        return;
+    }
+    QStringList models{ai::musicModel()};
+    m_request = {};
+    if (!details.isEmpty()) {
+        const QString translator = ai::translationModel(QStringLiteral("es"), QStringLiteral("en"));
+        models << translator;
+        m_request = QJsonObject{{"type", QLatin1String(ai::protocol::kTranslate)},
+                                {"model", ai::modelFolder(*ai::findModel(translator))},
+                                {"texts", QJsonArray{details}}};
+    }
+    startTask(Task::Music, {}, models);
+}
+
+void AiController::startMusic()
+{
+    // Sin letra ya es instrumental; decirlo además evita coros.
+    if (!m_musicRequest.description.contains(QLatin1String("instrumental"), Qt::CaseInsensitive))
+        m_musicRequest.description += QStringLiteral(", instrumental");
+    if (!m_tuneDir)
+        m_tuneDir = std::make_unique<QTemporaryDir>();
+    setState(Task::Music, tr("Creando la música…"), 0.0);
+    m_music.generate(m_musicRequest, m_tuneDir->path());
+}
+
+void AiController::onMusic(const QStringList& files)
+{
+    if (m_task != Task::Music)
+        return;
+    std::vector<Tune> tunes;
+    for (const QString& path : files)
+        if (const auto item = engine::probeMediaItem(QDir::toNativeSeparators(path).toStdString(), nullptr); item && item->hasAudio)
+            tunes.push_back({path, toSeconds(item->duration), false});
+    if (tunes.empty()) {
+        failTask(tr("No se pudo leer la música creada."));
+        return;
+    }
+    const std::vector<Tune> old = std::exchange(m_tunes, std::move(tunes));
+    finishTask();
+    emit generatedMusicChanged(); // la interfaz deja de reproducir las anteriores
+    for (const Tune& t : old)
+        QFile::remove(t.path);
+    emit musicCreated();
+    emit notice(m_tunes.size() == 1 ? tr("La música está lista en «Crear música».") : tr("Las %1 propuestas están listas en «Crear música».").arg(m_tunes.size()));
+}
+
+bool AiController::addGeneratedMusic(int index)
+{
+    if (!m_project || index < 0 || index >= int(m_tunes.size()) || m_tunes[size_t(index)].added)
+        return false;
+    Tune& tune = m_tunes[size_t(index)];
+    const QString path = generatedFolder() + QLatin1Char('/') + QFileInfo(tune.path).fileName();
+    if (!QFile::exists(path) && !QFile::copy(tune.path, path)) {
+        emit errorOccurred(tr("No se pudo guardar la música en «%1».").arg(QDir::toNativeSeparators(path)));
+        return false;
+    }
+    Id clip = kNoId;
+    m_project->applyEdit(tr("Añadir música creada"), [&](Project& p) {
+        clip = addGeneratedAudio(p, path, m_project->player()->positionFrame(), 1.0, tr("Música").toStdString());
+        return clip != kNoId;
+    });
+    if (clip == kNoId) {
+        emit errorOccurred(tr("No se pudo añadir el audio generado."));
+        return false;
+    }
+    tune.added = true;
+    emit generatedMusicChanged();
+    return true;
 }
 
 QVariantList AiController::voices() const

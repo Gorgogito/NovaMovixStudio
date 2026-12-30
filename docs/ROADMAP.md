@@ -787,7 +787,14 @@ Detalle y orden en la [propuesta](PROPUESTA_F11.md).
 - [x] Corrección: la transcripción podía cerrar el proceso de IA con música, ruido o audios muy cortos.
       whisper.cpp aborta si un segmento dura menos de 0,15 s; se corrige con un parche en
       `cmake/vcpkg-ports/whisper-cpp` y una prueba que lo reproduce
-- [ ] Música, efectos de sonido, video y guion a video
+- [x] Música («IA → Voz y sonido → Crear música…»): instrumental, de 10 s a 5 min, con ACE Music v1 Flash,
+      elegido a ciegas entre tres ([docs/ELECCION_MUSICA.md](ELECCION_MUSICA.md)). Doce estilos listos y
+      detalles en español, que se traducen al inglés porque el modelo entiende mal otros idiomas; de 1 a 3
+      propuestas para escuchar antes de añadirlas. Lo ejecuta un programa aparte (`movix-music`, de
+      acemusic.cpp) con su propio ggml. En la RTX 3050: 60 s de música en unos 50 s y 4 min en 3,5 min, con
+      hasta 3,8 GB. Límites: no respeta siempre los detalles; sin letra ni voz; el modelo son 6 GB y su
+      licencia pide mostrar «ACE Music» con enlace
+- [ ] Efectos de sonido, video y guion a video
 
 ## F10 — IA de edición (en curso)
 

@@ -18,6 +18,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
   Usa un modelo de Ollama de tu computadora.
 - **Tu voz**: «Texto a voz» puede leer con una voz aprendida de una muestra de 10 a 15 segundos, y
   comprueba cada frase para que no falten palabras. También hay una voz mexicana.
+- **Crear música**: elige un estilo, la duración y escucha las propuestas. Usa el modelo
+  [ACE Music](https://acemusic.ai) v1 Flash en tu computadora (6 GB de descarga, con su propia licencia).
 
 **Novedades de la 0.11.0** (reúne la 0.9.1 y la 0.10, que no se publicaron)
 - Corregido: los **atajos de teclado** configurables no respondían.

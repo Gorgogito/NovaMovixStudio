@@ -191,6 +191,24 @@ const std::vector<ModelInfo>& modelCatalog()
                               "2d41f51f690a3dc9d1b4ae36b570dc801256cf4249290042bc375a75b0d424ca",
                               "b3cc431f1aa3265f80570e8c29d9dd1aa508490d5d9eb8100e0d54d81adedcfc", false));
 
+        ModelInfo music;
+        music.id = QStringLiteral("ace-music-v1-flash");
+        music.task = ModelTask::Music;
+        music.name = QStringLiteral("ACE Music v1 Flash");
+        music.description = QCoreApplication::translate("ModelCatalog", "Crea música a partir de una descripción.");
+        music.license = QStringLiteral("ACE Music v1 Flash Community");
+        music.folder = music.id;
+        const QString musicBase = QStringLiteral("https://huggingface.co/Serveurperso/ACE-Music-V1-Flash-GGUF/resolve/ecafd84bdfeb3335ef97736c56b1cd21bada8000/");
+        music.files = { // en este orden los usa MusicEngine
+            file("lm.gguf", musicBase + QStringLiteral("ACE-Music-V1-Flash-lm-Q8_0.gguf"),
+                 "1d8fedee9a141795eabfea791eddfc0d6dead336fa368bc1a4a62ccdbe9de437", 2088167040),
+            file("dit.gguf", musicBase + QStringLiteral("ACE-Music-V1-Flash-dit-Q8_0.gguf"),
+                 "aee4b1d7563513e9a8486324fcfbcd0dcae105fa698b9fcbfad76fc7061c6f67", 3195109792),
+            file("decoder.gguf", musicBase + QStringLiteral("ACE-Music-V1-Flash-decoder-F32.gguf"),
+                 "1cf44fe9b25ac5c0e077fabd1a98318120237b4c59566a4c83d34cc71a700a05", 724339840),
+        };
+        list.push_back(music);
+
         ModelInfo demucs;
         demucs.id = QStringLiteral("htdemucs");
         demucs.task = ModelTask::Separation;
@@ -382,6 +400,11 @@ QString mexicanVoiceModel()
 QString cloneModel()
 {
     return QStringLiteral("chatterbox-latam");
+}
+
+QString musicModel()
+{
+    return QStringLiteral("ace-music-v1-flash");
 }
 
 QString separationModel()

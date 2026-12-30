@@ -5,6 +5,7 @@
 #include "ai/Highlights.h"
 #include "ai/ImageServer.h"
 #include "ai/ModelDownloader.h"
+#include "ai/MusicEngine.h"
 #include "ai/Spelling.h"
 #include "core/Project.h"
 #include "core/Transcript.h"
@@ -53,6 +54,7 @@ class AiController : public QObject {
     Q_PROPERTY(QVariantMap imageServer READ imageServer NOTIFY imageServerChanged)
     // Las últimas creadas: [{url, seed, added}].
     Q_PROPERTY(QVariantList generatedImages READ generatedImages NOTIFY generatedImagesChanged)
+    Q_PROPERTY(QVariantList generatedMusic READ generatedMusic NOTIFY generatedMusicChanged)
 
 public:
     explicit AiController(QObject* parent = nullptr);
@@ -146,6 +148,15 @@ public:
     // Copia las elegidas junto al proyecto y las importa. Devuelve cuántas.
     Q_INVOKABLE int addGeneratedImages(const QVariantList& indexes);
 
+    // Música instrumental con ACE Music v1 Flash: propuestas para escuchar antes de elegir.
+    // [{url, seconds, added}]
+    QVariantList generatedMusic() const;
+    // {style: descripción en inglés, details: lo que añade quien usa el programa (se traduce),
+    // seconds, count}. Termina con musicCreated().
+    Q_INVOKABLE void createMusic(const QVariantMap& options);
+    // Copia la propuesta junto al proyecto y la pone en el cabezal, en una pista de audio libre.
+    Q_INVOKABLE bool addGeneratedMusic(int index);
+
     // Traduce la pista de subtítulos (ver exportSrt) a una pista nueva con los mismos tiempos.
     Q_INVOKABLE void translateSubtitles(const QString& from, const QString& to);
     // Separa la voz del resto del audio del clip seleccionado en dos pistas nuevas.
@@ -216,13 +227,15 @@ signals:
     void imageServerChanged();
     void generatedImagesChanged();
     void imagesCreated();
+    void generatedMusicChanged();
+    void musicCreated();
     void errorOccurred(const QString& message);
     void notice(const QString& message);
 
 private:
     enum class Task {
         None, Download, Transcribe, Silences, Duck, Beats, Scenes, Speak, Translate, Separate, Matte, Upscale, SlowMotion, Track,
-        Reframe, Faces, Erase, Depth, Plane, Tags, Images, Reserved, Learn
+        Reframe, Faces, Erase, Depth, Plane, Tags, Images, Reserved, Learn, Music
     };
     // Clip sobre el que se analiza (pulsos, escenas) y cómo se lleva su tiempo a la línea de tiempo.
     struct ClipContext {
@@ -291,6 +304,19 @@ private:
     std::vector<Picture> m_pictures;
     std::unique_ptr<QTemporaryDir> m_pictureDir; // hasta que se eligen; se borra al cerrar
     int m_pictureCount = 0;
+
+    // Crear música
+    struct Tune {
+        QString path;
+        double seconds = 0;
+        bool added = false;
+    };
+    movix::ai::MusicEngine m_music;
+    movix::ai::MusicRequest m_musicRequest;
+    std::vector<Tune> m_tunes;
+    std::unique_ptr<QTemporaryDir> m_tuneDir; // hasta que se eligen; se borra al cerrar
+    void startMusic();
+    void onMusic(const QStringList& files);
 
     // Tarea en curso
     QStringList m_downloads;        // modelos pendientes de descargar

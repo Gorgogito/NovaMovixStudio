@@ -71,6 +71,7 @@ add_executable(movix_tests
     test_assistant.cpp
     test_assistant_live.cpp
     test_voices.cpp
+    test_music.cpp
     ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.h ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.h ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.cpp
     ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.h ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.cpp
@@ -86,6 +87,7 @@ add_executable(movix_tests
     ${PROJECT_SOURCE_DIR}/src/app/VoiceoverController.h ${PROJECT_SOURCE_DIR}/src/app/VoiceoverController.cpp
     ${PROJECT_SOURCE_DIR}/src/app/RecordController.h ${PROJECT_SOURCE_DIR}/src/app/RecordController.cpp
     ${PROJECT_SOURCE_DIR}/src/app/AiController.h ${PROJECT_SOURCE_DIR}/src/app/AiController.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/AudioPreview.h ${PROJECT_SOURCE_DIR}/src/app/AudioPreview.cpp
     ${PROJECT_SOURCE_DIR}/src/app/UpdateController.h ${PROJECT_SOURCE_DIR}/src/app/UpdateController.cpp
     ${PROJECT_SOURCE_DIR}/src/app/TemplateStore.h ${PROJECT_SOURCE_DIR}/src/app/TemplateStore.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ScriptHost.h ${PROJECT_SOURCE_DIR}/src/app/ScriptHost.cpp

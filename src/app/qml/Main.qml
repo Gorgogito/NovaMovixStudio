@@ -538,6 +538,7 @@ ApplicationWindow {
             Menu {
                 title: qsTr("&Voz y sonido")
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Te&xto a voz…"); onTriggered: ttsDialog.open() }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Crear &música…"); onTriggered: musicDialog.open() }
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Eliminar si&lencios…"); needsContent: true; onTriggered: silenceDialog.open() }
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Separar &voz y música"); needsClip: true; onTriggered: ai.separateVoice() }
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Ate&nuar la música bajo la voz…"); needsClip: true; onTriggered: duckDialog.open() }
@@ -945,6 +946,7 @@ ApplicationWindow {
     TtsDialog { id: ttsDialog; ai: ai }
     Connections { target: ai; function onVoiceLearned(id) { ttsDialog.chooseVoice(id); ttsDialog.open() } }
     ImagesDialog { id: imagesDialog; ai: ai; project: project }
+    MusicDialog { id: musicDialog; ai: ai; project: project }
     AssistantController {
         id: assistant
         project: project
@@ -1042,6 +1044,7 @@ ApplicationWindow {
                 font.pixelSize: Theme.fontSmall + 1
                 text: qsTr("Distribuido bajo la Licencia Pública General de GNU, versión 3 o posterior. Usa Qt (LGPLv3), FFmpeg (GPL), miniaudio (dominio público), OpenColorIO (BSD), whisper.cpp (MIT), ONNX Runtime (MIT), eSpeak NG (GPLv3) y SentencePiece (Apache 2.0). Los modelos de IA se descargan aparte, cada uno con su licencia.")
             }
+            AceMusicLink { phrase: qsTr("Crear música usa el modelo ACE Music v1 Flash, de %1.") }
         }
     }
 }

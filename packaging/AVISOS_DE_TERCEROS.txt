@@ -14,6 +14,7 @@ FFmpeg (compilación GPL de BtbN)   9.0.2        GPL-3.0-or-later        ffmpeg
 ONNX Runtime                       1.31.0       MIT                     onnxruntime
 ONNX Runtime WebGPU (incluye Dawn) 0.4.0        MIT / BSD-3-Clause      onnxruntime-webgpu
 whisper.cpp                        1.8.6        MIT                     whisper-cpp
+acemusic.cpp (con ggml, yyjson y minimp3)  53bc029  MIT / CC0        acemusic-cpp
 chatterbox.cpp                     23b9467      MIT                     chatterbox-cpp
 ggml                               0.26.0       MIT                     ggml
 OpenColorIO                        2.6.0        BSD-3-Clause            opencolorio
@@ -69,6 +70,11 @@ Modelos de IA
 Los modelos de IA no se incluyen en el instalador: la aplicación los descarga a petición del
 usuario desde el diálogo «Modelos de IA», que muestra la licencia de cada uno antes de
 descargarlo.
+
+Modelo de música ACE Music v1 Flash (https://acemusic.ai), de TimeDomain, Inc., en formato GGUF convertido por
+Serveurperso (huggingface.co/Serveurperso/ACE-Music-V1-Flash-GGUF). ACE Music v1 Flash is licensed under the
+ACE Music v1 Flash Community License Agreement, Copyright © 2026 TimeDomain, Inc. All Rights Reserved.
+Licencia: huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE
 
 Detector de caras YuNet (OpenCV Zoo, models/face_detection_yunet), licencia MIT,
 Copyright (c) 2020 Shiqi Yu <shiqi.yu@gmail.com>. Entrenado con el conjunto de datos WIDER Face.

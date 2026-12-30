@@ -20,6 +20,13 @@ add_custom_command(TARGET movix-ai-worker POST_BUILD
             $<TARGET_FILE_DIR:movix-ai-worker>
     COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${MOVIX_ESPEAK_DATA} $<TARGET_FILE_DIR:movix-ai-worker>/espeak-ng-data)
 
+# movix-music: crea música con ACE Music v1 Flash (programa independiente, ver el puerto acemusic-cpp).
+set(MOVIX_MUSIC_TOOL "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/tools/acemusic-cpp/am-synth${CMAKE_EXECUTABLE_SUFFIX}")
+add_custom_command(TARGET movix-ai-worker POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MOVIX_MUSIC_TOOL}"
+            "$<TARGET_FILE_DIR:movix-ai-worker>/movix-music${CMAKE_EXECUTABLE_SUFFIX}")
+install(PROGRAMS "${MOVIX_MUSIC_TOOL}" RENAME "movix-music${CMAKE_EXECUTABLE_SUFFIX}" DESTINATION .)
+
 install(TARGETS movix-ai-worker RUNTIME DESTINATION .)
 # Las DLL que enlaza y los complementos de ggml y ONNX Runtime los instala cmake/Packaging.cmake.
 install(FILES "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin/espeak-ng.dll" "${MOVIX_VCPKG_BIN}/vulkan-1.dll" DESTINATION .)

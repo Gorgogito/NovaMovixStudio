@@ -19,6 +19,7 @@ qt_add_executable(MovixStudio WIN32
     VoiceoverController.h VoiceoverController.cpp
     RecordController.h RecordController.cpp
     AiController.h AiController.cpp
+    AudioPreview.h AudioPreview.cpp
     UpdateController.h UpdateController.cpp
     TemplateStore.h TemplateStore.cpp
     ScriptHost.h ScriptHost.cpp
@@ -112,6 +113,8 @@ qt_add_qml_module(MovixStudio
         qml/TtsDialog.qml
         qml/NewVoiceDialog.qml
         qml/ImagesDialog.qml
+        qml/MusicDialog.qml
+        qml/AceMusicLink.qml
         qml/AssistantPanel.qml
         qml/TranslateDialog.qml
         qml/UpdateBanner.qml
