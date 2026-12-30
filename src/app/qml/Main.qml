@@ -943,6 +943,7 @@ ApplicationWindow {
         }
     }
     TtsDialog { id: ttsDialog; ai: ai }
+    Connections { target: ai; function onVoiceLearned(id) { ttsDialog.chooseVoice(id); ttsDialog.open() } }
     ImagesDialog { id: imagesDialog; ai: ai; project: project }
     AssistantController {
         id: assistant

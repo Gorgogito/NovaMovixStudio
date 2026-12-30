@@ -13,6 +13,9 @@
 //   {"id": 4, "type": "detectBeats", "media": "<ruta>", "from": µs, "to": µs}
 //   {"id": 5, "type": "synthesize", "model": "<carpeta de Kokoro>", "text": "...", "voice": "ef_dora",
 //    "speed": 1.0, "output": "<ruta .wav>"}
+//      con "engine": "piper", el modelo es la carpeta de una voz de Piper; con "clone", la de Chatterbox,
+//      más "voiceFile": "<perfil .voz>" y "whisper": "<ruta: comprueba lo generado>"
+//   {"id": 15, "type": "learnVoice", "model": "<carpeta de Chatterbox>", "media": "<muestra>", "output": "<ruta .voz>"}
 //   {"id": 6, "type": "translate", "model": "<carpeta de Opus-MT>", "texts": ["...", ...]}
 //   {"id": 7, "type": "separate", "model": "<ruta htdemucs.onnx>", "media": "<ruta>", "from": µs, "to": µs,
 //    "vocals": "<ruta .wav>", "accompaniment": "<ruta .wav>"}
@@ -37,7 +40,7 @@
 //                                      detectSpeech → "speech": [[inicio µs, fin µs], ...], "duration": µs
 //                                      detectScenes → "cuts": [µs, ...] (inicio de cada escena nueva)
 //                                      detectBeats → "bpm": 120.0, "beats": [µs, ...]
-//                                      synthesize → "output": ruta, "duration": µs
+//                                      synthesize → "output": ruta, "duration": µs, "doubtful": ["frase", ...] (voz imitada)
 //                                      translate → "texts": ["...", ...]
 //                                      separate → "vocals": ruta, "accompaniment": ruta, "duration": µs
 //                                      removeBackground → "output": ruta, "start": µs, "frames": n
@@ -52,6 +55,7 @@ inline constexpr const char* kDetectSpeech = "detectSpeech";
 inline constexpr const char* kDetectScenes = "detectScenes";
 inline constexpr const char* kDetectBeats = "detectBeats";
 inline constexpr const char* kSynthesize = "synthesize";
+inline constexpr const char* kLearnVoice = "learnVoice";
 inline constexpr const char* kTranslate = "translate";
 inline constexpr const char* kSeparate = "separate";
 inline constexpr const char* kRemoveBackground = "removeBackground";

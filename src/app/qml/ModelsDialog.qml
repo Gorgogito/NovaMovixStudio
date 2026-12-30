@@ -55,8 +55,8 @@ Dialog {
                         font.pixelSize: Theme.fontSmall
                     }
                     Button {
-                        text: row.modelData.installed ? qsTr("Eliminar") : (row.modelData.downloading ? qsTr("Descargando…") : qsTr("Descargar"))
-                        enabled: row.modelData.installed || (!dlg.ai.busy && !row.modelData.downloading)
+                        text: row.modelData.installed ? qsTr("Eliminar") : (row.modelData.downloading ? qsTr("Descargando…") : row.modelData.downloadable ? qsTr("Descargar") : qsTr("Se prepara aparte"))
+                        enabled: row.modelData.installed || (row.modelData.downloadable && !dlg.ai.busy && !row.modelData.downloading)
                         onClicked: row.modelData.installed ? dlg.ai.removeModel(row.modelData.id) : dlg.ai.downloadModel(row.modelData.id)
                     }
                 }

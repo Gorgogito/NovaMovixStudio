@@ -306,7 +306,7 @@ TEST_CASE("Descarga de modelos verificada con SHA-256", "[ai][models]")
             INFO(m.id.toStdString() << "/" << f.name.toStdString());
             CHECK(f.sha256.size() == 64);
             CHECK(f.size > 0);
-            CHECK(f.url.startsWith("https://"));
+            CHECK((m.id == ai::cloneModel() ? f.url.isEmpty() : f.url.startsWith("https://"))); // el convertido no se publica
         }
     }
 }

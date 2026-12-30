@@ -14,6 +14,7 @@ FFmpeg (compilación GPL de BtbN)   9.0.2        GPL-3.0-or-later        ffmpeg
 ONNX Runtime                       1.31.0       MIT                     onnxruntime
 ONNX Runtime WebGPU (incluye Dawn) 0.4.0        MIT / BSD-3-Clause      onnxruntime-webgpu
 whisper.cpp                        1.8.6        MIT                     whisper-cpp
+chatterbox.cpp                     23b9467      MIT                     chatterbox-cpp
 ggml                               0.26.0       MIT                     ggml
 OpenColorIO                        2.6.0        BSD-3-Clause            opencolorio
 OpenFX (cabeceras de la API)       1.4          BSD-3-Clause            openfx

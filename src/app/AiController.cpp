@@ -17,12 +17,14 @@
 #include <QImage>
 #include <QJsonArray>
 #include <QLocale>
+#include <QRegularExpression>
 #include <QDateTime>
 #include <QSaveFile>
 #include <QSettings>
 #include <QThreadPool>
 #include <QStandardPaths>
 
+#include <cstring>
 #include <map>
 #include <numbers>
 #include <set>
@@ -31,6 +33,18 @@ using namespace movix;
 using namespace movix::core;
 
 namespace {
+
+constexpr const char* kOwnVoice = "propia:"; // delante del nombre, en el id de las voces propias
+
+// Perfiles de las voces propias (.voz).
+QString voicesFolder()
+{
+    QString dir = qEnvironmentVariable("MOVIX_VOICES_DIR");
+    if (dir.isEmpty())
+        dir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/MovixStudio/voces");
+    QDir().mkpath(dir);
+    return QDir::cleanPath(dir);
+}
 
 // Dónde está la capa de un clip con medio en el fotograma `rel` de él, en píxeles del lienzo.
 struct LayerSpot {
@@ -181,6 +195,7 @@ QVariantList AiController::models() const
             {"installed", ai::isModelInstalled(m)},
             {"downloading", m_downloader.busy() && m_downloader.currentModel() == m.id},
             {"license", m.license},
+            {"downloadable", m.downloadable()},
         });
     }
     return list;
@@ -370,10 +385,12 @@ void AiController::warnIfGpuBusy()
 {
     static const std::set<Task> heavy{Task::Transcribe, Task::Separate, Task::Matte, Task::Upscale, Task::SlowMotion,
                                       Task::Erase,      Task::Depth,    Task::Track, Task::Reframe};
-    if (!heavy.contains(m_task))
+    // La voz imitada ocupa unos 5,5 GB de la tarjeta.
+    const bool clone = m_task == Task::Learn || m_request["engine"] == QLatin1String("clone");
+    if (!heavy.contains(m_task) && !clone)
         return;
     const auto gpu = ai::gpuMemory();
-    if (!gpu || gpu->available() >= 1'500'000'000)
+    if (!gpu || gpu->available() >= (clone ? 5'800'000'000 : 1'500'000'000))
         return;
     emit notice(tr("A la tarjeta gráfica le quedan %1 GB libres de %2. Si otro programa la está usando (por ejemplo, Stable Diffusion), esta tarea puede tardar mucho más o fallar.")
                     .arg(QLocale().toString(double(gpu->available()) / (1 << 30), 'f', 1), QLocale().toString(double(gpu->total) / (1 << 30), 'f', 0)));
@@ -444,12 +461,13 @@ void AiController::continueTask()
         return;
     }
     // 3. Trabajos que no recorren medios (texto a voz, traducción, separación): una sola petición.
-    if ((m_task == Task::Speak || m_task == Task::Translate || m_task == Task::Separate || m_task == Task::Matte
+    if ((m_task == Task::Speak || m_task == Task::Learn || m_task == Task::Translate || m_task == Task::Separate || m_task == Task::Matte
          || m_task == Task::Upscale || m_task == Task::SlowMotion || m_task == Task::Erase || m_task == Task::Depth || m_task == Task::Track || m_task == Task::Plane || m_task == Task::Reframe)
         && !m_request.isEmpty()) {
         m_currentJob = m_worker.submit(m_request);
         m_request = {};
         setState(m_task, m_task == Task::Speak       ? tr("Generando la voz…")
+                         : m_task == Task::Learn     ? tr("Aprendiendo la voz…")
                          : m_task == Task::Translate ? tr("Traduciendo los subtítulos…")
                          : m_task == Task::Matte     ? tr("Recortando el fondo de «%1»…").arg(m_current.name)
                          : m_task == Task::Upscale   ? tr("Aumentando la resolución de «%1»…").arg(m_current.name)
@@ -504,6 +522,16 @@ void AiController::onJobFinished(int job, const QJsonObject& result)
             emit errorOccurred(tr("No se pudo añadir el audio generado."));
         else
             emit notice(tr("Voz generada (%1 s).").arg(toSeconds(result["duration"].toInteger()), 0, 'f', 1));
+        if (const QJsonArray doubtful = result["doubtful"].toArray(); clip != kNoId && !doubtful.isEmpty())
+            emit notice(tr("Escucha estas partes: puede que la voz no diga exactamente el texto. %1")
+                            .arg(QStringLiteral("«") + doubtful.toVariantList().first().toString() + QStringLiteral("»")
+                                 + (doubtful.size() > 1 ? tr(" y %n más", nullptr, int(doubtful.size()) - 1) : QString())));
+        return;
+    } else if (m_task == Task::Learn) {
+        finishTask(); // avisa de que cambió la lista de voces
+        const QString name = QFileInfo(result["output"].toString()).completeBaseName();
+        emit voiceLearned(QLatin1String(kOwnVoice) + name);
+        emit notice(tr("La voz «%1» ya está en «Texto a voz».").arg(name));
         return;
     } else if (m_task == Task::Translate) {
         const QJsonArray texts = result["texts"].toArray();
@@ -1622,9 +1650,55 @@ QVariantList AiController::voices() const
         {"am_michael", tr("Michael (inglés, hombre)")},
     };
     QVariantList list;
+    auto add = [&](const QString& id, const QString& name, const QString& modelId, bool own) {
+        const ai::ModelInfo* model = ai::findModel(modelId);
+        list.append(QVariantMap{{"id", id}, {"name", name}, {"own", own}, {"model", modelId}, {"installed", model && ai::isModelInstalled(*model)}});
+    };
+    for (const QFileInfo& f : QDir(voicesFolder()).entryInfoList({QStringLiteral("*.voz")}, QDir::Files, QDir::Name))
+        add(QLatin1String(kOwnVoice) + f.completeBaseName(), tr("%1 (voz propia)").arg(f.completeBaseName()), ai::cloneModel(), true);
     for (const auto& [id, name] : names)
-        list.append(QVariantMap{{"id", QLatin1String(id)}, {"name", name}});
+        add(QLatin1String(id), name, ai::speechModel(), false);
+    add(ai::mexicanVoiceModel(), tr("Claude (español de México)"), ai::mexicanVoiceModel(), false);
     return list;
+}
+
+void AiController::learnVoice(const QString& name, const QUrl& sample, bool allowed)
+{
+    if (busy() || !m_project)
+        return;
+    static const QRegularExpression forbidden(QStringLiteral(R"([\\/:*?"<>|\x00-\x1f])"));
+    QString clean = name.trimmed().remove(forbidden);
+    while (clean.endsWith(QLatin1Char('.')))
+        clean.chop(1);
+    const QString output = voicesFolder() + QLatin1Char('/') + clean + QStringLiteral(".voz");
+    if (!allowed)
+        emit errorOccurred(tr("Confirma que la voz es tuya o que su dueño te dio permiso."));
+    else if (clean.isEmpty())
+        emit errorOccurred(tr("Ponle un nombre a la voz."));
+    else if (QFile::exists(output))
+        emit errorOccurred(tr("Ya hay una voz llamada «%1».").arg(clean));
+    else if (!QFile::exists(sample.toLocalFile()))
+        emit errorOccurred(tr("No se encontró la grabación."));
+    else {
+        const ai::ModelInfo* model = ai::findModel(ai::cloneModel());
+        m_request = QJsonObject{{"type", QLatin1String(ai::protocol::kLearnVoice)},
+                                {"model", ai::modelFolder(*model)},
+                                {"media", QDir::toNativeSeparators(sample.toLocalFile())},
+                                {"output", QDir::toNativeSeparators(output)}};
+        startTask(Task::Learn, {}, {model->id});
+    }
+}
+
+void AiController::removeVoice(const QString& id)
+{
+    if (!id.startsWith(QLatin1String(kOwnVoice)))
+        return;
+    const QString name = id.mid(qsizetype(std::strlen(kOwnVoice)));
+    if (!QDir(voicesFolder()).entryList({QStringLiteral("*.voz")}, QDir::Files).contains(name + QStringLiteral(".voz")))
+        return;
+    if (!QFile::moveToTrash(voicesFolder() + QLatin1Char('/') + name + QStringLiteral(".voz")))
+        emit errorOccurred(tr("No se pudo quitar la voz «%1».").arg(name));
+    emit modelsChanged();
 }
 
 void AiController::speak(const QString& text, const QString& voice, double speed)
@@ -1635,7 +1709,9 @@ void AiController::speak(const QString& text, const QString& voice, double speed
         emit errorOccurred(tr("Escribe el texto que quieres convertir en voz."));
         return;
     }
-    const ai::ModelInfo* model = ai::findModel(ai::speechModel());
+    const bool own = voice.startsWith(QLatin1String(kOwnVoice));
+    const bool piper = voice == ai::mexicanVoiceModel();
+    const ai::ModelInfo* model = ai::findModel(own ? ai::cloneModel() : piper ? voice : ai::speechModel());
     const QString output = generatedFolder() + QStringLiteral("/voz-%1.wav").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
     m_atFrame = m_project->player()->positionFrame();
     m_request = QJsonObject{{"type", QLatin1String(ai::protocol::kSynthesize)},
@@ -1644,7 +1720,17 @@ void AiController::speak(const QString& text, const QString& voice, double speed
                             {"voice", voice},
                             {"speed", speed},
                             {"output", QDir::toNativeSeparators(output)}};
-    startTask(Task::Speak, {}, {model->id});
+    QStringList models{model->id};
+    if (own) {
+        const ai::ModelInfo* whisper = ai::findModel(ai::defaultTranscriptionModel());
+        m_request["engine"] = QStringLiteral("clone");
+        m_request["voiceFile"] = QDir::toNativeSeparators(voicesFolder() + QLatin1Char('/') + voice.mid(qsizetype(std::strlen(kOwnVoice))) + QStringLiteral(".voz"));
+        m_request["whisper"] = ai::modelPath(*whisper);
+        models << whisper->id;
+    } else if (piper) {
+        m_request["engine"] = QStringLiteral("piper");
+    }
+    startTask(Task::Speak, {}, models);
 }
 
 void AiController::translateSubtitles(const QString& from, const QString& to)

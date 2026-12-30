@@ -11,6 +11,7 @@
 #include "ai/Separation.h"
 #include "ai/Translate.h"
 #include "ai/Tts.h"
+#include "ai/VoiceClone.h"
 #include "ai/ImageTags.h"
 #include "ai/PlanarTrack.h"
 #include "ai/Tracking.h"
@@ -208,15 +209,43 @@ void runJob(Queue& queue, const QJsonObject& job)
         options.voice = job["voice"].toString(QStringLiteral("ef_dora")).toStdString();
         options.speed = job["speed"].toDouble(1.0);
         std::vector<float> audio;
-        if (!ai::synthesize(modelPath, espeakDataParent(), job["text"].toString().toStdString(), options, audio, &error,
-                            progressIn(0.0, 0.95, "synthesize"), canceled))
+        int rate = ai::kTtsSampleRate;
+        QJsonArray doubtful;
+        const std::string text = job["text"].toString().toStdString();
+        const QString engine = job["engine"].toString();
+        if (engine == QLatin1String("clone")) {
+            ai::CloneOptions clone;
+            clone.whisperModel = job["whisper"].toString().toStdString();
+            ai::CloneResult result;
+            if (!ai::synthesizeClone(modelPath, job["voiceFile"].toString().toStdString(), text, clone, result, &error,
+                                     progressIn(0.0, 0.95, "synthesize"), canceled))
+                return fail(error);
+            audio = std::move(result.audio);
+            rate = ai::kCloneSampleRate;
+            for (const std::string& s : result.doubtful)
+                doubtful.append(QString::fromStdString(s));
+        } else if (engine == QLatin1String("piper")) {
+            if (!ai::synthesizePiper(modelPath, espeakDataParent(), text, options.speed, audio, rate, &error,
+                                     progressIn(0.0, 0.95, "synthesize"), canceled))
+                return fail(error);
+        } else if (!ai::synthesize(modelPath, espeakDataParent(), text, options, audio, &error, progressIn(0.0, 0.95, "synthesize"),
+                                   canceled)) {
             return fail(error);
+        }
         const std::string output = job["output"].toString().toStdString();
-        if (!ai::writeWav(output, audio, ai::kTtsSampleRate, 1, &error))
+        if (!ai::writeWav(output, audio, rate, 1, &error))
             return fail(error);
         QJsonObject e = event(id, "result");
         e["output"] = QString::fromStdString(output);
-        e["duration"] = qint64(double(audio.size()) * kUsPerSecond / ai::kTtsSampleRate);
+        e["duration"] = qint64(double(audio.size()) * kUsPerSecond / rate);
+        e["doubtful"] = doubtful;
+        send(e);
+    } else if (type == QLatin1String(ai::protocol::kLearnVoice)) {
+        const QString output = job["output"].toString();
+        if (!ai::learnVoice(modelPath, mediaPath, output.toStdString(), &error, progressIn(0.0, 1.0, "learn"), canceled))
+            return fail(error);
+        QJsonObject e = event(id, "result");
+        e["output"] = output;
         send(e);
     } else if (type == QLatin1String(ai::protocol::kTranslate)) {
         std::vector<std::string> texts, translated;

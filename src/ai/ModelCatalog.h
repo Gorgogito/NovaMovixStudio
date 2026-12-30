@@ -46,6 +46,8 @@ struct ModelInfo {
     QString folder;      // subcarpeta ("" = la raíz de los modelos)
     std::vector<ModelFile> files; // el primero es el principal
     std::int64_t totalSize() const;
+    // Los modelos que hay que convertir no están publicados: se preparan con un script o se copian.
+    bool downloadable() const { return !files.empty() && !files.front().url.isEmpty(); }
 };
 
 const std::vector<ModelInfo>& modelCatalog();
@@ -55,6 +57,8 @@ QString defaultTranscriptionModel();
 QString defaultVadModel();
 QString defaultDenoiseModel();
 QString speechModel();
+QString mexicanVoiceModel(); // voz de Piper
+QString cloneModel();        // voz imitada; no se descarga (ver ModelInfo::downloadable)
 QString separationModel();
 QString portraitMatteModel();
 QString generalMatteModel();

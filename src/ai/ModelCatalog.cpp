@@ -149,6 +149,37 @@ const std::vector<ModelInfo>& modelCatalog()
         };
         list.push_back(kokoro);
 
+        ModelInfo piper;
+        piper.id = QStringLiteral("piper-es-mx-claude");
+        piper.task = ModelTask::Speech;
+        piper.name = QStringLiteral("Piper Claude (es-MX)");
+        piper.description = QCoreApplication::translate("ModelCatalog", "Texto a voz con acento mexicano.");
+        piper.license = QStringLiteral("Apache-2.0");
+        piper.folder = piper.id;
+        constexpr const char* piperRepo = "rhasspy/piper-voices";
+        constexpr const char* piperRev = "b35e8d70c72a6e090b48d2886a80bce91d8a9593";
+        piper.files = {
+            file("model.onnx", hf(piperRepo, piperRev, QStringLiteral("es/es_MX/claude/high/es_MX-claude-high.onnx")),
+                 "3ef40a71ea63852cd8ab7e6fa7d2ecdcfa67a0b47c9c48e3f10e02ee02083ea0", 63122309),
+            file("config.json", hf(piperRepo, piperRev, QStringLiteral("es/es_MX/claude/high/es_MX-claude-high.onnx.json")),
+                 "1afc81f703c0e4cb3b4d7c0dca096b8b54a98806807f0170cf5eb5557723c12d", 4963),
+        };
+        list.push_back(piper);
+
+        // Convertido con scripts/preparar-voz-imitada.ps1: nadie lo publica en este formato.
+        ModelInfo clone;
+        clone.id = QStringLiteral("chatterbox-latam");
+        clone.task = ModelTask::Speech;
+        clone.name = QStringLiteral("Chatterbox LatAm");
+        clone.description = QCoreApplication::translate("ModelCatalog", "Voz a partir de una muestra, en español latinoamericano.");
+        clone.license = QStringLiteral("MIT");
+        clone.folder = clone.id;
+        clone.files = {
+            file("t3.gguf", {}, "25eecafac55f2e43aff0c951e962ba2a69ad307d3227f1b126522bd3e9559c3d", 604323648),
+            file("s3gen.gguf", {}, "50895a7fa885df46a73c588c3763d863b361626c2b54f99059e733fc9fe3c185", 827369184),
+        };
+        list.push_back(clone);
+
         list.push_back(opusMt("opus-mt-es-en", "Opus-MT español → inglés",
                               QT_TRANSLATE_NOOP("ModelCatalog", "Traducción de español a inglés."), "Xenova/opus-mt-es-en",
                               "eadfd7c658a9d8929ac3b8e996b68a68e2c7d480",
@@ -343,6 +374,14 @@ QString defaultDenoiseModel()
 QString speechModel()
 {
     return QStringLiteral("kokoro-82m");
+}
+QString mexicanVoiceModel()
+{
+    return QStringLiteral("piper-es-mx-claude");
+}
+QString cloneModel()
+{
+    return QStringLiteral("chatterbox-latam");
 }
 
 QString separationModel()

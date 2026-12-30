@@ -775,7 +775,16 @@ Detalle y orden en la [propuesta](PROPUESTA_F11.md).
       en órdenes que no había visto, 12 de 15 y 7 de 10 a la primera; tras añadir lo que faltaba, 14 y
       10. Unos 2 s por orden con la tarjeta libre, 12 a 14 s la primera. La medida se repite con
       `movix_tests "[.asistente-real]"`. Límites: se equivoca a veces, no ve la imagen ni oye el sonido
-- [ ] Más voces, música, efectos de sonido, video y guion a video
+- [x] Voces («IA → Texto a voz…»): voz propia a partir de una muestra de 10 a 15 s con Chatterbox
+      Multilingual LatAm (MIT) sobre el mismo ggml que Whisper, y una voz mexicana de Piper. Elegidas a
+      ciegas entre cuatro ([docs/ELECCION_VOCES.md](ELECCION_VOCES.md)). Se guarda un perfil de la voz
+      (unos 160 KB), no la grabación, y hay que confirmar que se tiene permiso. El modelo a veces se
+      salta o añade palabras: cada trozo se transcribe con Whisper y, si no se parece al texto, se
+      repite con otra semilla (hasta 4 veces); lo que siga dudoso se avisa. Un guion de 45 s tardó 29 s y
+      ocupó 5,4 GB de la RTX 3050. Límites: solo español; sin control de velocidad; Whisper Base no
+      distingue una palabra corta cambiada; el modelo no se descarga desde el programa, se prepara con
+      `scripts/preparar-voz-imitada.ps1` o se copia
+- [ ] Música, efectos de sonido, video y guion a video
 
 ## F10 — IA de edición (en curso)
 

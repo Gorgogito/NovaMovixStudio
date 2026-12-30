@@ -38,6 +38,12 @@ bool synthesize(const std::string& modelFolder, const std::string& espeakDataPar
                 const TtsOptions& options, std::vector<float>& audio, std::string* error = nullptr,
                 const ProgressFn& progress = {}, const CancelFn& cancel = {});
 
+// Voces de Piper (VITS, ONNX): carpeta con model.onnx y config.json. Mono a la frecuencia que dice su
+// configuración, que se devuelve en `sampleRate`.
+bool synthesizePiper(const std::string& modelFolder, const std::string& espeakDataParent, const std::string& text, double speed,
+                     std::vector<float>& audio, int& sampleRate, std::string* error = nullptr, const ProgressFn& progress = {},
+                     const CancelFn& cancel = {});
+
 // Escribe un WAV de 16 bits.
 bool writeWav(const std::string& path, const std::vector<float>& samples, int sampleRate, int channels, std::string* error = nullptr);
 

@@ -33,6 +33,7 @@ class AiController : public QObject {
     QML_ELEMENT
     Q_PROPERTY(ProjectController* project READ project WRITE setProject NOTIFY projectChanged)
     Q_PROPERTY(QVariantList models READ models NOTIFY modelsChanged)
+    Q_PROPERTY(QVariantList voices READ voices NOTIFY modelsChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
     Q_PROPERTY(QString status READ status NOTIFY stateChanged)
     Q_PROPERTY(double progress READ progress NOTIFY stateChanged) // 0..1, -1 = indeterminado
@@ -128,7 +129,8 @@ public:
 
     // Texto a voz (Kokoro): el audio se añade en el cabezal, en una pista de audio libre.
     // [{id, name, language}]
-    Q_INVOKABLE QVariantList voices() const;
+    // Con las voces propias primero: además {own: imitada, model: id del modelo, installed}.
+    QVariantList voices() const;
     Q_INVOKABLE void speak(const QString& text, const QString& voice, double speed);
 
     // Imágenes a partir de una descripción, con el Stable Diffusion del usuario (API de AUTOMATIC1111).
@@ -148,6 +150,10 @@ public:
     Q_INVOKABLE void translateSubtitles(const QString& from, const QString& to);
     // Separa la voz del resto del audio del clip seleccionado en dos pistas nuevas.
     Q_INVOKABLE void separateVoice();
+    // Voz propia a partir de una muestra (audio o video): se guarda su perfil, no la grabación.
+    // `allowed`: quien usa el programa confirma que la voz es suya o que tiene permiso de su dueño.
+    Q_INVOKABLE void learnVoice(const QString& name, const QUrl& sample, bool allowed);
+    Q_INVOKABLE void removeVoice(const QString& id);
     // Recorta el fondo del clip de video seleccionado con un mate de IA. kind: "portrait" (MODNet,
     // personas) o "general" (BiRefNet, cualquier sujeto; más lento).
     Q_INVOKABLE void removeBackground(const QString& kind);
@@ -201,7 +207,8 @@ public:
 
 signals:
     void projectChanged();
-    void modelsChanged();
+    void modelsChanged(); // también las voces
+    void voiceLearned(const QString& id);
     void stateChanged();
     void reservationCanceled();
     void wordsChanged();
@@ -215,7 +222,7 @@ signals:
 private:
     enum class Task {
         None, Download, Transcribe, Silences, Duck, Beats, Scenes, Speak, Translate, Separate, Matte, Upscale, SlowMotion, Track,
-        Reframe, Faces, Erase, Depth, Plane, Tags, Images, Reserved
+        Reframe, Faces, Erase, Depth, Plane, Tags, Images, Reserved, Learn
     };
     // Clip sobre el que se analiza (pulsos, escenas) y cómo se lleva su tiempo a la línea de tiempo.
     struct ClipContext {

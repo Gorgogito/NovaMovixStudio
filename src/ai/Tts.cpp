@@ -7,6 +7,7 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
@@ -186,32 +187,10 @@ std::vector<std::string> sentences(const std::string& text)
     return out;
 }
 
-} // namespace
-
-std::vector<Voice> ttsVoices()
+// Fonemas de eSpeak (con '^' uniendo los de varios símbolos) y la puntuación; se usa con g_espeakMutex
+// tomado y el idioma ya elegido.
+std::string rawPhonemes(const std::string& text)
 {
-    return {{"ef_dora", "es"}, {"em_alex", "es"}, {"em_santa", "es"}, {"af_heart", "en-us"}, {"am_michael", "en-us"}};
-}
-
-std::string phonemize(const std::string& espeakDataParent, const std::string& language, const std::string& text, std::string* error,
-                      const std::string& lexiconFolder)
-{
-    std::lock_guard lock(g_espeakMutex);
-    if (!initEspeak(espeakDataParent, error))
-        return {};
-    if (espeak_SetVoiceByName(language.c_str()) != EE_OK) {
-        if (error)
-            *error = "eSpeak NG no tiene el idioma " + language;
-        return {};
-    }
-    // Inglés: el léxico de Kokoro y eSpeak para lo que no esté en él.
-    if (language.rfind("en", 0) == 0 && !lexiconFolder.empty() && QFileInfo::exists(QString::fromStdString(lexiconFolder + "/us_gold.json"))
-        && englishLexicon().load(lexiconFolder, error)) {
-        const QString ps = englishLexicon().text(QString::fromStdString(text), [&](const QString& word) {
-            return englishFromEspeak(QString::fromStdString(clausePhonemes(word.toStdString())));
-        });
-        return ps.toStdString();
-    }
     // Se fonetiza cada tramo entre signos de puntuación y los signos se conservan (Kokoro los usa
     // para la entonación y las pausas).
     std::string result, chunk;
@@ -241,6 +220,36 @@ std::string phonemize(const std::string& espeakDataParent, const std::string& la
     flush();
     while (!result.empty() && result.back() == ' ')
         result.pop_back();
+    return result;
+}
+
+} // namespace
+
+std::vector<Voice> ttsVoices()
+{
+    return {{"ef_dora", "es"}, {"em_alex", "es"}, {"em_santa", "es"}, {"af_heart", "en-us"}, {"am_michael", "en-us"}};
+}
+
+std::string phonemize(const std::string& espeakDataParent, const std::string& language, const std::string& text, std::string* error,
+                      const std::string& lexiconFolder)
+{
+    std::lock_guard lock(g_espeakMutex);
+    if (!initEspeak(espeakDataParent, error))
+        return {};
+    if (espeak_SetVoiceByName(language.c_str()) != EE_OK) {
+        if (error)
+            *error = "eSpeak NG no tiene el idioma " + language;
+        return {};
+    }
+    // Inglés: el léxico de Kokoro y eSpeak para lo que no esté en él.
+    if (language.rfind("en", 0) == 0 && !lexiconFolder.empty() && QFileInfo::exists(QString::fromStdString(lexiconFolder + "/us_gold.json"))
+        && englishLexicon().load(lexiconFolder, error)) {
+        const QString ps = englishLexicon().text(QString::fromStdString(text), [&](const QString& word) {
+            return englishFromEspeak(QString::fromStdString(clausePhonemes(word.toStdString())));
+        });
+        return ps.toStdString();
+    }
+    std::string result = rawPhonemes(text);
     espeakToMisaki(result, language);
     return result;
 }
@@ -330,6 +339,91 @@ bool synthesize(const std::string& modelFolder, const std::string& espeakDataPar
     if (audio.empty() && error)
         *error = "No se pudo pronunciar el texto.";
     return !audio.empty();
+}
+
+bool synthesizePiper(const std::string& modelFolder, const std::string& espeakDataParent, const std::string& text, double speed,
+                     std::vector<float>& audio, int& sampleRate, std::string* error, const ProgressFn& progress, const CancelFn& cancel)
+{
+    audio.clear();
+    const auto parts = sentences(text);
+    if (parts.empty()) {
+        if (error)
+            *error = "No hay texto que leer.";
+        return false;
+    }
+    try {
+        QFile file(QString::fromStdString(modelFolder + "/config.json"));
+        if (!file.open(QIODevice::ReadOnly))
+            throw std::runtime_error("no se encontró config.json");
+        const QJsonObject config = QJsonDocument::fromJson(file.readAll()).object();
+        const QJsonObject inference = config["inference"].toObject();
+        sampleRate = config["audio"].toObject()["sample_rate"].toInt(22050);
+        const std::string language = config["espeak"].toObject()["voice"].toString(QStringLiteral("es-419")).toStdString();
+        std::map<char32_t, int64_t> ids;
+        const QJsonObject map = config["phoneme_id_map"].toObject();
+        for (auto it = map.begin(); it != map.end(); ++it)
+            if (const auto symbol = it.key().toUcs4(); symbol.size() == 1)
+                ids[symbol[0]] = it.value().toArray().at(0).toInteger();
+        const auto session = onnx::openSession(modelFolder + "/model.onnx");
+        const auto output = onnx::outputNames(*session).at(0);
+        std::vector<float> scales{float(inference["noise_scale"].toDouble(0.667)),
+                                  float(inference["length_scale"].toDouble(1.0) / std::clamp(speed, 0.5, 2.0)),
+                                  float(inference["noise_w"].toDouble(0.8))};
+        for (size_t p = 0; p < parts.size(); ++p) {
+            if (cancel && cancel()) {
+                if (error)
+                    *error = "cancelado";
+                return false;
+            }
+            std::string phonemes;
+            {
+                std::lock_guard lock(g_espeakMutex);
+                if (!initEspeak(espeakDataParent, error))
+                    return false;
+                if (espeak_SetVoiceByName(language.c_str()) != EE_OK)
+                    throw std::runtime_error("eSpeak NG no tiene el idioma " + language);
+                phonemes = rawPhonemes(parts[p]);
+            }
+            replaceAll(phonemes, "^", "");
+            // Principio, cada símbolo seguido de un relleno, y final.
+            std::vector<int64_t> input{ids[U'^'], ids[U'_']};
+            for (const char32_t c : QString::fromStdString(phonemes).normalized(QString::NormalizationForm_D).toUcs4())
+                if (auto it = ids.find(c); it != ids.end()) {
+                    input.push_back(it->second);
+                    input.push_back(ids[U'_']);
+                }
+            if (input.size() <= 2)
+                continue;
+            input.push_back(ids[U'$']);
+            std::vector<int64_t> length{int64_t(input.size())};
+            std::vector<Ort::Value> inputs;
+            inputs.push_back(onnx::tensor(input, {1, int64_t(input.size())}));
+            inputs.push_back(onnx::tensor(length, {1}));
+            inputs.push_back(onnx::tensor(scales, {3}));
+            const auto outputs = onnx::run(*session, {"input", "input_lengths", "scales"}, inputs, {output});
+            const float* data = outputs[0].GetTensorData<float>();
+            if (!audio.empty())
+                audio.insert(audio.end(), size_t(sampleRate * 0.15), 0.0f); // pausa entre frases
+            audio.insert(audio.end(), data, data + outputs[0].GetTensorTypeAndShapeInfo().GetElementCount());
+            if (progress)
+                progress(double(p + 1) / double(parts.size()));
+        }
+    } catch (const std::exception& e) {
+        if (error)
+            *error = std::string("La síntesis de voz falló: ") + e.what();
+        return false;
+    }
+    float peak = 0;
+    for (const float s : audio)
+        peak = std::max(peak, std::abs(s));
+    if (peak <= 0) {
+        if (error)
+            *error = "No se pudo pronunciar el texto.";
+        return false;
+    }
+    for (float& s : audio)
+        s *= 0.9f / peak;
+    return true;
 }
 
 bool writeWav(const std::string& path, const std::vector<float>& samples, int sampleRate, int channels, std::string* error)

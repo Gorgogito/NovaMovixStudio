@@ -16,6 +16,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
   del proyecto, y aviso cuando otro programa ocupa la tarjeta gráfica.
 - **Asistente**: escribe «quita el segundo clip y baja la música», lee lo que cambiará y acéptalo o no.
   Usa un modelo de Ollama de tu computadora.
+- **Tu voz**: «Texto a voz» puede leer con una voz aprendida de una muestra de 10 a 15 segundos, y
+  comprueba cada frase para que no falten palabras. También hay una voz mexicana.
 
 **Novedades de la 0.11.0** (reúne la 0.9.1 y la 0.10, que no se publicaron)
 - Corregido: los **atajos de teclado** configurables no respondían.

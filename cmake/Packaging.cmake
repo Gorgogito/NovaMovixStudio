@@ -50,6 +50,7 @@ install(CODE "
 install(FILES ${_runtime_plugins} DESTINATION .)
 
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
+set(CMAKE_INSTALL_OPENMP_LIBRARIES TRUE) # chatterbox.cpp
 set(CMAKE_INSTALL_UCRT_LIBRARIES FALSE) # la UCRT forma parte de Windows 10 y posteriores
 include(InstallRequiredSystemLibraries)
 
@@ -62,7 +63,7 @@ install(DIRECTORY "${PROJECT_SOURCE_DIR}/packaging/licenses/dictionaries-libreof
 install(FILES "${_ffmpeg_bin}/../LICENSE.txt" DESTINATION licenses/ffmpeg)
 install(FILES ${ONNXRUNTIME_LICENSE_FILES} DESTINATION licenses/onnxruntime)
 install(FILES ${ONNXRUNTIME_WEBGPU_LICENSE_FILES} DESTINATION licenses/onnxruntime-webgpu)
-foreach(_port abseil bzip2 espeak-ng expat ggml hunspell imath libiconv liblzma miniaudio minizip-ng opencolorio openfx protobuf
+foreach(_port abseil bzip2 chatterbox-cpp espeak-ng expat ggml hunspell imath libiconv liblzma miniaudio minizip-ng opencolorio openfx protobuf
               pystring sentencepiece thorvg vulkan-loader whisper-cpp yaml-cpp zlib zstd)
     set(_copyright "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${_port}/copyright")
     if(NOT EXISTS "${_copyright}")

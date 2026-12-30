@@ -55,6 +55,12 @@ void ModelDownloader::startNext()
     }
 
     const ModelFile& f = m_model.files[m_index];
+    if (f.url.isEmpty()) {
+        emit finished(m_model.id, false,
+                      tr("«%1» no se puede descargar: prepáralo con scripts/preparar-voz-imitada.ps1 o copia su carpeta desde otra computadora a %2.")
+                          .arg(m_model.name, QDir::toNativeSeparators(m_folder)));
+        return;
+    }
     m_destination = m_folder + QLatin1Char('/') + f.name;
     m_file = std::make_unique<QFile>(m_destination + QStringLiteral(".part"));
     if (!m_file->open(QIODevice::WriteOnly | QIODevice::Truncate)) {

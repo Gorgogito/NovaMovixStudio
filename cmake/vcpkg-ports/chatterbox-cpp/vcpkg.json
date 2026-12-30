@@ -1,0 +1,12 @@
+{
+  "name": "chatterbox-cpp",
+  "version-date": "2026-12-05",
+  "description": "Chatterbox (texto a voz con imitación de voz) sobre ggml",
+  "homepage": "https://github.com/vricosti/chatterbox.cpp",
+  "license": "MIT",
+  "dependencies": [
+    "ggml",
+    { "name": "vcpkg-cmake", "host": true },
+    { "name": "vcpkg-cmake-config", "host": true }
+  ]
+}
