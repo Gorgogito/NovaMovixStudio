@@ -10,6 +10,8 @@ ApplicationWindow {
 
     property url initialFile
     property bool closeConfirmed: false
+    readonly property AiController aiRef: ai           // para componentes con una propiedad del mismo nombre
+    readonly property ProjectController projectRef: project
     property var pendingAction: null // acción que espera a resolver los cambios sin guardar
 
     width: 1440
@@ -41,7 +43,7 @@ ApplicationWindow {
     ProjectController {
         id: project
         onErrorOccurred: (message) => window.showError(message)
-        onNotice: (message) => banner.show(message, false)
+        onNotice: (message) => window.tell(message, false)
         onRecoveryAvailable: (when, name) => {
             recoveryDialog.when = when
             recoveryDialog.name = name
@@ -53,19 +55,27 @@ ApplicationWindow {
     AiController {
         id: ai
         project: project
+        property bool wasBusy: false
+        onStateChanged: {
+            if (wasBusy && !busy)
+                window.callUser()
+            wasBusy = busy
+        }
         onErrorOccurred: (message) => window.showError(message)
-        onNotice: (message) => banner.show(message, false)
+        onNotice: (message) => window.tell(message, false)
     }
 
     UpdateController {
         id: updates
         onErrorOccurred: (message) => window.showError(message)
-        onNotice: (message) => banner.show(message, false)
+        onNotice: (message) => window.tell(message, false)
     }
 
     readonly property TimelinePlayer activePlayer: viewer.activePlayer
 
     Component.onCompleted: {
+        Workspace.restoreWindow(window)
+        restoreWorkspace()
         project.checkRecovery()
         updates.checkAtStartup()
         if (initialFile.toString() === "")
@@ -79,7 +89,38 @@ ApplicationWindow {
 
     function showError(message) {
         console.warn(message) // queda en el registro aunque el aviso se cierre
-        banner.show(message, true)
+        tell(message, true)
+    }
+    function tell(message, isError) {
+        notices.add(message, isError)
+        banner.show(message, isError)
+        callUser()
+    }
+    // Con la ventana detrás de otra, su botón de la barra de tareas parpadea.
+    function callUser() {
+        if (!window.active)
+            window.alert(0)
+    }
+
+    // --- Espacio de trabajo ---
+    function restoreWorkspace() {
+        library.SplitView.preferredWidth = Workspace.value("biblioteca", 320)
+        inspector.SplitView.preferredWidth = Workspace.value("inspector", 320)
+        bottomArea.SplitView.preferredHeight = Workspace.value("lineaDeTiempo", 320)
+        library.current = Math.max(0, Math.min(5, Workspace.value("pestana", 0)))
+        mixerPanel.visible = Workspace.value("mezclador", false)
+        timeline.trackHeight = Math.max(42, Math.min(88, Workspace.value("alturaPista", 58)))
+        timeline.snapping = Workspace.value("iman", true)
+    }
+    function saveWorkspace() {
+        Workspace.saveWindow()
+        Workspace.set("biblioteca", Math.round(library.width))
+        Workspace.set("inspector", Math.round(inspector.width))
+        Workspace.set("lineaDeTiempo", Math.round(bottomArea.height))
+        Workspace.set("pestana", library.current)
+        Workspace.set("mezclador", mixerPanel.visible)
+        Workspace.set("alturaPista", timeline.trackHeight)
+        Workspace.set("iman", timeline.snapping)
     }
     function saveFrameAs() {
         if (project.durationFrames <= 0)
@@ -115,6 +156,7 @@ ApplicationWindow {
 
     onClosing: (close) => {
         if (closeConfirmed || !project.modified) {
+            saveWorkspace()
             hdrMonitor.close() // si no, su ventana mantendría viva la aplicación
             project.shutdown()
             return
@@ -196,6 +238,28 @@ ApplicationWindow {
     }
 
     menuBar: MenuBar {
+        id: menuBar
+        IconButton {
+            id: bell
+            parent: menuBar
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            size: 26
+            iconName: "bell"
+            tip: notices.unread > 0 ? qsTr("Avisos (%1 sin ver)").arg(notices.unread) : qsTr("Avisos")
+            onClicked: notices.opened ? notices.close() : notices.open()
+            Rectangle {
+                visible: notices.unread > 0
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 3
+                width: 8
+                height: 8
+                radius: 4
+                color: notices.unreadError ? Theme.danger : Theme.accent
+            }
+        }
         Menu {
             title: qsTr("&Archivo")
             width: 340 // cabe el atajo a la derecha de cada acción
@@ -406,8 +470,29 @@ ApplicationWindow {
             MenuItem { text: qsTr("A&lejar la línea de tiempo") + "\t" + keys.text("zoomOut"); onTriggered: timeline.zoomBy(1 / 1.5) }
             MenuItem { text: qsTr("Ajustar &todo") + "\t" + keys.text("fitAll"); onTriggered: timeline.fitAll() }
             MenuItem { text: qsTr("&Imán") + "\t" + keys.text("snapping"); checkable: true; checked: timeline.snapping; onTriggered: timeline.snapping = checked }
-            MenuItem { text: qsTr("Usar &proxies en la vista previa"); checkable: true; checked: project.useProxies; onTriggered: project.useProxies = checked }
+            MenuItem { text: qsTr("&Usar proxies en la vista previa"); checkable: true; checked: project.useProxies; onTriggered: project.useProxies = checked }
             MenuItem { text: qsTr("&Mezclador de audio") + "\t" + keys.text("mixer"); checkable: true; checked: mixerPanel.visible; onTriggered: mixerPanel.visible = checked }
+            Menu {
+                title: qsTr("Altura de las &pistas")
+                Repeater {
+                    model: [{ name: qsTr("&Baja"), size: 42 }, { name: qsTr("&Normal"), size: 58 }, { name: qsTr("&Alta"), size: 88 }]
+                    delegate: MenuItem {
+                        required property var modelData
+                        text: modelData.name
+                        checkable: true
+                        checked: timeline.trackHeight === modelData.size
+                        onTriggered: {
+                            timeline.trackHeight = modelData.size
+                            checked = Qt.binding(() => timeline.trackHeight === modelData.size)
+                        }
+                    }
+                }
+            }
+            MenuItem { text: qsTr("A&visos de esta sesión"); onTriggered: notices.open() }
+            MenuItem {
+                text: qsTr("&Restablecer los paneles")
+                onTriggered: { Workspace.reset(); window.restoreWorkspace() }
+            }
             MenuSeparator {}
             Menu {
                 id: hdrMonitorMenu
@@ -438,71 +523,71 @@ ApplicationWindow {
         }
         Menu {
             title: qsTr("&IA")
-            MenuItem {
-                text: qsTr("Generar &subtítulos…")
-                enabled: !ai.busy && project.durationFrames > 0
-                onTriggered: {
-                    subtitlesDialog.createTrack = true
-                    subtitlesDialog.open()
-                }
-            }
-            MenuItem {
-                text: qsTr("&Transcribir para editar por texto…")
-                enabled: !ai.busy && project.durationFrames > 0
-                onTriggered: {
-                    subtitlesDialog.createTrack = false
-                    subtitlesDialog.open()
-                }
-            }
-            MenuItem { text: qsTr("Eliminar si&lencios…"); enabled: !ai.busy && project.durationFrames > 0; onTriggered: silenceDialog.open() }
-            MenuSeparator {}
-            MenuItem { text: qsTr("Marcar los &pulsos de la música"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.markBeats() }
-            MenuItem { text: qsTr("Montaje al ri&tmo…"); enabled: !ai.busy; onTriggered: montageDialog.open() }
-            MenuItem { text: qsTr("Clips cortos auto&máticos…"); enabled: !ai.busy && project.selection.length > 0; onTriggered: shortsDialog.open() }
-            MenuItem { text: qsTr("Pixelar &caras"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.pixelateFaces() }
-            MenuItem { text: qsTr("&Retocar la piel de las caras"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.retouchFaces() }
-            MenuItem { text: qsTr("Etiquetar los medios por su &contenido"); enabled: !ai.busy && project.durationFrames >= 0; onTriggered: ai.tagByContent() }
-            MenuItem { text: qsTr("Pegar a un &plano que se mueve"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.trackPlane() }
-            MenuItem { text: qsTr("Re&iluminar con una luz virtual"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.relight() }
-            MenuItem { text: qsTr("Dividir en &escenas"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.splitScenes() }
-            MenuItem { text: qsTr("Separar &voz y música"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.separateVoice() }
-            MenuItem { text: qsTr("Ate&nuar la música bajo la voz…"); enabled: !ai.busy && project.selection.length > 0; onTriggered: duckDialog.open() }
-            MenuSeparator {}
             Menu {
-                title: qsTr("Color l&ocal")
-                enabled: !ai.busy && project.selection.length > 0
-                MenuItem { text: qsTr("Solo en las personas"); onTriggered: ai.localColor("portrait", false) }
-                MenuItem { text: qsTr("Solo en el fondo (detrás de las personas)"); onTriggered: ai.localColor("portrait", true) }
-                MenuItem { text: qsTr("Solo en el sujeto (cualquier cosa)"); onTriggered: ai.localColor("general", false) }
-                MenuItem { text: qsTr("Solo en el fondo (detrás del sujeto)"); onTriggered: ai.localColor("general", true) }
-            }
-            MenuItem { text: qsTr("Quitar el fondo (&personas)"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.removeBackground("portrait") }
-            MenuItem { text: qsTr("Quitar el fondo (cualquier &sujeto)"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.removeBackground("general") }
-            MenuItem { text: qsTr("Aumentar la resolución ×&2"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.upscale(2) }
-            MenuItem { text: qsTr("Aumentar la resolución ×&4"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.upscale(4) }
-            MenuItem { text: qsTr("Cámara lenta suave ×2"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.slowMotion(2) }
-            MenuItem { text: qsTr("Cámara lenta suave ×4"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.slowMotion(4) }
-            MenuItem { text: qsTr("Seguir el &movimiento de la máscara"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.trackMotion(false) }
-            MenuItem { text: qsTr("Seguir el movimiento con escala y &giro"); enabled: !ai.busy && project.selection.length > 0; onTriggered: ai.trackMotion(true) }
-            Menu {
-                title: qsTr("&Reencuadre automático")
-                enabled: !ai.busy && project.selection.length > 0
-                MenuItem { text: qsTr("Vertical 9:16"); onTriggered: ai.autoReframe("9:16", reframeZoom.checked) }
-                MenuItem { text: qsTr("Cuadrado 1:1"); onTriggered: ai.autoReframe("1:1", reframeZoom.checked) }
-                MenuItem { text: qsTr("Retrato 4:5"); onTriggered: ai.autoReframe("4:5", reframeZoom.checked) }
-                MenuItem { text: qsTr("Horizontal 16:9"); onTriggered: ai.autoReframe("16:9", reframeZoom.checked) }
+                title: qsTr("&Texto y subtítulos")
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Generar &subtítulos…"); needsContent: true; onTriggered: { subtitlesDialog.createTrack = true; subtitlesDialog.open() } }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("&Transcribir para editar por texto…"); needsContent: true; onTriggered: { subtitlesDialog.createTrack = false; subtitlesDialog.open() } }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("T&raducir subtítulos…"); needsContent: true; onTriggered: translateDialog.open() }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Revisar la &ortografía…"); onTriggered: spellingDialog.open() }
                 MenuSeparator {}
-                MenuItem { id: reframeZoom; text: qsTr("Acercar al sujeto si ocupa poco"); checkable: true }
+                MenuItem { text: qsTr("&Importar subtítulos (SRT)…"); onTriggered: srtImportDialog.open() }
+                MenuItem { text: qsTr("&Exportar subtítulos (SRT)…"); enabled: project.durationFrames > 0 && ai.hasSubtitleTrack(); onTriggered: srtExportDialog.open() }
+            }
+            Menu {
+                title: qsTr("&Voz y sonido")
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Te&xto a voz…"); onTriggered: ttsDialog.open() }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Eliminar si&lencios…"); needsContent: true; onTriggered: silenceDialog.open() }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Separar &voz y música"); needsClip: true; onTriggered: ai.separateVoice() }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Ate&nuar la música bajo la voz…"); needsClip: true; onTriggered: duckDialog.open() }
+            }
+            Menu {
+                title: qsTr("&Montaje")
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Marcar los &pulsos de la música"); needsClip: true; onTriggered: ai.markBeats() }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Montaje al ri&tmo…"); onTriggered: montageDialog.open() }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Clips cortos auto&máticos…"); needsClip: true; onTriggered: shortsDialog.open() }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Dividir en &escenas"); needsClip: true; onTriggered: ai.splitScenes() }
+                Menu {
+                    title: qsTr("&Reencuadre automático")
+                    AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Vertical 9:16"); needsClip: true; onTriggered: ai.autoReframe("9:16", reframeZoom.checked) }
+                    AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Cuadrado 1:1"); needsClip: true; onTriggered: ai.autoReframe("1:1", reframeZoom.checked) }
+                    AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Retrato 4:5"); needsClip: true; onTriggered: ai.autoReframe("4:5", reframeZoom.checked) }
+                    AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Horizontal 16:9"); needsClip: true; onTriggered: ai.autoReframe("16:9", reframeZoom.checked) }
+                    MenuSeparator {}
+                    MenuItem { id: reframeZoom; text: qsTr("Acercar al sujeto si ocupa poco"); checkable: true }
+                }
+                MenuSeparator {}
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Etiquetar los medios por su &contenido"); onTriggered: ai.tagByContent() }
+            }
+            Menu {
+                title: qsTr("&Imagen")
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Quitar el fondo (&personas)"); needsClip: true; onTriggered: ai.removeBackground("portrait") }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Quitar el fondo (cualquier &sujeto)"); needsClip: true; onTriggered: ai.removeBackground("general") }
+                Menu {
+                    title: qsTr("Color l&ocal")
+                    AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Solo en las personas"); needsClip: true; onTriggered: ai.localColor("portrait", false) }
+                    AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Solo en el fondo (detrás de las personas)"); needsClip: true; onTriggered: ai.localColor("portrait", true) }
+                    AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Solo en el sujeto (cualquier cosa)"); needsClip: true; onTriggered: ai.localColor("general", false) }
+                    AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Solo en el fondo (detrás del sujeto)"); needsClip: true; onTriggered: ai.localColor("general", true) }
+                }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Re&iluminar con una luz virtual"); needsClip: true; onTriggered: ai.relight() }
+                MenuSeparator {}
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Pixelar &caras"); needsClip: true; onTriggered: ai.pixelateFaces() }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("&Retocar la piel de las caras"); needsClip: true; onTriggered: ai.retouchFaces() }
+                MenuSeparator {}
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Aumentar la resolución ×&2"); needsClip: true; onTriggered: ai.upscale(2) }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Aumentar la resolución ×&4"); needsClip: true; onTriggered: ai.upscale(4) }
+            }
+            Menu {
+                title: qsTr("M&ovimiento")
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Cámara lenta suave ×&2"); needsClip: true; onTriggered: ai.slowMotion(2) }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Cámara lenta suave ×&4"); needsClip: true; onTriggered: ai.slowMotion(4) }
+                MenuSeparator {}
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Seguir el &movimiento de la máscara"); needsClip: true; onTriggered: ai.trackMotion(false) }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Seguir el movimiento con escala y &giro"); needsClip: true; onTriggered: ai.trackMotion(true) }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Pegar a un &plano que se mueve"); needsClip: true; onTriggered: ai.trackPlane() }
             }
             MenuSeparator {}
-            MenuItem { text: qsTr("Te&xto a voz…"); enabled: !ai.busy; onTriggered: ttsDialog.open() }
-            MenuItem { text: qsTr("Revisar la &ortografía…"); enabled: !ai.busy; onTriggered: spellingDialog.open() }
-            MenuItem { text: qsTr("T&raducir subtítulos…"); enabled: !ai.busy && project.durationFrames > 0; onTriggered: translateDialog.open() }
-            MenuSeparator {}
-            MenuItem { text: qsTr("&Importar subtítulos (SRT)…"); onTriggered: srtImportDialog.open() }
-            MenuItem { text: qsTr("&Exportar subtítulos (SRT)…"); enabled: project.durationFrames > 0 && ai.hasSubtitleTrack(); onTriggered: srtExportDialog.open() }
-            MenuSeparator {}
-            MenuItem { text: qsTr("&Modelos de IA…"); onTriggered: modelsDialog.open() }
+            MenuItem { text: qsTr("Mo&delos de IA…"); onTriggered: modelsDialog.open() }
         }
         Menu {
             id: scriptsMenu
@@ -598,6 +683,7 @@ ApplicationWindow {
         }
 
         SplitView {
+            id: bottomArea
             SplitView.preferredHeight: 320
             SplitView.minimumHeight: 200
             orientation: Qt.Horizontal
@@ -635,6 +721,12 @@ ApplicationWindow {
         }
     }
 
+    NoticesPanel {
+        id: notices
+        x: parent.width - width - 8
+        y: 4
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    }
     Banner { id: banner; anchors.top: parent.top; anchors.horizontalCenter: parent.horizontalCenter; anchors.topMargin: 12 }
     UpdateBanner {
         updates: updates
@@ -773,7 +865,14 @@ ApplicationWindow {
         }
     }
 
-    ExportDialog { id: exportDialog; project: project }
+    ExportDialog {
+        id: exportDialog
+        project: project
+        onDone: (message, isError) => {
+            notices.add(message, isError)
+            window.callUser()
+        }
+    }
     MissingFilesDialog { id: missingDialog; project: project }
     ProjectSettingsDialog { id: settingsDialog; project: project }
     EasingDialog { id: easingDialog; project: project }

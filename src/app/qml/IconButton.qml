@@ -21,6 +21,7 @@ ToolButton {
     icon.height: Math.round(size * 0.55)
     icon.color: !enabled ? Theme.textDisabled : (accent ? "#FFFFFF" : Theme.text)
 
+    Accessible.name: tip // solo tiene icono
     ToolTip.visible: hovered && tip.length > 0
     ToolTip.delay: 600
     ToolTip.text: tip

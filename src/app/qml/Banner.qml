@@ -5,7 +5,25 @@ import MovixStudio
 Rectangle {
     id: banner
 
+    // Un error no lo tapa el aviso siguiente: ese espera a que se cierre o pase su tiempo.
+    property var waiting: []
     function show(message, isError) {
+        if (visible && error && message !== text.text) {
+            if (waiting.length === 0 || waiting[waiting.length - 1].message !== message)
+                waiting = waiting.concat([{ message: message, isError: isError }]).slice(-5)
+            return
+        }
+        display(message, isError)
+    }
+    function next() {
+        visible = false
+        if (waiting.length === 0)
+            return
+        const first = waiting[0]
+        waiting = waiting.slice(1)
+        display(first.message, first.isError)
+    }
+    function display(message, isError) {
         text.text = message
         error = isError
         visible = true
@@ -34,10 +52,10 @@ Rectangle {
     }
     MouseArea {
         anchors.fill: parent
-        onClicked: banner.visible = false
+        onClicked: banner.next()
     }
     Timer {
         id: hideTimer
-        onTriggered: banner.visible = false
+        onTriggered: banner.next()
     }
 }

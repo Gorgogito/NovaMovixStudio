@@ -31,15 +31,6 @@ ColumnLayout {
         }
     }
 
-    Text {
-        Layout.topMargin: 10
-        text: qsTr("Reiluminar")
-        color: Theme.accentHover
-        font.pixelSize: Theme.fontSmall
-        font.bold: true
-        font.letterSpacing: 0.8
-        font.capitalization: Font.AllUppercase
-    }
     Button {
         Layout.fillWidth: true
         visible: !panel.analyzed

@@ -15,7 +15,7 @@ Rectangle {
     property real pxPerFrame: 2
     readonly property real minPxPerFrame: 0.02
     readonly property real maxPxPerFrame: 40
-    readonly property int trackHeight: 58
+    property int trackHeight: 58
     readonly property int headerWidth: 168
     readonly property int rulerHeight: 28
     property bool snapping: true

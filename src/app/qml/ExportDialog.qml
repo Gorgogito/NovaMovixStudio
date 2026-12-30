@@ -11,6 +11,7 @@ Dialog {
     id: dlg
 
     required property ProjectController project
+    signal done(string message, bool isError) // terminó una exportación o la cola
     readonly property var exporter: project.exporter
 
     property var codecs: []
@@ -200,6 +201,7 @@ Dialog {
                               : dlg.kind === "images" ? qsTr("Las imágenes están en la carpeta de «%1».").arg(Format.fileName(file))
                               : qsTr("Se exportó «%1».").arg(Format.fileName(file))
             dlg.state_ = "done"
+            dlg.done(dlg.resultMessage, !ok)
         }
         function onQueueFinished(done, failed, cancelled) {
             const errors = dlg.exporter.queue.filter(job => job.state === "failed").map(job => job.name + ": " + job.message)
@@ -207,6 +209,7 @@ Dialog {
             dlg.resultMessage = [qsTr("Terminados: %1. Con error: %2.").arg(done).arg(failed)]
                                 .concat(cancelled ? [qsTr("La cola se canceló; lo que faltaba sigue pendiente.")] : [], errors).join("\n")
             dlg.state_ = "done"
+            dlg.done(dlg.resultMessage, failed > 0)
         }
     }
 
@@ -347,7 +350,7 @@ Dialog {
                 wrapMode: Text.WordWrap
                 color: Theme.danger
                 font.pixelSize: Theme.fontSmall
-                text: qsTr("La salida tiene otra proporción que el proyecto y se verán franjas negras. Para llenarla, usa antes IA → Reencuadre automático.")
+                text: qsTr("La salida tiene otra proporción que el proyecto y se verán franjas negras. Para llenarla, usa antes IA → Montaje → Reencuadre automático.")
             }
 
             Label {

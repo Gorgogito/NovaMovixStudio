@@ -16,15 +16,6 @@ ColumnLayout {
 
     spacing: 6
 
-    Text {
-        Layout.topMargin: 10
-        text: qsTr("Pegar a un plano")
-        color: Theme.accentHover
-        font.pixelSize: Theme.fontSmall
-        font.bold: true
-        font.letterSpacing: 0.8
-        font.capitalization: Font.AllUppercase
-    }
     Button {
         Layout.fillWidth: true
         enabled: panel.ai !== null && !panel.ai.busy

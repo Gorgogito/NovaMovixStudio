@@ -191,6 +191,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
   el resultado a la vista mientras se arrastra.
 - Video y audio vinculados: se mueven, recortan, dividen y eliminan juntos (`Alt` al arrastrar actúa
   solo sobre uno). Pistas con nombre propio y orden cambiable.
+- Altura de las pistas a elegir; la ventana y los paneles vuelven como se dejaron.
 - Volumen por clip (en dB, hasta +6 dB). El audio de los clips de video suena desde su pista.
 
 **Reproducción y exportación**

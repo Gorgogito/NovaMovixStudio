@@ -51,7 +51,7 @@ Dialog {
             color: Theme.textMuted
             font.pixelSize: Theme.fontSmall
             visible: dlg.info.beats < 2 || dlg.info.clips === 0
-            text: qsTr("Primero selecciona el clip de música y usa «IA → Marcar pulsos» (o pon marcadores con Ctrl+M). Después selecciona los videos o imágenes que quieres montar.")
+            text: qsTr("Primero selecciona el clip de música y usa «IA → Montaje → Marcar los pulsos» (o pon marcadores con Ctrl+M). Después selecciona los videos o imágenes que quieres montar.")
         }
         RowLayout {
             Label { text: qsTr("Un corte cada") }

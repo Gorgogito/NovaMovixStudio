@@ -66,6 +66,7 @@ add_executable(movix_tests
     test_orientation.cpp
     test_project_files.cpp
     test_daily_editing.cpp
+    test_workspace.cpp
     ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.h ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.h ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.cpp
     ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.h ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.cpp
@@ -85,6 +86,7 @@ add_executable(movix_tests
     ${PROJECT_SOURCE_DIR}/src/app/TemplateStore.h ${PROJECT_SOURCE_DIR}/src/app/TemplateStore.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ScriptHost.h ${PROJECT_SOURCE_DIR}/src/app/ScriptHost.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ShortcutController.h ${PROJECT_SOURCE_DIR}/src/app/ShortcutController.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/Workspace.h ${PROJECT_SOURCE_DIR}/src/app/Workspace.cpp
     test_ai_app.cpp
     ${PROJECT_SOURCE_DIR}/cmake/utf8.manifest
 )
@@ -135,6 +137,7 @@ set_tests_properties(download_test_models PROPERTIES FIXTURES_SETUP test_data TI
 include(Catch)
 catch_discover_tests(movix_tests
     DISCOVERY_MODE PRE_TEST
+    ADD_TAGS_AS_LABELS # p. ej.: ctest -L ai, ctest -LE "ai|perf"
     DL_PATHS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}"
     # Un solo valor: una lista aquí se desarma en pares propiedad/valor (Catch2 ya añade
     # SKIP_RETURN_CODE para las pruebas que se saltan).

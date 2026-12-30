@@ -315,7 +315,7 @@ void ProjectController::checkFaceCoverage()
         look(seq.videoTracks);
     if (count > m_unanalyzedFaces)
         emit notice(tr("Atención: un clip con caras pixeladas usa ahora un tramo sin analizar y ahí se verían. "
-                       "Vuelve a usar «IA → Pixelar caras»."));
+                       "Vuelve a usar «IA → Imagen → Pixelar caras»."));
     m_unanalyzedFaces = count;
 }
 
@@ -463,7 +463,7 @@ bool ProjectController::beatMontage(int beatsPerCut, bool repeat, bool muteClips
     const std::vector<FramePos> beats = beatFrames();
     const std::vector<Id> clips = selectedVideoClips();
     if (beats.size() < 2) {
-        emit notice(tr("Marca primero los pulsos de la música (IA → Marcar pulsos)."));
+        emit notice(tr("Marca primero los pulsos de la música (IA → Montaje → Marcar los pulsos)."));
         return false;
     }
     if (clips.empty()) {

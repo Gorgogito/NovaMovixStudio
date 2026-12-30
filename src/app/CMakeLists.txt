@@ -23,6 +23,7 @@ qt_add_executable(MovixStudio WIN32
     TemplateStore.h TemplateStore.cpp
     ScriptHost.h ScriptHost.cpp
     ShortcutController.h ShortcutController.cpp
+    Workspace.h Workspace.cpp
     ${PROJECT_SOURCE_DIR}/cmake/utf8.manifest
 )
 # Nombre del ejecutable (el objetivo y el módulo QML conservan el nombre interno).
@@ -46,7 +47,7 @@ set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(MOVIX_ICONS
     logo play pause step-back step-forward skip-start skip-end volume volume-mute folder-open
     scissors trash undo redo magnet plus eye eye-off lock lock-open zoom-in zoom-out fit film music
-    export import settings save link tool-select tool-ripple tool-roll tool-slip)
+    export import settings save link bell tool-select tool-ripple tool-roll tool-slip)
 list(TRANSFORM MOVIX_ICONS PREPEND "icons/")
 list(TRANSFORM MOVIX_ICONS APPEND ".svg")
 
@@ -61,6 +62,9 @@ qt_add_qml_module(MovixStudio
         qml/MxSlider.qml
         qml/InfoRow.qml
         qml/Banner.qml
+        qml/Section.qml
+        qml/AiMenuItem.qml
+        qml/NoticesPanel.qml
         qml/TransportBar.qml
         qml/ViewerPanel.qml
         qml/MediaBin.qml

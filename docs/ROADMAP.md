@@ -733,6 +733,23 @@ Para probar la aplicación sin tocar los ajustes ni las copias del usuario: `MOV
 vinculado que no cabe se queda donde estaba; las pistas no se reordenan arrastrando; falta mover un clip
 entre sus vecinos sin dejar hueco (slide).
 
+## 0.11 — Interfaz
+
+- [x] Menú IA en cinco grupos (texto y subtítulos, voz y sonido, montaje, imagen y movimiento). Lo que no
+      se puede usar dice por qué: falta seleccionar un clip, la línea de tiempo está vacía o hay otra
+      tarea en curso
+- [x] Propiedades por secciones que se pliegan y se recuerdan, y pestaña «Audio» en los clips con imagen.
+      «Reparar video», «Pegar a un plano» y «Reiluminar» empiezan plegadas, salvo si están en uso
+- [x] Espacio de trabajo: se recuerdan la ventana, los paneles, la pestaña de la biblioteca, el mezclador,
+      el imán y la altura de las pistas («Ver → Altura de las pistas»). «Ver → Restablecer los paneles»
+      vuelve a lo inicial
+- [x] Avisos: historial de la sesión (campana, o «Ver → Avisos de esta sesión»), un error ya no lo tapa el
+      aviso siguiente, y la barra de tareas parpadea al terminar algo con la ventana detrás de otra
+- [x] Pruebas con etiquetas: `ctest -L ai`, `ctest -LE "ai|perf"`
+
+Límites: el historial no se guarda al cerrar; el espacio de trabajo se guarda al cerrar, así que un fallo
+pierde los cambios de esa sesión; el tamaño de la letra no se puede cambiar.
+
 ## F10 — IA de edición (en curso)
 
 - [x] Subtítulos dinámicos: la palabra que se dice se resalta con color, recuadro, karaoke,
