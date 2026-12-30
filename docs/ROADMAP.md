@@ -784,6 +784,9 @@ Detalle y orden en la [propuesta](PROPUESTA_F11.md).
       ocupó 5,4 GB de la RTX 3050. Límites: solo español; sin control de velocidad; Whisper Base no
       distingue una palabra corta cambiada; el modelo no se descarga desde el programa, se prepara con
       `scripts/preparar-voz-imitada.ps1` o se copia
+- [x] Corrección: la transcripción podía cerrar el proceso de IA con música, ruido o audios muy cortos.
+      whisper.cpp aborta si un segmento dura menos de 0,15 s; se corrige con un parche en
+      `cmake/vcpkg-ports/whisper-cpp` y una prueba que lo reproduce
 - [ ] Música, efectos de sonido, video y guion a video
 
 ## F10 — IA de edición (en curso)

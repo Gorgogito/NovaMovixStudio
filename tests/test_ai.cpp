@@ -324,6 +324,30 @@ TEST_CASE("Audio a 16 kHz mono para el reconocimiento", "[ai][speech]")
     CHECK_FALSE(ai::loadSpeechAudio("no-existe.wav", pcm, &error));
 }
 
+TEST_CASE("Transcripción de un audio cortísimo sin cerrar el proceso", "[ai][speech]")
+{
+    // whisper.cpp abortaba con segmentos de menos de 0,15 s (parche short-segment-dtw.diff).
+    const std::string model = modelFile("ggml-base.bin");
+    if (!std::filesystem::exists(model))
+        SKIP("Falta el modelo de prueba en " << MOVIX_TEST_MODELS_DIR);
+    std::vector<float> pcm;
+    REQUIRE(ai::loadSpeechAudio(dataPath("speech_es.flac"), pcm));
+    ai::TranscribeOptions options;
+    options.language = "es";
+    for (const double start : {1.0, 2.0, 3.0, 5.0}) {
+        const auto first = pcm.begin() + std::ptrdiff_t(start * ai::kSpeechSampleRate);
+        const std::vector<float> clip(first, first + std::ptrdiff_t(0.12 * ai::kSpeechSampleRate));
+        Transcript t;
+        std::string error;
+        INFO("desde " << start << " s: " << error);
+        CHECK(ai::transcribe(model, clip, options, t, &error));
+        for (const TranscriptWord& w : t.words) {
+            CHECK(w.start == 0);
+            CHECK(w.end >= w.start);
+        }
+    }
+}
+
 TEST_CASE("Whisper transcribe la voz con tiempos por palabra", "[ai][speech][whisper]")
 {
     const std::string model = modelFile("ggml-base.bin");
