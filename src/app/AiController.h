@@ -6,6 +6,7 @@
 #include "ai/ImageServer.h"
 #include "ai/ModelDownloader.h"
 #include "ai/MusicEngine.h"
+#include "ai/SoundEngine.h"
 #include "ai/Spelling.h"
 #include "core/Project.h"
 #include "core/Transcript.h"
@@ -55,6 +56,8 @@ class AiController : public QObject {
     // Las últimas creadas: [{url, seed, added}].
     Q_PROPERTY(QVariantList generatedImages READ generatedImages NOTIFY generatedImagesChanged)
     Q_PROPERTY(QVariantList generatedMusic READ generatedMusic NOTIFY generatedMusicChanged)
+    Q_PROPERTY(QVariantList generatedSounds READ generatedSounds NOTIFY generatedSoundsChanged)
+    Q_PROPERTY(QString soundPrompt READ soundPrompt NOTIFY soundPromptChanged)
 
 public:
     explicit AiController(QObject* parent = nullptr);
@@ -157,6 +160,13 @@ public:
     // Copia la propuesta junto al proyecto y la pone en el cabezal, en una pista de audio libre.
     Q_INVOKABLE bool addGeneratedMusic(int index);
 
+    // Efectos de sonido con MOSS-SoundEffect v2, con el mismo recorrido que la música.
+    QVariantList generatedSounds() const;
+    QString soundPrompt() const { return m_soundRequest.description; } // lo último que se pidió, en inglés
+    // {text, english: ya está en inglés, seconds, count, steps}. Termina con soundsCreated().
+    Q_INVOKABLE void createSounds(const QVariantMap& options);
+    Q_INVOKABLE bool addGeneratedSound(int index);
+
     // Traduce la pista de subtítulos (ver exportSrt) a una pista nueva con los mismos tiempos.
     Q_INVOKABLE void translateSubtitles(const QString& from, const QString& to);
     // Separa la voz del resto del audio del clip seleccionado en dos pistas nuevas.
@@ -229,13 +239,16 @@ signals:
     void imagesCreated();
     void generatedMusicChanged();
     void musicCreated();
+    void generatedSoundsChanged();
+    void soundPromptChanged();
+    void soundsCreated();
     void errorOccurred(const QString& message);
     void notice(const QString& message);
 
 private:
     enum class Task {
         None, Download, Transcribe, Silences, Duck, Beats, Scenes, Speak, Translate, Separate, Matte, Upscale, SlowMotion, Track,
-        Reframe, Faces, Erase, Depth, Plane, Tags, Images, Reserved, Learn, Music
+        Reframe, Faces, Erase, Depth, Plane, Tags, Images, Reserved, Learn, Music, Sound
     };
     // Clip sobre el que se analiza (pulsos, escenas) y cómo se lleva su tiempo a la línea de tiempo.
     struct ClipContext {
@@ -305,7 +318,7 @@ private:
     std::unique_ptr<QTemporaryDir> m_pictureDir; // hasta que se eligen; se borra al cerrar
     int m_pictureCount = 0;
 
-    // Crear música
+    // Crear música y efectos de sonido
     struct Tune {
         QString path;
         double seconds = 0;
@@ -313,10 +326,21 @@ private:
     };
     movix::ai::MusicEngine m_music;
     movix::ai::MusicRequest m_musicRequest;
-    std::vector<Tune> m_tunes;
+    movix::ai::SoundEngine m_sound;
+    movix::ai::SoundRequest m_soundRequest;
+    std::vector<Tune> m_tunes, m_sounds;
     std::unique_ptr<QTemporaryDir> m_tuneDir; // hasta que se eligen; se borra al cerrar
+    QString tuneFolder();
+    static QVariantList tuneList(const std::vector<Tune>& tunes);
+    // Lo creado sustituye a las propuestas anteriores. Devuelve los archivos viejos, para borrarlos cuando
+    // la interfaz los suelte; vacío y con la tarea fallida si no se pudo leer nada.
+    bool takeTunes(const QStringList& files, std::vector<Tune>& tunes, QStringList& old);
+    bool addTune(std::vector<Tune>& tunes, int index, const QString& action, const QString& track);
+    QJsonObject toEnglish(const QString& text, QStringList& models) const;
     void startMusic();
     void onMusic(const QStringList& files);
+    void startSounds();
+    void onSounds(const QStringList& files);
 
     // Tarea en curso
     QStringList m_downloads;        // modelos pendientes de descargar

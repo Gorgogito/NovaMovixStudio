@@ -43,16 +43,7 @@ Dialog {
     width: Math.min(760, parent ? parent.width - 40 : 760)
     closePolicy: Popup.CloseOnEscape
     onAboutToShow: if (ai.generatedMusic.length === 0 && projectSeconds >= secondsBox.from) secondsBox.value = Math.min(secondsBox.to, Math.ceil(projectSeconds))
-    onClosed: preview.stop()
-
-    AudioPreview { id: preview; onErrorOccurred: message => dlg.ai.errorOccurred(message) }
-    Connections {
-        target: dlg.ai
-        function onGeneratedMusicChanged() {
-            if (preview.source.toString() !== "" && !dlg.ai.generatedMusic.some(t => t.url.toString() === preview.source.toString()))
-                preview.stop()
-        }
-    }
+    onClosed: proposals.stop()
 
     footer: DialogButtonBox {
         Button {
@@ -61,7 +52,7 @@ Dialog {
             enabled: !dlg.ai.busy && (dlg.prompt !== "" || detailsArea.text.trim() !== "")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: {
-                preview.stop()
+                proposals.stop()
                 dlg.ai.createMusic({ style: dlg.prompt, details: detailsArea.text, seconds: secondsBox.value, count: countBox.value })
             }
         }
@@ -133,50 +124,13 @@ Dialog {
             Button { text: qsTr("Cancelar"); flat: true; onClicked: dlg.ai.cancel() }
         }
 
-        Repeater {
-            model: dlg.ai.generatedMusic
-            delegate: Rectangle {
-                id: tune
-                required property int index
-                required property var modelData
-                readonly property bool playing: preview.source.toString() === modelData.url.toString()
-                Layout.fillWidth: true
-                implicitHeight: 52
-                radius: Theme.radius
-                color: Theme.surfaceRaised
-                border.color: playing ? Theme.accent : Theme.border
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 10
-                    IconButton {
-                        iconName: tune.playing ? "pause" : "play"
-                        tip: tune.playing ? qsTr("Parar") : qsTr("Escuchar")
-                        onClicked: {
-                            if (tune.playing) {
-                                preview.stop()
-                            } else {
-                                dlg.project.player.pause()
-                                preview.play(tune.modelData.url)
-                            }
-                        }
-                    }
-                    Label { text: qsTr("Propuesta %1").arg(tune.index + 1) }
-                    Slider {
-                        Layout.fillWidth: true
-                        enabled: tune.playing
-                        value: tune.playing ? preview.position : 0
-                        onMoved: preview.seek(value)
-                        Accessible.name: qsTr("Posición")
-                    }
-                    Label { text: dlg.clock(tune.modelData.seconds); color: Theme.textMuted }
-                    Button {
-                        text: tune.modelData.added ? qsTr("Añadida") : qsTr("Añadir en el cabezal")
-                        enabled: !tune.modelData.added
-                        onClicked: dlg.ai.addGeneratedMusic(tune.index)
-                    }
-                }
-            }
+        AudioProposals {
+            id: proposals
+            ai: dlg.ai
+            project: dlg.project
+            tunes: dlg.ai.generatedMusic
+            addedText: qsTr("Añadida")
+            onAddRequested: index => dlg.ai.addGeneratedMusic(index)
         }
 
         AceMusicLink { phrase: qsTr("Música creada con %1 v1 Flash.") }

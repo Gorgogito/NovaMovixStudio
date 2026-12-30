@@ -28,6 +28,7 @@ enum class ModelTask {
     Dictionary,    // corrección ortográfica: diccionarios Hunspell de LibreOffice
     SkinParsing,   // piel de la cara píxel a píxel para el retoque: BiSeNet (ONNX)
     Music,         // crear música: ACE Music v1 Flash (acemusic.cpp)
+    Sound,         // crear efectos de sonido: MOSS-SoundEffect v2 (audio.cpp)
     Tagging,       // etiquetas por el contenido de la imagen: CLIP ViT-B/32 (ONNX)
 };
 
@@ -61,6 +62,7 @@ QString speechModel();
 QString mexicanVoiceModel(); // voz de Piper
 QString cloneModel();        // voz imitada; no se descarga (ver ModelInfo::downloadable)
 QString musicModel();
+QString soundModel();
 QString separationModel();
 QString portraitMatteModel();
 QString generalMatteModel();

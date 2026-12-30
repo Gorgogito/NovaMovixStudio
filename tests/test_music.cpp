@@ -1,9 +1,12 @@
-// Crear música con ACE Music v1 Flash. El caso completo usa el modelo real (6 GB, no se descarga solo).
+// Crear música con ACE Music v1 Flash y efectos de sonido con MOSS-SoundEffect v2. Los casos completos usan
+// los modelos reales (6 y 4 GB, no se descargan solos).
 #include "AiController.h"
 #include "AudioPreview.h"
 #include "ProjectController.h"
 #include "ai/ModelCatalog.h"
 #include "ai/MusicEngine.h"
+#include "ai/SoundEngine.h"
+#include "ai/Speech.h"
 #include "ai/Tts.h"
 
 #include <catch2/catch_approx.hpp>
@@ -14,8 +17,10 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <vector>
 
 using namespace movix;
@@ -152,4 +157,121 @@ TEST_CASE("Aplicación: crear música, elegirla y añadirla", "[ai][app][music]"
     CHECK(QDir(dir.filePath("viaje - IA")).entryList({"musica-*.wav"}).size() == 1);
     CHECK(ai.generatedMusic()[1].toMap()["added"].toBool());
     CHECK(errors.size() == 1);
+}
+
+TEST_CASE("Sonidos: retoque de lo que crea el modelo", "[music]")
+{
+    const auto energy = [](const std::vector<float>& v) {
+        double sum = 0;
+        for (size_t i = v.size() / 4; i < v.size() * 3 / 4; ++i)
+            sum += double(v[i]) * v[i];
+        return std::sqrt(sum / double(v.size() / 2));
+    };
+    const auto wave = [](double hz, float level) {
+        std::vector<float> v(48000);
+        for (size_t i = 0; i < v.size(); ++i)
+            v[i] = level * float(std::sin(2 * 3.14159265358979 * hz * double(i) / 48000));
+        return v;
+    };
+    // Un tono pasado de volumen baja a -3 dB, con los bordes suaves.
+    std::vector<float> loud = wave(440, 3.0f);
+    REQUIRE(ai::polishSound(loud, 48000));
+    CHECK(*std::max_element(loud.begin(), loud.end()) == Catch::Approx(0.708).margin(0.002));
+    CHECK(std::abs(loud.front()) < 1e-3f);
+    CHECK(std::abs(loud.back()) < 1e-3f);
+    // Los graves que no se oyen desaparecen y ya no deciden el volumen.
+    std::vector<float> rumble = wave(8, 0.9f);
+    const std::vector<float> tone = wave(1000, 0.1f);
+    for (size_t i = 0; i < rumble.size(); ++i)
+        rumble[i] += tone[i];
+    REQUIRE(ai::polishSound(rumble, 48000));
+    CHECK(energy(rumble) > 0.2); // con los graves se quedaría en 0,05
+    // Lo muy flojo no se sube más de 18 dB, y lo que no es sonido se rechaza.
+    std::vector<float> faint = wave(1000, 0.01f);
+    REQUIRE(ai::polishSound(faint, 48000));
+    CHECK(*std::max_element(faint.begin(), faint.end()) == Catch::Approx(0.08).margin(0.002));
+    std::vector<float> silence(48000, 0.0f), broken(48000, std::numeric_limits<float>::quiet_NaN()), none;
+    CHECK_FALSE(ai::polishSound(silence, 48000));
+    CHECK_FALSE(ai::polishSound(broken, 48000));
+    CHECK_FALSE(ai::polishSound(none, 48000));
+}
+
+TEST_CASE("Sonidos: catálogo y fallos del programa", "[music]")
+{
+    const ai::ModelInfo* model = ai::findModel(ai::soundModel());
+    REQUIRE(model);
+    CHECK(model->downloadable());
+    QTemporaryDir empty, out;
+    const ModelsDir guard(empty.path());
+    ai::SoundEngine engine;
+    QSignalSpy failed(&engine, &ai::SoundEngine::failed), finished(&engine, &ai::SoundEngine::finished);
+    engine.generate({.description = "door", .seconds = 2}, out.path());
+    CHECK(engine.busy());
+    REQUIRE(QTest::qWaitFor([&] { return !engine.busy(); }, 30000));
+    REQUIRE(failed.size() == 1);
+    CHECK(failed[0][0].toString().contains("otra descripción")); // el programa arrancó
+    CHECK(finished.isEmpty());
+    CHECK(QDir(out.path()).isEmpty());
+}
+
+TEST_CASE("Aplicación: crear efectos de sonido y añadirlos", "[ai][app][music]")
+{
+    const fs::path real = fs::path(MOVIX_TEST_MODELS_DIR) / "moss-soundeffect-v2" / "sound.gguf";
+    if (!fs::exists(real))
+        SKIP("Falta el modelo de efectos de sonido en " << MOVIX_TEST_MODELS_DIR);
+    QTemporaryDir models(QString::fromUtf8(MOVIX_TEST_MODELS_DIR "/sonido ñ XXXXXX")); // ruta con acentos
+    for (const char* name : {"moss-soundeffect-v2", "opus-mt-es-en"}) {
+        const fs::path to = fs::path(models.path().toStdU16String()) / name;
+        fs::create_directories(to);
+        for (const auto& f : fs::directory_iterator(fs::path(MOVIX_TEST_MODELS_DIR) / name))
+            fs::create_hard_link(f.path(), to / f.path().filename());
+    }
+    const ModelsDir guard(models.path());
+    QTemporaryDir dir;
+    ProjectController project;
+    project.newProject();
+    REQUIRE(project.saveAs(QUrl::fromLocalFile(dir.filePath("corto.mxproj"))));
+    AiController ai;
+    ai.setProject(&project);
+    QSignalSpy errors(&ai, &AiController::errorOccurred), created(&ai, &AiController::soundsCreated);
+
+    ai.createSounds({{"text", "  "}});
+    CHECK(errors.size() == 1);
+    CHECK_FALSE(ai.busy());
+
+    // Pocos pasos: aquí importa el recorrido, no la calidad.
+    ai.createSounds({{"text", QString::fromUtf8("Un perro grande ladra tres veces")}, {"seconds", 2}, {"count", 2}, {"steps", 10}});
+    CHECK(QTest::qWaitFor([&] { return ai.progress() > 0.1; }, 180000));
+    CHECK(ai.progress() < 0.6); // cuenta los pasos de las dos propuestas
+    REQUIRE(QTest::qWaitFor([&] { return !ai.busy(); }, 240000));
+    INFO(errors.last().at(0).toString().toStdString());
+    REQUIRE(created.size() == 1);
+    CHECK(ai.soundPrompt().contains("dog"));
+    REQUIRE(ai.generatedSounds().size() == 2);
+    for (const QVariant& s : ai.generatedSounds())
+        CHECK(s.toMap()["seconds"].toDouble() == Catch::Approx(2).margin(0.05));
+
+    // Ni ruido (lo que da el modelo con la extensión de NVIDIA que se desactiva) ni silencio.
+    std::vector<float> pcm;
+    std::string error;
+    REQUIRE(ai::loadSpeechAudio(ai.generatedSounds()[0].toMap()["url"].toUrl().toLocalFile().toStdString(), pcm, &error));
+    double sum = 0;
+    for (const float v : pcm)
+        sum += double(v) * v;
+    const double rms = std::sqrt(sum / double(pcm.size()));
+    CHECK(rms > 0.005);
+    CHECK(rms < 0.35);
+
+    CHECK(ai.addGeneratedSound(0));
+    CHECK_FALSE(ai.addGeneratedSound(0));
+    REQUIRE(project.project().media.size() == 1);
+    CHECK(QDir(dir.filePath("corto - IA")).entryList({"sonido-*.wav"}).size() == 1);
+    CHECK(errors.size() == 1);
+
+    // Cancelar deja las propuestas anteriores.
+    ai.createSounds({{"text", "thunder"}, {"english", true}, {"seconds", 2}});
+    CHECK(QTest::qWaitFor([&] { return ai.progress() > 0.05; }, 180000));
+    ai.cancel();
+    CHECK_FALSE(ai.busy());
+    CHECK(ai.generatedSounds().size() == 2);
 }

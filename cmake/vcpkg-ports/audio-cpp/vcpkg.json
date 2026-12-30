@@ -1,0 +1,15 @@
+{
+  "name": "audio-cpp",
+  "version": "0.9.9",
+  "description": "MOSS-SoundEffect v2 (crear efectos de sonido) sobre ggml, como programa independiente",
+  "homepage": "https://github.com/0xShug0/audio.cpp",
+  "license": "Apache-2.0",
+  "dependencies": [
+    { "name": "glslang", "host": true },
+    { "name": "shaderc", "host": true },
+    "spirv-headers",
+    { "name": "vcpkg-cmake", "host": true },
+    "vulkan-headers",
+    "vulkan-loader"
+  ]
+}

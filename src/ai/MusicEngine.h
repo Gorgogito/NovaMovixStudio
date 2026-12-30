@@ -1,13 +1,8 @@
 #pragma once
 
-#include <QObject>
-#include <QProcess>
-#include <QString>
-#include <QStringList>
+#include "ai/ToolEngine.h"
 
-#include <memory>
-
-class QTemporaryDir;
+#include <optional>
 
 namespace movix::ai {
 
@@ -39,35 +34,22 @@ private:
 };
 
 // Crea música instrumental con ACE Music v1 Flash. Lo ejecuta un programa aparte (movix-music, de
-// acemusic.cpp), que carga los modelos de uno en uno y libera la tarjeta gráfica al terminar. Un
-// encargo cada vez.
-class MusicEngine : public QObject {
+// acemusic.cpp), que carga los modelos de uno en uno y libera la tarjeta gráfica al terminar.
+class MusicEngine : public ToolEngine {
     Q_OBJECT
 public:
     explicit MusicEngine(QObject* parent = nullptr);
-    ~MusicEngine() override;
 
     // Las pistas (.wav) quedan en `folder`. Termina con finished() o failed().
     void generate(const MusicRequest& request, const QString& folder);
-    bool busy() const { return m_process != nullptr; }
-    void cancel(); // sin señal
 
-signals:
-    void progress(double value);
-    void finished(const QStringList& files);
-    void failed(const QString& message);
+protected:
+    double read(const QString& line) override { return m_progress->read(line); }
+    QStringList results(const QTemporaryDir& work) const override;
+    QString message(bool started, bool noMemory) const override;
 
 private:
-    void onOutput();
-    void onEnded(bool ok);
-    void clear();
-
-    QProcess* m_process = nullptr;
-    std::unique_ptr<QTemporaryDir> m_work;
-    std::unique_ptr<MusicProgress> m_progress;
-    QString m_folder;
-    QString m_log; // final de la salida, para explicar un fallo
-    QByteArray m_line;
+    std::optional<MusicProgress> m_progress;
 };
 
 } // namespace movix::ai

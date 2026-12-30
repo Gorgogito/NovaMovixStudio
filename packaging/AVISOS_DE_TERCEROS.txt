@@ -15,6 +15,7 @@ ONNX Runtime                       1.31.0       MIT                     onnxrunt
 ONNX Runtime WebGPU (incluye Dawn) 0.4.0        MIT / BSD-3-Clause      onnxruntime-webgpu
 whisper.cpp                        1.8.6        MIT                     whisper-cpp
 acemusic.cpp (con ggml, yyjson y minimp3)  53bc029  MIT / CC0        acemusic-cpp
+audio.cpp (con ggml, SentencePiece y otros) 0.9.9  Apache-2.0 / MIT / BSD-2-Clause  audio-cpp
 chatterbox.cpp                     23b9467      MIT                     chatterbox-cpp
 ggml                               0.26.0       MIT                     ggml
 OpenColorIO                        2.6.0        BSD-3-Clause            opencolorio
@@ -75,6 +76,10 @@ Modelo de música ACE Music v1 Flash (https://acemusic.ai), de TimeDomain, Inc.,
 Serveurperso (huggingface.co/Serveurperso/ACE-Music-V1-Flash-GGUF). ACE Music v1 Flash is licensed under the
 ACE Music v1 Flash Community License Agreement, Copyright © 2026 TimeDomain, Inc. All Rights Reserved.
 Licencia: huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE
+
+Modelo de efectos de sonido MOSS-SoundEffect v2.0 (huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0), de OpenMOSS y
+MOSS AI, licencia Apache-2.0, en formato GGUF convertido por audio.cpp (huggingface.co/audio-cpp/audio.cpp-gguf).
+Incluye el codificador de texto Qwen3-1.7B, de Alibaba Cloud, Apache-2.0.
 
 Detector de caras YuNet (OpenCV Zoo, models/face_detection_yunet), licencia MIT,
 Copyright (c) 2020 Shiqi Yu <shiqi.yu@gmail.com>. Entrenado con el conjunto de datos WIDER Face.

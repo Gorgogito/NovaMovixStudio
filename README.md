@@ -20,6 +20,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
   comprueba cada frase para que no falten palabras. También hay una voz mexicana.
 - **Crear música**: elige un estilo, la duración y escucha las propuestas. Usa el modelo
   [ACE Music](https://acemusic.ai) v1 Flash en tu computadora (6 GB de descarga, con su propia licencia).
+- **Crear efectos de sonido** escribiendo lo que quieres oír (MOSS-SoundEffect v2, 4 GB de descarga).
 
 **Novedades de la 0.11.0** (reúne la 0.9.1 y la 0.10, que no se publicaron)
 - Corregido: los **atajos de teclado** configurables no respondían.

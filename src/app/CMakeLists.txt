@@ -114,6 +114,8 @@ qt_add_qml_module(MovixStudio
         qml/NewVoiceDialog.qml
         qml/ImagesDialog.qml
         qml/MusicDialog.qml
+        qml/SoundDialog.qml
+        qml/AudioProposals.qml
         qml/AceMusicLink.qml
         qml/AssistantPanel.qml
         qml/TranslateDialog.qml

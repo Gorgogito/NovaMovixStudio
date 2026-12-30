@@ -794,7 +794,12 @@ Detalle y orden en la [propuesta](PROPUESTA_F11.md).
       acemusic.cpp) con su propio ggml. En la RTX 3050: 60 s de música en unos 50 s y 4 min en 3,5 min, con
       hasta 3,8 GB. Límites: no respeta siempre los detalles; sin letra ni voz; el modelo son 6 GB y su
       licencia pide mostrar «ACE Music» con enlace
-- [ ] Efectos de sonido, video y guion a video
+- [x] Efectos de sonido («IA → Voz y sonido → Crear efecto de sonido…»): de 1 a 30 s, con MOSS-SoundEffect v2
+      (Apache 2.0), elegido a ciegas entre tres ([docs/ELECCION_EFECTOS_DE_SONIDO.md](ELECCION_EFECTOS_DE_SONIDO.md)).
+      La descripción en español se traduce al inglés y la ventana enseña la traducción; de 1 a 3 propuestas para
+      escuchar antes de añadirlas. Lo ejecuta `movix-sound` (de audio.cpp). En la RTX 3050: de 35 a 80 s por
+      sonido, dure lo que dure, con 5,4 GB. Límites: mono; una traducción mala da otro sonido; el modelo son 4 GB
+- [ ] Video y guion a video
 
 ## F10 — IA de edición (en curso)
 

@@ -1,7 +1,7 @@
 # Propuesta de la F11 · IA generativa
 
-30-12-2026 · Hechos el turno de la GPU, las imágenes, el asistente, las voces y la música; su estado está en la
-[hoja de ruta](ROADMAP.md). El resto es un borrador para decidir. No se ha descargado ningún modelo.
+30-12-2026 · Hechos el turno de la GPU, las imágenes, el asistente, las voces, la música y los efectos de sonido; su estado está en la
+[hoja de ruta](ROADMAP.md). El resto es un borrador para decidir.
 
 Reglas ya acordadas: solo modelos locales o servicios gratuitos, y avisar de las condiciones de uso
 antes de añadir un modelo.
@@ -74,6 +74,9 @@ sin que lo pidas.
 |---|---|
 | **Stable Audio 3 Small SFX** (el candidato; hasta 2 minutos) | Licencia de la comunidad de Stability: gratis para uso personal, y comercial con ingresos menores a 1 millón de dólares al año. Exige cuenta y aceptar los términos en Hugging Face, así que lo descargarías tú |
 | Woosh (Sony), MMAudio, AudioGen | Pesos **solo para uso no comercial** (CC-BY-NC) |
+
+**Actualizado el 30-12-2026:** hay dos opciones más, con Apache 2.0. Ver
+[ELECCION_EFECTOS_DE_SONIDO.md](ELECCION_EFECTOS_DE_SONIDO.md).
 
 Alternativa sin modelo: buscar en bibliotecas libres (Freesound); sus condiciones están sin confirmar.
 

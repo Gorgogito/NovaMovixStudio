@@ -21,7 +21,9 @@ add_library(movix_ai STATIC
     AiWorkerClient.h AiWorkerClient.cpp
     ImageServer.h ImageServer.cpp
     ChatServer.h ChatServer.cpp
+    ToolEngine.h ToolEngine.cpp
     MusicEngine.h MusicEngine.cpp
+    SoundEngine.h SoundEngine.cpp
     GpuMemory.h GpuMemory.cpp
     Speech.h Speech.cpp
     Scenes.h Scenes.cpp

@@ -539,6 +539,7 @@ ApplicationWindow {
                 title: qsTr("&Voz y sonido")
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Te&xto a voz…"); onTriggered: ttsDialog.open() }
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Crear &música…"); onTriggered: musicDialog.open() }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Crear &efecto de sonido…"); onTriggered: soundDialog.open() }
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Eliminar si&lencios…"); needsContent: true; onTriggered: silenceDialog.open() }
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Separar &voz y música"); needsClip: true; onTriggered: ai.separateVoice() }
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Ate&nuar la música bajo la voz…"); needsClip: true; onTriggered: duckDialog.open() }
@@ -947,6 +948,7 @@ ApplicationWindow {
     Connections { target: ai; function onVoiceLearned(id) { ttsDialog.chooseVoice(id); ttsDialog.open() } }
     ImagesDialog { id: imagesDialog; ai: ai; project: project }
     MusicDialog { id: musicDialog; ai: ai; project: project }
+    SoundDialog { id: soundDialog; ai: ai; project: project }
     AssistantController {
         id: assistant
         project: project

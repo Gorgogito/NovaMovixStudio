@@ -209,6 +209,19 @@ const std::vector<ModelInfo>& modelCatalog()
         };
         list.push_back(music);
 
+        ModelInfo sound;
+        sound.id = QStringLiteral("moss-soundeffect-v2");
+        sound.task = ModelTask::Sound;
+        sound.name = QStringLiteral("MOSS-SoundEffect v2");
+        sound.description = QCoreApplication::translate("ModelCatalog", "Crea efectos de sonido a partir de una descripción.");
+        sound.license = QStringLiteral("Apache-2.0");
+        sound.folder = sound.id;
+        sound.files = {file("sound.gguf",
+                            QStringLiteral("https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/0dc9c9307387635eb7731ae879671026c6994824/"
+                                           "MOSS-SoundEffect-v2-GGUF/moss-soundeffect-v2-q8_0.gguf"),
+                            "99feab80176e5fdd178aa005fa5e4079f8f6a8c45e576b8c4b48f26981ce63a1", 4001175520)};
+        list.push_back(sound);
+
         ModelInfo demucs;
         demucs.id = QStringLiteral("htdemucs");
         demucs.task = ModelTask::Separation;
@@ -405,6 +418,11 @@ QString cloneModel()
 QString musicModel()
 {
     return QStringLiteral("ace-music-v1-flash");
+}
+
+QString soundModel()
+{
+    return QStringLiteral("moss-soundeffect-v2");
 }
 
 QString separationModel()
