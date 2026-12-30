@@ -29,6 +29,15 @@ $steps = @(
 if ($Test) { $steps += "ctest --preset $Preset" }
 if ($Package) { $steps += "cd build\$Preset && cpack -C $(if ($Preset -eq 'debug') { 'Debug' } else { 'RelWithDebInfo' })" }
 
-$cmd = "`"$vcvars`" >nul && cd /d `"$root`" && " + ($steps -join ' && ')
+# El compilador en español anuncia cada cabecera con «Nota: inclusión del archivo:». Ninja solo la reconoce si
+# todos usan la misma codificación; si no, cambiar una cabecera no recompila lo que depende de ella.
+$cmd = "chcp 65001 >nul && `"$vcvars`" >nul && cd /d `"$root`" && " + ($steps -join ' && ')
 cmd /c $cmd
 if ($LASTEXITCODE -ne 0) { throw "La compilación falló (código $LASTEXITCODE)." }
+
+$build = Join-Path $root "build\$Preset"
+$ninja = (Select-String -Path (Join-Path $build 'CMakeCache.txt') -Pattern '^CMAKE_MAKE_PROGRAM:FILEPATH=(.+)$').Matches[0].Groups[1].Value
+$blind = @(& $ninja -C $build -t deps | Select-String -Pattern '^(?!.*(/qrc_|mocs_compilation))(\S+\.cpp\.obj): #deps 0,').Count
+if ($blind -gt 0) {
+    Write-Warning "$blind archivos se compilaron sin registrar sus cabeceras: no se rehacen al cambiarlas. Usa -Clean para rehacerlo todo."
+}
