@@ -5,11 +5,21 @@ Antes **MovixStudio** (las versiones publicadas hasta la 0.4.0 llevan ese nombre
 Editor de video de escritorio **libre y de código abierto** (GPLv3): sin suscripciones, sin marcas
 de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, sin servicios de pago.
 
-> **Versión 0.9.0** — fases F8 (efectos, títulos y elementos), F9 e inicio de la F10 (IA de edición) del
-> [plan](docs/COMPARATIVA_FILMORA.md) para igualar a Filmora. IA local con aceleración por GPU
+> **Versión 0.11.0** — protección del trabajo, edición diaria e interfaz, sobre las fases F8, F9 e inicio
+> de la F10 (IA de edición) del [plan](docs/COMPARATIVA_FILMORA.md) para igualar a Filmora. IA local con aceleración por GPU
 > 100 % libre (Vulkan/WebGPU). Descargas en
 > [Releases](https://github.com/Gorgogito/NovaMovixStudio/releases); consulta la
 > [hoja de ruta](docs/ROADMAP.md).
+
+**Novedades de la 0.11.0** (reúne la 0.9.1 y la 0.10, que no se publicaron)
+- Corregido: los **atajos de teclado** configurables no respondían.
+- **Exportar un tramo** marcado con `I` y `O`, o solo los clips seleccionados.
+- **Recortes** sin dejar hueco, moviendo el corte o deslizando el contenido; **video y audio
+  vinculados** al separarlos; pistas con nombre y orden propios; `J` / `K` / `L` hasta 8×.
+- **Trabajo protegido**: autoguardado por ventana con varias copias, versiones anteriores del proyecto,
+  búsqueda de los archivos que faltan y registro de errores. Lista de proyectos recientes.
+- **Interfaz**: menú IA por grupos, propiedades en secciones que se pliegan, historial de avisos, altura
+  de las pistas a elegir, y la ventana y los paneles vuelven como se dejaron.
 
 **Novedades de la 0.9.0**
 - **Grabación** de pantalla (entera, región o ventana), cámara, micrófono y audio del sistema,
