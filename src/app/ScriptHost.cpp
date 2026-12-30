@@ -1,7 +1,9 @@
 #include "ScriptHost.h"
 
+#include "core/ClipEffects.h"
 #include "core/Edits.h"
 
+#include <QColor>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -70,14 +72,36 @@ std::vector<ScriptInfo> listScripts(const QString& userDir)
 
 // --- Ejecución ---
 
-ScriptResult runScript(const QString& code, Project& project, FramePos playhead, const std::vector<Id>& selection, int timeoutMs)
+namespace {
+
+QString assistantHelpers()
+{
+    QFile f(QStringLiteral(":/asistente/ayudas.js"));
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+}
+
+// Con `assistant`, el código ve las funciones de ayudas.js en lugar de `movix`.
+ScriptResult run(const QString& code, Project& project, FramePos playhead, const std::vector<Id>& selection, int timeoutMs,
+                 AssistantResult* assistant)
 {
     ScriptResult result;
     QJSEngine engine;
     engine.installExtensions(QJSEngine::ConsoleExtension); // console.log → registro de Qt
     ScriptApi api(project, playhead, selection);
-    engine.globalObject().setProperty(QStringLiteral("movix"), engine.newQObject(&api));
     QJSEngine::setObjectOwnership(&api, QJSEngine::CppOwnership);
+    QJSValue out = engine.newObject();
+    if (assistant) {
+        for (const char* key : {"steps", "say", "after"})
+            out.setProperty(QLatin1String(key), engine.newArray());
+        const QJSValue setup = engine.evaluate(assistantHelpers(), QStringLiteral("ayudas.js"));
+        const QJSValue ready = setup.isCallable() ? setup.call({engine.newQObject(&api), out, engine.globalObject()}) : setup;
+        if (!setup.isCallable() || ready.isError()) {
+            result.error = QStringLiteral("ayudas.js: ") + ready.toString();
+            return result;
+        }
+    } else {
+        engine.globalObject().setProperty(QStringLiteral("movix"), engine.newQObject(&api));
+    }
 
     // Vigilante: un bucle infinito no debe colgar el editor.
     std::mutex mutex;
@@ -99,6 +123,13 @@ ScriptResult runScript(const QString& code, Project& project, FramePos playhead,
     watchdog.join();
 
     result.log = api.logLines();
+    if (assistant) {
+        assistant->steps = out.property(QStringLiteral("steps")).toVariant().toStringList();
+        assistant->say = out.property(QStringLiteral("say")).toVariant().toStringList();
+        assistant->after = out.property(QStringLiteral("after")).toVariant().toStringList();
+        if (!value.isError() && value.isString())
+            result.log = {value.toString()}; // el resultado del programa (describeForAssistant)
+    }
     if (timedOut) {
         result.error = QCoreApplication::translate("ScriptHost", "El script tardó más de %1 s y se detuvo.").arg(timeoutMs / 1000.0);
         return result;
@@ -110,6 +141,29 @@ ScriptResult runScript(const QString& code, Project& project, FramePos playhead,
     result.ok = true;
     result.changed = api.changed();
     return result;
+}
+
+} // namespace
+
+ScriptResult runScript(const QString& code, Project& project, FramePos playhead, const std::vector<Id>& selection, int timeoutMs)
+{
+    return run(code, project, playhead, selection, timeoutMs, nullptr);
+}
+
+AssistantResult runAssistant(const QString& code, Project& project, FramePos playhead, const std::vector<Id>& selection, int timeoutMs)
+{
+    AssistantResult result;
+    // En su propio bloque: el código puede declarar nombres como los de las funciones (`const color = …`).
+    result.script = run(QStringLiteral("\"use strict\";{") + code + QStringLiteral("\n}"), project, playhead, selection, timeoutMs, &result);
+    return result;
+}
+
+QString describeForAssistant(const Project& project, FramePos playhead, const std::vector<Id>& selection)
+{
+    Project copy = project;
+    AssistantResult out;
+    const ScriptResult r = run(QStringLiteral("describe()"), copy, playhead, selection, 5000, &out);
+    return r.ok && !r.log.isEmpty() ? r.log.first() : QString();
 }
 
 // --- API ---
@@ -137,6 +191,8 @@ QVariantMap ScriptApi::clipMap(const Clip& c, const Track& t) const
         {"sourceIn", double(c.sourceIn) / double(kUsPerSecond)},
         {"isTitle", c.title.has_value()},
         {"isCompound", c.isCompound()},
+        {"isStill", m && m->isStill},
+        {"graded", !c.color.isIdentity()},
         {"volume", c.volume.value},
         {"opacity", c.transform.opacity.value},
     };
@@ -188,6 +244,7 @@ QVariantList ScriptApi::media() const
                                {"name", QString::fromStdString(m.name)},
                                {"path", QString::fromStdString(m.path)},
                                {"duration", double(m.duration) / double(kUsPerSecond)},
+                               {"isStill", m.isStill},
                                {"hasVideo", m.hasVideo},
                                {"hasAudio", m.hasAudio}});
     return out;
@@ -321,6 +378,171 @@ bool ScriptApi::set(double clipId, const QString& property, const QVariant& valu
         return mark(edit::setTitleStyle(m_p, id, style));
     }
     return false;
+}
+
+Clip* ScriptApi::editable(double clipId)
+{
+    const auto loc = m_p.locateClip(Id(clipId));
+    return loc.track && !loc.track->locked ? loc.clip() : nullptr;
+}
+
+double ScriptApi::trimRipple(double clipId, const QString& edge, double frame)
+{
+    const auto applied = edit::trimClips(m_p, Id(clipId), edge == QLatin1String("start") ? edit::Edge::Start : edit::Edge::End, FramePos(frame),
+                                         edit::TrimMode::Ripple, true);
+    mark(applied.has_value());
+    return applied ? double(*applied) : -1;
+}
+
+QVariantList ScriptApi::linked(const QVariant& clipIds) const
+{
+    QVariantList out;
+    for (Id id : edit::withLinked(m_p, toIds(clipIds)))
+        out.append(double(id));
+    return out;
+}
+
+QVariantList ScriptApi::copy(const QVariant& clipIds, double frame)
+{
+    QVariantList out;
+    for (Id id : edit::pasteClips(m_p, edit::copyClips(m_p, toIds(clipIds)), FramePos(frame)))
+        out.append(double(id));
+    mark(!out.isEmpty());
+    return out;
+}
+
+bool ScriptApi::fade(double clipId, double framesIn, double framesOut)
+{
+    return editable(clipId) && mark(edit::setFades(m_p, Id(clipId), FramePos(framesIn), FramePos(framesOut)));
+}
+
+bool ScriptApi::audioFade(double clipId, double framesIn, double framesOut)
+{
+    return editable(clipId) && mark(edit::setAudioFades(m_p, Id(clipId), FramePos(framesIn), FramePos(framesOut)));
+}
+
+bool ScriptApi::transition(double clipId, const QString& type, double frames)
+{
+    static const std::pair<const char*, TransitionType> kTypes[] = {
+        {"none", TransitionType::None},           {"dissolve", TransitionType::Dissolve},   {"black", TransitionType::DipToBlack},
+        {"wipeLeft", TransitionType::WipeLeft},   {"wipeRight", TransitionType::WipeRight}, {"pushLeft", TransitionType::PushLeft},
+        {"pushRight", TransitionType::PushRight}, {"slideLeft", TransitionType::SlideLeft},
+    };
+    for (const auto& [name, value] : kTypes)
+        if (type == QLatin1String(name))
+            return mark(edit::setTransition(m_p, Id(clipId), value, FramePos(frames)));
+    return false;
+}
+
+bool ScriptApi::color(double clipId, const QVariantMap& values)
+{
+    const Clip* c = editable(clipId);
+    if (!c)
+        return false;
+    static const std::pair<const char*, double ColorGrade::*> kFields[] = {
+        {"exposure", &ColorGrade::exposure},       {"contrast", &ColorGrade::contrast}, {"saturation", &ColorGrade::saturation},
+        {"vibrance", &ColorGrade::vibrance},       {"temperature", &ColorGrade::temperature}, {"tint", &ColorGrade::tint},
+        {"highlights", &ColorGrade::highlights},   {"shadows", &ColorGrade::shadows},   {"whites", &ColorGrade::whites},
+        {"blacks", &ColorGrade::blacks},
+    };
+    AnimatedGrade grade = c->color; // con color animado, en todos sus keyframes
+    for (auto it = values.begin(); it != values.end(); ++it) {
+        const auto* field = std::find_if(std::begin(kFields), std::end(kFields), [&](const auto& f) { return it.key() == QLatin1String(f.first); });
+        if (field == std::end(kFields))
+            return false;
+        grade.value.*(field->second) = it.value().toDouble();
+        for (GradeKey& k : grade.keys)
+            k.grade.*(field->second) = it.value().toDouble();
+    }
+    return mark(edit::setAnimatedGrade(m_p, Id(clipId), grade));
+}
+
+QVariantList ScriptApi::effects() const
+{
+    QVariantList out;
+    for (const FxDef& d : effectCatalog()) {
+        QStringList params;
+        for (const FxParam& p : d.params)
+            params.append(QString::fromStdString(p.key));
+        out.append(QVariantMap{{"id", QString::fromStdString(d.id)}, {"name", QString::fromStdString(d.name)}, {"params", params}});
+    }
+    return out;
+}
+
+bool ScriptApi::effect(double clipId, const QString& id, const QVariantMap& params)
+{
+    const Clip* c = editable(clipId);
+    if (!c)
+        return false;
+    const auto it = std::find_if(c->effects.begin(), c->effects.end(), [&](const ClipEffect& e) { return e.type == id.toStdString(); });
+    const bool had = it != c->effects.end();
+    const int index = had ? int(it - c->effects.begin()) : edit::addEffect(m_p, Id(clipId), id.toStdString());
+    if (index < 0)
+        return false;
+    mark(!had);
+    for (auto p = params.begin(); p != params.end(); ++p)
+        mark(edit::setEffectParam(m_p, Id(clipId), index, p.key().toStdString(), p.value().toDouble()));
+    return true;
+}
+
+bool ScriptApi::removeEffects(double clipId)
+{
+    bool any = false;
+    for (const Clip* c = editable(clipId); c && !c->effects.empty() && edit::removeEffect(m_p, Id(clipId), 0); c = editable(clipId))
+        any = true;
+    return mark(any);
+}
+
+bool ScriptApi::titleStyle(double clipId, const QVariantMap& values)
+{
+    const Clip* c = editable(clipId);
+    if (!c || !c->title)
+        return false;
+    TitleStyle style = *c->title;
+    static const char* const kAnimations[] = {"none", "fade", "slideUp", "slideDown", "slideLeft", "slideRight", "zoom", "typewriter"};
+    for (auto it = values.begin(); it != values.end(); ++it) {
+        const QString& key = it.key();
+        const QVariant& v = it.value();
+        if (key == QLatin1String("color") || key == QLatin1String("background") || key == QLatin1String("outlineColor")) {
+            const QColor color(v.toString());
+            if (!color.isValid())
+                return false;
+            (key == QLatin1String("color") ? style.color : key == QLatin1String("background") ? style.background : style.outlineColor) = color.rgba();
+        } else if (key == QLatin1String("animIn") || key == QLatin1String("animOut")) {
+            const auto* a = std::find_if(std::begin(kAnimations), std::end(kAnimations), [&](const char* n) { return v.toString() == QLatin1String(n); });
+            if (a == std::end(kAnimations))
+                return false;
+            (key == QLatin1String("animIn") ? style.animIn : style.animOut) = TextAnimation(a - std::begin(kAnimations));
+        } else if (key == QLatin1String("size"))
+            style.size = std::clamp(v.toDouble(), 0.01, 1.0);
+        else if (key == QLatin1String("outline"))
+            style.outline = std::clamp(v.toDouble(), 0.0, 1.0);
+        else if (key == QLatin1String("bold"))
+            style.bold = v.toBool();
+        else if (key == QLatin1String("italic"))
+            style.italic = v.toBool();
+        else
+            return false;
+    }
+    mark(edit::setTitleStyle(m_p, Id(clipId), style));
+    return true;
+}
+
+bool ScriptApi::reverse(double clipId, bool on)
+{
+    return mark(edit::setReverse(m_p, Id(clipId), on));
+}
+
+bool ScriptApi::flip(double clipId, bool horizontal, bool vertical)
+{
+    return editable(clipId) && mark(edit::setClipFlip(m_p, Id(clipId), horizontal, vertical));
+}
+
+double ScriptApi::freeze(double clipId, double frame, double frames)
+{
+    const Id id = edit::freezeFrame(m_p, Id(clipId), FramePos(frame), FramePos(frames));
+    mark(id != kNoId);
+    return id == kNoId ? -1 : double(id);
 }
 
 void ScriptApi::log(const QString& text)

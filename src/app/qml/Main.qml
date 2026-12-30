@@ -523,6 +523,8 @@ ApplicationWindow {
         }
         Menu {
             title: qsTr("&IA")
+            MenuItem { text: qsTr("&Asistente…"); onTriggered: assistantPanel.start() }
+            MenuSeparator {}
             Menu {
                 title: qsTr("&Texto y subtítulos")
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Generar &subtítulos…"); needsContent: true; onTriggered: { subtitlesDialog.createTrack = true; subtitlesDialog.open() } }
@@ -942,6 +944,13 @@ ApplicationWindow {
     }
     TtsDialog { id: ttsDialog; ai: ai }
     ImagesDialog { id: imagesDialog; ai: ai; project: project }
+    AssistantController {
+        id: assistant
+        project: project
+        ai: ai
+        onSubtitlesRequested: { subtitlesDialog.createTrack = true; subtitlesDialog.open() }
+    }
+    AssistantPanel { id: assistantPanel; assistant: assistant; project: project }
     TranslateDialog { id: translateDialog; ai: ai }
     SpellingDialog { id: spellingDialog; ai: ai }
     FileDialog {

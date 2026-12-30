@@ -251,6 +251,10 @@ void AiController::cancel()
 {
     if (!busy())
         return;
+    if (m_task == Task::Reserved) { // quien la reservó se detiene y la suelta
+        emit reservationCanceled();
+        return;
+    }
     m_canceling = true;
     if (m_task == Task::Images) {
         m_images.cancel();
@@ -264,6 +268,20 @@ void AiController::cancel()
         finishTask();
         emit notice(tr("Operación cancelada."));
     }
+}
+
+bool AiController::reserve(const QString& status)
+{
+    if (busy())
+        return false;
+    setState(Task::Reserved, status, -1.0);
+    return true;
+}
+
+void AiController::release()
+{
+    if (m_task == Task::Reserved)
+        setState(Task::None, {}, -1.0);
 }
 
 // --- Modelos ---

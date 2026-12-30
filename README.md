@@ -14,6 +14,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 **En desarrollo** (aún sin publicar)
 - **Crear imágenes** a partir de una descripción con tu propio Stable Diffusion WebUI, con la proporción
   del proyecto, y aviso cuando otro programa ocupa la tarjeta gráfica.
+- **Asistente**: escribe «quita el segundo clip y baja la música», lee lo que cambiará y acéptalo o no.
+  Usa un modelo de Ollama de tu computadora.
 
 **Novedades de la 0.11.0** (reúne la 0.9.1 y la 0.10, que no se publicaron)
 - Corregido: los **atajos de teclado** configurables no respondían.

@@ -38,6 +38,18 @@ struct ScriptResult {
 ScriptResult runScript(const QString& code, core::Project& project, core::FramePos playhead, const std::vector<core::Id>& selection,
                        int timeoutMs = 10000);
 
+// Lo que hizo un programa del asistente (src/app/asistente): usa las funciones de ayudas.js, no `movix`.
+struct AssistantResult {
+    ScriptResult script;
+    QStringList steps;   // cada cambio, en palabras
+    QStringList say;     // lo que contesta al usuario
+    QStringList after;   // tareas de IA que se lanzan después de aplicar: "silences", "subtitles"
+};
+AssistantResult runAssistant(const QString& code, core::Project& project, core::FramePos playhead, const std::vector<core::Id>& selection,
+                             int timeoutMs = 5000);
+// La línea de tiempo, en texto, para el modelo.
+QString describeForAssistant(const core::Project& project, core::FramePos playhead, const std::vector<core::Id>& selection);
+
 // La API `movix` que ven los scripts. Los tiempos son fotogramas del proyecto; los ids, números.
 class ScriptApi : public QObject {
     Q_OBJECT
@@ -67,6 +79,21 @@ public:
     Q_INVOKABLE double removeRanges(const QVariantList& ranges); // [[desde, hasta], ...]
     Q_INVOKABLE bool set(double clipId, const QString& property, const QVariant& value);
     Q_INVOKABLE void log(const QString& text);
+    // Recorta el borde sin dejar hueco (y lo vinculado con él); devuelve dónde quedó o −1.
+    Q_INVOKABLE double trimRipple(double clipId, const QString& edge, double frame);
+    Q_INVOKABLE QVariantList linked(const QVariant& clipIds) const; // esos clips y los vinculados a ellos
+    Q_INVOKABLE QVariantList copy(const QVariant& clipIds, double frame);
+    Q_INVOKABLE bool fade(double clipId, double framesIn, double framesOut);
+    Q_INVOKABLE bool audioFade(double clipId, double framesIn, double framesOut);
+    Q_INVOKABLE bool transition(double clipId, const QString& type, double frames);
+    Q_INVOKABLE bool color(double clipId, const QVariantMap& values); // solo cambia lo que se da
+    Q_INVOKABLE QVariantList effects() const;                         // {id, name, params}
+    Q_INVOKABLE bool effect(double clipId, const QString& id, const QVariantMap& params = {}); // lo añade o ajusta el que tenía
+    Q_INVOKABLE bool removeEffects(double clipId);
+    Q_INVOKABLE bool titleStyle(double clipId, const QVariantMap& style);
+    Q_INVOKABLE bool reverse(double clipId, bool on = true);
+    Q_INVOKABLE bool flip(double clipId, bool horizontal, bool vertical);
+    Q_INVOKABLE double freeze(double clipId, double frame, double frames);
 
     bool changed() const { return m_changed; }
     const QStringList& logLines() const { return m_log; }
@@ -77,6 +104,7 @@ private:
         m_changed = m_changed || changed;
         return changed;
     }
+    core::Clip* editable(double clipId); // nullptr si no existe o su pista está bloqueada
     QVariantMap clipMap(const core::Clip& c, const core::Track& t) const;
 
     core::Project& m_p;

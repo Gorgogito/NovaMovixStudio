@@ -1,6 +1,6 @@
 # Propuesta de la F11 · IA generativa
 
-30-12-2026 · Aprobado empezar por el turno de la GPU y las imágenes; su estado está en la
+30-12-2026 · Hechos el turno de la GPU, las imágenes y el asistente; su estado está en la
 [hoja de ruta](ROADMAP.md). El resto es un borrador para decidir. No se ha descargado ningún modelo.
 
 Reglas ya acordadas: solo modelos locales o servicios gratuitos, y avisar de las condiciones de uso

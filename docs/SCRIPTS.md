@@ -29,8 +29,8 @@ Las posiciones y duraciones son **fotogramas** del proyecto. Para convertir:
 |---|---|
 | `movix.info()` | `{width, height, fps, duration, playhead, selection}` (`selection`: ids de los clips elegidos) |
 | `movix.tracks()` | Pistas de video (de abajo arriba) y de audio: `{id, kind: "video"/"audio", name, muted, hidden, locked, clips}` |
-| `movix.clip(id)` | El clip o `null`: `{id, trackId, start, duration, end, mediaId, name, enabled, speed, sourceIn, isTitle, isCompound, volume, opacity}` |
-| `movix.media()` | Medios del proyecto: `{id, name, path, duration (s), hasVideo, hasAudio}` |
+| `movix.clip(id)` | El clip o `null`: `{id, trackId, start, duration, end, mediaId, name, enabled, speed, sourceIn, isTitle, isCompound, isStill, graded, volume, opacity}` |
+| `movix.media()` | Medios del proyecto: `{id, name, path, duration (s), isStill, hasVideo, hasAudio}` |
 | `movix.markers()` | `{frame, label}` |
 
 ## Ediciones
@@ -48,6 +48,16 @@ Las posiciones y duraciones son **fotogramas** del proyecto. Para convertir:
 | `movix.addMarker(frame, etiqueta)` / `movix.removeMarker(frame)` | Marcadores |
 | `movix.removeRanges([[desde, hasta], …])` | Quita tramos de todas las pistas desbloqueadas cerrando huecos |
 | `movix.set(clipId, propiedad, valor)` | `volume`, `opacity`, `scale`, `x`, `y`, `rotation`, `anchorX`, `anchorY`, `speed`, `enabled` o `text` (títulos) |
+| `movix.trimRipple(clipId, "start"/"end", frame)` | Recorta sin dejar hueco, con lo vinculado; devuelve dónde quedó o −1 |
+| `movix.linked(ids)` / `movix.copy(ids, frame)` | Esos clips y sus vinculados / los copia a partir de `frame` y devuelve los ids nuevos |
+| `movix.fade(clipId, entrada, salida)` / `movix.audioFade(…)` | Fundidos de imagen o de sonido, en fotogramas |
+| `movix.transition(clipId, tipo, frames)` | Desde el clip anterior contiguo: `dissolve`, `black`, `wipeLeft`, `wipeRight`, `pushLeft`, `pushRight`, `slideLeft` o `none` |
+| `movix.color(clipId, {…})` | Cambia solo lo que se da: `exposure` (−4 a 4) y, de −1 a 1, `contrast`, `saturation`, `vibrance`, `temperature`, `tint`, `highlights`, `shadows`, `whites`, `blacks` |
+| `movix.effects()` | Catálogo de efectos: `{id, name, params}` |
+| `movix.effect(clipId, id, {param: valor})` / `movix.removeEffects(clipId)` | Añade un efecto (o ajusta el que tenía) / los quita todos |
+| `movix.titleStyle(clipId, {…})` | `color`, `background`, `outlineColor`, `size` (fracción del alto), `outline`, `bold`, `italic`, `animIn`, `animOut` |
+| `movix.reverse(clipId, sí)` / `movix.flip(clipId, horizontal, vertical)` | Al revés / espejo |
+| `movix.freeze(clipId, frame, frames)` | Congela esa imagen; devuelve el id o −1 |
 | `movix.log(texto)` | Se muestra al terminar |
 
 ## Ejemplo

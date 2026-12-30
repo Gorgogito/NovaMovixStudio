@@ -68,6 +68,8 @@ add_executable(movix_tests
     test_daily_editing.cpp
     test_workspace.cpp
     test_images.cpp
+    test_assistant.cpp
+    test_assistant_live.cpp
     ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.h ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.h ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.cpp
     ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.h ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.cpp
@@ -86,6 +88,7 @@ add_executable(movix_tests
     ${PROJECT_SOURCE_DIR}/src/app/UpdateController.h ${PROJECT_SOURCE_DIR}/src/app/UpdateController.cpp
     ${PROJECT_SOURCE_DIR}/src/app/TemplateStore.h ${PROJECT_SOURCE_DIR}/src/app/TemplateStore.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ScriptHost.h ${PROJECT_SOURCE_DIR}/src/app/ScriptHost.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/AssistantController.h ${PROJECT_SOURCE_DIR}/src/app/AssistantController.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ShortcutController.h ${PROJECT_SOURCE_DIR}/src/app/ShortcutController.cpp
     ${PROJECT_SOURCE_DIR}/src/app/Workspace.h ${PROJECT_SOURCE_DIR}/src/app/Workspace.cpp
     test_ai_app.cpp
@@ -98,7 +101,8 @@ target_link_libraries(movix_tests PRIVATE Qt6::QuickPrivate Qt6::Quick)
 qt_add_resources(movix_tests movix_test_scripts PREFIX / BASE ${PROJECT_SOURCE_DIR}/src/app
     FILES ${PROJECT_SOURCE_DIR}/src/app/scripts/cortar-en-marcadores.js ${PROJECT_SOURCE_DIR}/src/app/scripts/quitar-huecos.js
           ${PROJECT_SOURCE_DIR}/src/app/scripts/marcadores-cada-10-s.js ${PROJECT_SOURCE_DIR}/src/app/scripts/titulos-en-marcadores.js
-          ${PROJECT_SOURCE_DIR}/src/app/scripts/musica-de-fondo.js)
+          ${PROJECT_SOURCE_DIR}/src/app/scripts/musica-de-fondo.js
+          ${PROJECT_SOURCE_DIR}/src/app/asistente/guia.md ${PROJECT_SOURCE_DIR}/src/app/asistente/ayudas.js)
 # Modelos de IA de las pruebas: compartidos entre configuraciones (se descargan una vez).
 set(MOVIX_TEST_MODELS_DIR "${PROJECT_SOURCE_DIR}/build/test-models" CACHE PATH "Modelos de IA para las pruebas")
 target_compile_definitions(movix_tests PRIVATE

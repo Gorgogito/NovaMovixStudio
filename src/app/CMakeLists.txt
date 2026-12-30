@@ -22,6 +22,7 @@ qt_add_executable(MovixStudio WIN32
     UpdateController.h UpdateController.cpp
     TemplateStore.h TemplateStore.cpp
     ScriptHost.h ScriptHost.cpp
+    AssistantController.h AssistantController.cpp
     ShortcutController.h ShortcutController.cpp
     Workspace.h Workspace.cpp
     ${PROJECT_SOURCE_DIR}/cmake/utf8.manifest
@@ -110,6 +111,7 @@ qt_add_qml_module(MovixStudio
         qml/SilenceDialog.qml
         qml/TtsDialog.qml
         qml/ImagesDialog.qml
+        qml/AssistantPanel.qml
         qml/TranslateDialog.qml
         qml/UpdateBanner.qml
         qml/MulticamOverlay.qml
@@ -128,6 +130,8 @@ qt_add_qml_module(MovixStudio
 # Scripts incluidos (":/scripts/*.js"); los del usuario van en su carpeta de datos.
 file(GLOB MOVIX_SCRIPTS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS scripts/*.js)
 qt_add_resources(MovixStudio movix_scripts PREFIX / FILES ${MOVIX_SCRIPTS})
+# El asistente: lo que se le explica al modelo y las funciones que puede usar.
+qt_add_resources(MovixStudio movix_asistente PREFIX / FILES asistente/guia.md asistente/ayudas.js)
 
 target_link_libraries(MovixStudio PRIVATE
     movix_core movix_engine movix_render movix_export movix_playback movix_record movix_ai

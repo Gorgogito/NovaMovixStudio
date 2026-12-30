@@ -101,6 +101,14 @@ public:
 
     const movix::core::Project& project() const { return m_history.project(); }
     std::shared_ptr<const movix::core::Project> snapshot() const { return m_snapshot; }
+    // Sustituye el estado del proyecto en un solo paso de deshacer (lo que propuso el asistente).
+    bool replaceProject(const QString& text, const movix::core::Project& next)
+    {
+        return apply(text, [&](movix::core::Project& p) {
+            p = next;
+            return true;
+        });
+    }
     // Edición desde otros controladores (IA): se registra en el historial como cualquier otra.
     bool applyEdit(const QString& text, const std::function<bool(movix::core::Project&)>& edit) { return apply(text, edit); }
     QSet<movix::core::Id> selectedClips() const { return m_selection; }

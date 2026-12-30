@@ -765,7 +765,17 @@ Detalle y orden en la [propuesta](PROPUESTA_F11.md).
       servidor ni guarda nada en él. Límites: hace falta tenerlo abierto con `--api`; medido en una RTX 3050
       de 8 GB, una imagen de 1024 × 576 con 12 pasos tardó 92 s (un modelo SDXL casi no cabe en su memoria)
 - [ ] Variar el fotograma actual y crear miniaturas de portada
-- [ ] Asistente por órdenes escritas, voces, música, efectos de sonido, video y guion a video
+- [x] Asistente («IA → Asistente…») con un modelo de Ollama de esta computadora: la orden escrita se
+      convierte en un programa que usa funciones sencillas (`src/app/asistente`), se ejecuta sobre una
+      copia, se enseña en palabras lo que hizo de verdad y solo se aplica al aceptarlo, en un paso de
+      deshacer. Puede cortar, ordenar, cambiar velocidad, volumen, color, efectos, transiciones y
+      títulos, añadir medios, y lanzar «Eliminar silencios» o los subtítulos. El programa no accede a
+      archivos ni a la red, y los modelos en la nube de Ollama no se ofrecen. Si falla, se le devuelve el
+      error hasta dos veces. Medido con `qwen3-vl:8b-instruct` (Apache 2.0): 29 de 30 órdenes de ajuste;
+      en órdenes que no había visto, 12 de 15 y 7 de 10 a la primera; tras añadir lo que faltaba, 14 y
+      10. Unos 2 s por orden con la tarjeta libre, 12 a 14 s la primera. La medida se repite con
+      `movix_tests "[.asistente-real]"`. Límites: se equivoca a veces, no ve la imagen ni oye el sonido
+- [ ] Más voces, música, efectos de sonido, video y guion a video
 
 ## F10 — IA de edición (en curso)
 

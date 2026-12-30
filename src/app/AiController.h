@@ -184,6 +184,10 @@ public:
     // Estima la profundidad del clip de video seleccionado (por su tramo) para reiluminarlo con una luz virtual.
     Q_INVOKABLE void relight();
     Q_INVOKABLE void cancel();
+    // Otra parte del programa (el asistente) usa la IA: cuenta como la tarea en curso hasta release().
+    // false si ya hay una.
+    bool reserve(const QString& status);
+    void release();
 
     // Edición por texto: elimina de la línea de tiempo lo que ocupan las palabras [first, last].
     Q_INVOKABLE void deleteWords(int first, int last);
@@ -199,6 +203,7 @@ signals:
     void projectChanged();
     void modelsChanged();
     void stateChanged();
+    void reservationCanceled();
     void wordsChanged();
     void shortsChanged();
     void imageServerChanged();
@@ -210,7 +215,7 @@ signals:
 private:
     enum class Task {
         None, Download, Transcribe, Silences, Duck, Beats, Scenes, Speak, Translate, Separate, Matte, Upscale, SlowMotion, Track,
-        Reframe, Faces, Erase, Depth, Plane, Tags, Images
+        Reframe, Faces, Erase, Depth, Plane, Tags, Images, Reserved
     };
     // Clip sobre el que se analiza (pulsos, escenas) y cómo se lleva su tiempo a la línea de tiempo.
     struct ClipContext {
