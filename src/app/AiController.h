@@ -212,9 +212,14 @@ public:
     Q_INVOKABLE void relight();
     Q_INVOKABLE void cancel();
     // Otra parte del programa (el asistente) usa la IA: cuenta como la tarea en curso hasta release().
-    // false si ya hay una.
-    bool reserve(const QString& status);
+    // false si ya hay una. `gpuBytes`: avisa si a la tarjeta gráfica le queda menos.
+    bool reserve(const QString& status, qint64 gpuBytes = 0);
+    void showReserved(const QString& status, double progress); // lo que cuenta mientras tanto
     void release();
+    // Carpeta para lo generado: junto al proyecto guardado o en los datos de la aplicación.
+    QString generatedFolder(bool create = true) const;
+    // Petición para leer `text` en voz alta, y los modelos que necesita.
+    QJsonObject voiceRequest(const QString& text, const QString& voice, double speed, const QString& output, QStringList& models) const;
 
     // Edición por texto: elimina de la línea de tiempo lo que ocupan las palabras [first, last].
     Q_INVOKABLE void deleteWords(int first, int last);
@@ -301,6 +306,7 @@ private:
     bool m_canceling = false;
     // Avisa si otro programa ocupa la tarjeta gráfica: la tarea puede tardar mucho más o fallar.
     void warnIfGpuBusy();
+    void warnIfGpuBelow(qint64 needed);
     void onImages(const QList<movix::ai::GeneratedImage>& images);
 
     // Crear imágenes
@@ -382,8 +388,6 @@ private:
     QString m_aspect;
     bool m_reframeZoom = false;
     void startVideoJob(Task task, const QString& modelId, const char* type, const QString& suffix, int factor);
-    // Carpeta para los audios generados: junto al proyecto guardado o en los datos de la aplicación.
-    QString generatedFolder() const;
     // Añade un archivo de audio generado como medio y lo coloca en `frame` en una pista de audio
     // libre (o nueva). Devuelve el id del clip.
     movix::core::Id addGeneratedAudio(movix::core::Project& p, const QString& path, movix::core::FramePos frame,

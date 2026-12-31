@@ -20,6 +20,7 @@ add_library(movix_core STATIC
     ProjectFile.h ProjectFile.cpp
     Timeline.h Timeline.cpp
     Transcript.h Transcript.cpp
+    Story.h Story.cpp
     Otio.h Otio.cpp
 )
 

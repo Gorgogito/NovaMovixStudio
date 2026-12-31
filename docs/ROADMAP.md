@@ -799,7 +799,20 @@ Detalle y orden en la [propuesta](PROPUESTA_F11.md).
       La descripción en español se traduce al inglés y la ventana enseña la traducción; de 1 a 3 propuestas para
       escuchar antes de añadirlas. Lo ejecuta `movix-sound` (de audio.cpp). En la RTX 3050: de 35 a 80 s por
       sonido, dure lo que dure, con 5,4 GB. Límites: mono; una traducción mala da otro sonido; el modelo son 4 GB
-- [ ] Video y guion a video
+- [ ] Video (en estudio, ver la [propuesta](PROPUESTA_F11.md))
+- [ ] Guion a video ([propuesta](PROPUESTA_GUION.md))
+  - [x] Primera entrega («IA → Montaje → Guion a video…»): un tema, que escribe un modelo de Ollama, o un texto
+        propio, que se reparte en escenas sin cambiar ni una palabra. Se revisa escena por escena (narración, medio
+        de la biblioteca o texto en pantalla) y se crean la voz, los subtítulos y la música, cada cosa en su pista y
+        en un paso de deshacer; si la línea de tiempo no está vacía, en un clip compuesto al final. Propone los
+        medios por nombre y etiquetas, mueve despacio las fotos e iguala el volumen. El borrador se guarda junto al
+        proyecto. Marca cifras y nombres para comprobarlos. En la RTX 3050, escribir un guion de 30 a 60 s tarda de
+        30 a 100 s, porque el modelo se queda corto y hay que pedirle que lo amplíe. Crear el video tarda unos 10 s
+        sin música y 50 s con ella; con la voz imitada y música, unos 40 s para 19 s de video. Los diez guiones de
+        prueba llegaron a la línea de tiempo, con el cambio de escena a menos de 0,35 s de la primera palabra. Se
+        repite con `movix_tests "[.guion-real]"`. Límites: el modelo afirma cosas falsas que no siempre se marcan;
+        hasta 600 palabras; una foto muy vertical en un video horizontal deja franjas
+  - [ ] Imágenes creadas por escena
 
 ## F10 — IA de edición (en curso)
 

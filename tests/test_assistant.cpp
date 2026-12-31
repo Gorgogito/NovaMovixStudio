@@ -1,6 +1,7 @@
 // Asistente: las funciones que usa el modelo (ayudas.js) y cómo se lee su respuesta.
 #include "AssistantController.h"
 #include "AssistantProject.h"
+#include "FakeOllama.h"
 #include "ScriptHost.h"
 #include "ai/ChatServer.h"
 
@@ -9,13 +10,12 @@
 
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QTcpServer>
-#include <QTcpSocket>
 #include <QTest>
 
 using namespace movix;
 using namespace movix::core;
 using test::assistantProject;
+using test::FakeOllama;
 using test::video;
 
 namespace {
@@ -175,48 +175,6 @@ TEST_CASE("Asistente: los errores se explican y movix no está al alcance", "[sc
     CHECK(run(p, "remove(clips(\"video\")[0])").script.error.contains("locked"));
     CHECK_FALSE(run(p, "while (true) {}").script.ok);
 }
-
-namespace {
-
-// Hace de Ollama: contesta por orden lo que se le prepara.
-struct FakeOllama {
-    QTcpServer server;
-    QStringList answers;
-    QList<QJsonObject> requests;
-    bool silent = false; // no contesta
-    int dropped = 0;     // conexiones que cerró el cliente
-
-    FakeOllama()
-    {
-        REQUIRE(server.listen(QHostAddress::LocalHost));
-        QObject::connect(&server, &QTcpServer::newConnection, &server, [this] {
-            QTcpSocket* s = server.nextPendingConnection();
-            auto data = std::make_shared<QByteArray>();
-            QObject::connect(s, &QTcpSocket::readyRead, &server, [this, s, data] {
-                *data += s->readAll();
-                const qsizetype end = data->indexOf("\r\n\r\n");
-                const qsizetype at = data->left(std::max<qsizetype>(0, end)).toLower().indexOf("content-length:");
-                const qsizetype length = at < 0 ? 0 : data->mid(at + 15, data->indexOf('\r', at) - at - 15).trimmed().toLongLong();
-                if (end < 0 || data->size() < end + 4 + length)
-                    return;
-                QByteArray body = R"({"models": [{"name": "modelo:8b", "size": 5}]})";
-                if (data->startsWith("POST")) {
-                    requests.append(QJsonDocument::fromJson(data->mid(end + 4)).object());
-                    if (silent)
-                        return;
-                    body = QJsonDocument(QJsonObject{{"message", QJsonObject{{"content", answers.isEmpty() ? QString("say('nada')") : answers.takeFirst()}}}}).toJson();
-                }
-                s->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
-                s->disconnectFromHost();
-            });
-            QObject::connect(s, &QTcpSocket::disconnected, &server, [this] { dropped += silent; });
-        });
-    }
-    ~FakeOllama() { server.disconnect(); }
-    QUrl url() const { return QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort())); }
-};
-
-} // namespace
 
 TEST_CASE("Asistente: propone, corrige sus errores y aplica en un paso", "[app][assistant]")
 {

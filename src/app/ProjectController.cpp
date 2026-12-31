@@ -250,6 +250,7 @@ void ProjectController::resetTo(Project project, const QUrl& url, const QStringL
     m_fileUrl = url;
     m_autosavedRevision = m_history.revision();
     refresh();
+    emit projectOpened();
     emit fileChanged();
     queueProxies();
 }

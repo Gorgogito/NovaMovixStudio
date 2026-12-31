@@ -97,21 +97,23 @@ void ChatServer::probe()
     });
 }
 
-void ChatServer::ask(const QString& model, const QList<ChatMessage>& messages)
+void ChatServer::ask(const QString& model, const QList<ChatMessage>& messages, const ChatOptions& options)
 {
     if (busy())
         return;
     QJsonArray list;
     for (const ChatMessage& m : messages)
         list.append(QJsonObject{{"role", m.role}, {"content", m.text}});
-    const QJsonObject body{
+    QJsonObject body{
         {"model", model},
         {"messages", list},
         {"stream", false},
-        {"keep_alive", "3m"}, // después, deja libre la tarjeta
-        // Respuestas repetibles y con sitio para la guía, el estado y el intercambio.
-        {"options", QJsonObject{{"temperature", 0}, {"seed", 1}, {"num_ctx", 8192}, {"num_predict", 800}}},
+        {"keep_alive", options.keepAlive},
+        // Con sitio para la guía, el estado y el intercambio.
+        {"options", QJsonObject{{"temperature", options.temperature}, {"seed", options.seed}, {"num_ctx", 8192}, {"num_predict", options.maxTokens}}},
     };
+    if (!options.format.isEmpty())
+        body["format"] = options.format;
     QNetworkRequest request(endpoint("/api/chat"));
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     request.setTransferTimeout(300000); // cargar el modelo y leer la guía en la CPU puede tardar

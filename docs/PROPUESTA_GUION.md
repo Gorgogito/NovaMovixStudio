@@ -1,7 +1,7 @@
 # Propuesta · Guion a video
 
-30-12-2026 · Borrador para decidir; no hay nada programado. Es la última entrega de la
-[F11](PROPUESTA_F11.md).
+30-12-2026 · Hecha la primera entrega; lo medido está en la [hoja de ruta](ROADMAP.md). El resto es la propuesta
+original. Es la última parte de la [F11](PROPUESTA_F11.md).
 
 ## 1. Qué haría
 
@@ -20,7 +20,7 @@ partida que se termina a mano.
 3. **Creación.** Se elige voz, música, subtítulos y de dónde sale la imagen. Muestra el avance por escena y se
    puede cancelar sin perder lo ya creado.
 
-El resultado va a una secuencia nueva y entra en un solo paso de deshacer: nunca toca lo que ya tenías montado.
+El resultado va a la línea de tiempo si está vacía o, si no, a un clip compuesto al final, y entra en un solo paso de deshacer: nunca toca lo que ya tenías montado.
 
 **De dónde sale la imagen de cada escena:**
 

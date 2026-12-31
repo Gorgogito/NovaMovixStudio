@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -15,6 +16,14 @@ namespace movix::ai {
 struct ChatMessage {
     QString role; // "system", "user" o "assistant"
     QString text;
+};
+
+struct ChatOptions {
+    QJsonObject format;       // esquema JSON que debe cumplir la respuesta; vacío = texto libre
+    double temperature = 0;   // 0 = respuestas repetibles
+    int seed = 1;
+    int maxTokens = 800;
+    QString keepAlive = QStringLiteral("3m"); // después, el modelo deja libre la tarjeta
 };
 
 // Modelos de texto de este equipo en la respuesta de /api/tags, de mayor a menor. Sin los que Ollama
@@ -33,7 +42,7 @@ public:
     void setAddress(const QUrl& url) { m_address = url; }
     QUrl address() const { return m_address; }
     void probe(); // → ready() o unavailable()
-    void ask(const QString& model, const QList<ChatMessage>& messages); // → answered() o failed()
+    void ask(const QString& model, const QList<ChatMessage>& messages, const ChatOptions& options = {}); // → answered() o failed()
     bool busy() const;
     void cancel(); // Ollama deja de generar al cerrarse la conexión
 

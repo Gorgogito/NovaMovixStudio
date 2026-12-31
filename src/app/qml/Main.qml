@@ -546,6 +546,7 @@ ApplicationWindow {
             }
             Menu {
                 title: qsTr("&Montaje")
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("&Guion a video…"); onTriggered: storyDialog.open() }
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Marcar los &pulsos de la música"); needsClip: true; onTriggered: ai.markBeats() }
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Montaje al ri&tmo…"); onTriggered: montageDialog.open() }
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Clips cortos auto&máticos…"); needsClip: true; onTriggered: shortsDialog.open() }
@@ -955,6 +956,8 @@ ApplicationWindow {
         ai: ai
         onSubtitlesRequested: { subtitlesDialog.createTrack = true; subtitlesDialog.open() }
     }
+    StoryController { id: story; project: project; ai: ai }
+    StoryDialog { id: storyDialog; story: story; ai: ai; project: project }
     AssistantPanel { id: assistantPanel; assistant: assistant; project: project }
     TranslateDialog { id: translateDialog; ai: ai }
     SpellingDialog { id: spellingDialog; ai: ai }

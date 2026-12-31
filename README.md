@@ -18,6 +18,7 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
   Usa un modelo de Ollama de tu computadora.
 - **Tu voz**: «Texto a voz» puede leer con una voz aprendida de una muestra de 10 a 15 segundos, y
   comprueba cada frase para que no falten palabras. También hay una voz mexicana.
+- **Guion a video**: escribe un tema o pega tu texto, revisa las escenas y obtén un montaje con voz, subtítulos y música.
 - **Crear música**: elige un estilo, la duración y escucha las propuestas. Usa el modelo
   [ACE Music](https://acemusic.ai) v1 Flash en tu computadora (6 GB de descarga, con su propia licencia).
 - **Crear efectos de sonido** escribiendo lo que quieres oír (MOSS-SoundEffect v2, 4 GB de descarga).

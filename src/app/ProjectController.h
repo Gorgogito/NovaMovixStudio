@@ -593,6 +593,7 @@ public:
 signals:
     void mediaFilterChanged();
     void mediaTagsChanged();
+    void projectOpened(); // otro proyecto (nuevo o abierto) sustituyó al que había; antes de fileChanged()
     void fileChanged();
     void historyChanged();
     void settingsChanged();
