@@ -15,7 +15,7 @@ Rectangle {
     property bool canDraw: false // Stable Diffusion está listo
     signal drawRequested()
     readonly property bool hasPicture: modelData.picture !== ""
-    readonly property var options: hasPicture ? [media[0], { id: -1, name: qsTr("Imagen creada"), path: modelData.picture }].concat(media.slice(1)) : media
+    readonly property var options: hasPicture ? media.slice(0, 1).concat([{ id: -1, name: qsTr("Imagen creada"), path: modelData.picture }], media.slice(1)) : media
     property int chosen: Math.max(0, options.findIndex(m => m.id === modelData.media))
     readonly property var facts: story.written ? story.claims(narration.text) : []
 
@@ -91,6 +91,7 @@ Rectangle {
                     model: card.options
                     textRole: "name"
                     currentIndex: card.chosen
+                    onModelChanged: currentIndex = Qt.binding(() => card.chosen) // al rellenarse la lista vuelve a la primera
                     Accessible.name: qsTr("Qué se ve en la escena %1").arg(card.index + 1)
                     onActivated: i => { card.chosen = i; card.story.setMedia(card.index, card.options[i].id) }
                 }
