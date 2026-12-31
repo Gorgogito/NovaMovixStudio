@@ -22,6 +22,7 @@ add_library(movix_ai STATIC
     ImageServer.h ImageServer.cpp
     ChatServer.h ChatServer.cpp
     ToolEngine.h ToolEngine.cpp
+    ChildProcess.h ChildProcess.cpp
     MusicEngine.h MusicEngine.cpp
     SoundEngine.h SoundEngine.cpp
     GpuMemory.h GpuMemory.cpp

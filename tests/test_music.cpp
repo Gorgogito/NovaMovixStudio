@@ -3,6 +3,7 @@
 #include "AiController.h"
 #include "AudioPreview.h"
 #include "ProjectController.h"
+#include "ai/ChildProcess.h"
 #include "ai/ModelCatalog.h"
 #include "ai/MusicEngine.h"
 #include "ai/SoundEngine.h"
@@ -12,16 +13,25 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <QCoreApplication>
 #include <QDir>
+#include <QProcess>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <limits>
 #include <vector>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 using namespace movix;
 namespace fs = std::filesystem;
@@ -275,3 +285,38 @@ TEST_CASE("Aplicación: crear efectos de sonido y añadirlos", "[ai][app][music]
     CHECK_FALSE(ai.busy());
     CHECK(ai.generatedSounds().size() == 2);
 }
+
+#ifdef _WIN32
+// La lanza la prueba siguiente: abre un programa que dura, dice cuál es y espera a que la maten.
+TEST_CASE("Programas auxiliares: ayudante de la prueba de cierre", "[.hijo]")
+{
+    QProcess child;
+    child.start("ping", {"-n", "60", "127.0.0.1"});
+    REQUIRE(child.waitForStarted());
+    REQUIRE(ai::endWithApplication(child.processId()));
+    std::printf("hijo=%lld\n", child.processId());
+    std::fflush(stdout);
+    QThread::sleep(60);
+}
+
+TEST_CASE("Programas auxiliares: no sobreviven a la aplicación aunque la maten", "[music]")
+{
+    QProcess parent;
+    parent.start(QCoreApplication::applicationFilePath(), {"[.hijo]"});
+    REQUIRE(parent.waitForStarted());
+    QByteArray out;
+    QRegularExpressionMatch match;
+    REQUIRE(QTest::qWaitFor([&] {
+        out += parent.readAllStandardOutput();
+        match = QRegularExpression("hijo=(\\d+)").match(QString::fromUtf8(out));
+        return match.hasMatch();
+    }, 30000));
+    const HANDLE child = OpenProcess(SYNCHRONIZE, FALSE, DWORD(match.captured(1).toULong()));
+    REQUIRE(child);
+    CHECK(WaitForSingleObject(child, 0) == WAIT_TIMEOUT); // está en marcha
+    parent.kill();                                        // sin avisar, como un fallo
+    CHECK(parent.waitForFinished(10000));
+    CHECK(WaitForSingleObject(child, 10000) == WAIT_OBJECT_0);
+    CloseHandle(child);
+}
+#endif

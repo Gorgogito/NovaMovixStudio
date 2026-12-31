@@ -1,5 +1,7 @@
 #include "ai/ToolEngine.h"
 
+#include "ai/ChildProcess.h"
+
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -40,6 +42,10 @@ void ToolEngine::start(const QStringList& arguments, const QProcessEnvironment& 
     m_process->setArguments(arguments);
     m_process->setProcessEnvironment(environment);
     m_process->setProcessChannelMode(QProcess::MergedChannels);
+    connect(m_process, &QProcess::started, this, [this] {
+        if (!endWithApplication(m_process->processId()))
+            qWarning("%s: seguiría abierto si la aplicación se cierra de golpe", qUtf8Printable(m_program));
+    });
     connect(m_process, &QProcess::readyRead, this, &ToolEngine::onOutput);
     connect(m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         onEnded(status == QProcess::NormalExit && code == 0);
