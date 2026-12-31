@@ -1,6 +1,6 @@
 # Propuesta · Guion a video
 
-30-12-2026 · Hecha la primera entrega; lo medido está en la [hoja de ruta](ROADMAP.md). El resto es la propuesta
+31-12-2026 · Hechas las entregas 1 y 2; lo medido está en la [hoja de ruta](ROADMAP.md). El resto es la propuesta
 original. Es la última parte de la [F11](PROPUESTA_F11.md).
 
 ## 1. Qué haría

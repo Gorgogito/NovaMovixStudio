@@ -812,7 +812,18 @@ Detalle y orden en la [propuesta](PROPUESTA_F11.md).
         prueba llegaron a la línea de tiempo, con el cambio de escena a menos de 0,35 s de la primera palabra. Se
         repite con `movix_tests "[.guion-real]"`. Límites: el modelo afirma cosas falsas que no siempre se marcan;
         hasta 600 palabras; una foto muy vertical en un video horizontal deja franjas
-  - [ ] Imágenes creadas por escena
+  - [x] Imágenes creadas por escena, con el Stable Diffusion del usuario: una para cada escena que solo tiene
+        texto, en uno de seis estilos comunes, y rehacer solo una. Ollama da por separado la época, el personaje, lo
+        que se ve y el lugar, y el programa arma la descripción en inglés, para que el personaje y la época vayan
+        con las mismas palabras en todas; sin Ollama se traduce el texto de la escena. Al cancelar se conservan las
+        ya creadas, y entran en la biblioteca al crear el video, en el mismo paso de deshacer. Además: diez tipos de
+        video, desde 15 s, con una escena cada 5 s en los cortos. En la RTX 3050 (SDXL, 1024 × 576), un video de
+        15 s con tres imágenes tarda de 4 a 7 minutos, casi todo en describirlas y dibujarlas.
+        Límites: el resultado depende del modelo cargado; la cara del personaje se parece, pero no es idéntica;
+        no siempre sale cada detalle narrado (un reflejo, un tejado de lana) y a veces hay letreros inventados; el filtro
+        de contenido no lo impide todo, así que hay que revisarlas; con Stable Diffusion abierto,
+        Ollama va más lento porque comparten la tarjeta
+  - [ ] Clips de video por escena
 
 ## F10 — IA de edición (en curso)
 

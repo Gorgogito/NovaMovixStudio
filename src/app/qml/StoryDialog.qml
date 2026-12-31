@@ -18,6 +18,11 @@ Dialog {
     readonly property var voice: voices[voiceCombo.currentIndex] ?? { id: "", own: false, model: "", installed: true }
     readonly property bool missingVoice: voice.own && !voice.installed
     property var media: []
+    readonly property var images: ai.imageServer
+    readonly property bool canDraw: images.state === "ready"
+    readonly property var pictureStyles: story.pictureStyles()
+    readonly property var kinds: story.kinds()
+    property string imageModel: "" // "" = el cargado
     property var music: []
     readonly property var chosenMusic: music[musicCombo.currentIndex] ?? { prompt: "", id: 0 }
     readonly property var subtitleStyles: [{ id: "", name: qsTr("Sencillo") }].concat(ai.subtitleStyles().filter(s => s.id !== ""))
@@ -28,6 +33,12 @@ Dialog {
     }
 
     function clock(seconds) { return Math.floor(seconds / 60) + ":" + String(Math.round(seconds % 60)).padStart(2, "0") }
+    function draw(scene) {
+        story.createPictures({ scene: scene, style: pictureStyles[styleCombo.currentIndex].id, model: imageModel,
+                               megapixels: sizeCombo.currentIndex === 0 ? 0.55 : 1.0 })
+    }
+    // «carpeta\\modelo.safetensors [hash]» → «modelo»
+    function shortName(title) { return title.replace(/^.*[\\/]/, "").replace(/\.\w+( \[\w+\])?$/, "") }
     function refreshLists() {
         media = [{ id: 0, name: qsTr("Solo texto"), path: "" }].concat(story.mediaList("video"))
         const current = chosenMusic.name
@@ -43,7 +54,7 @@ Dialog {
     width: Math.min(860, parent ? parent.width - 40 : 860)
     height: Math.min(780, parent ? parent.height - 40 : 780)
     closePolicy: Popup.CloseOnEscape
-    onAboutToShow: { refreshLists(); story.checkServer() }
+    onAboutToShow: { refreshLists(); story.checkServer(); ai.checkImageServer() }
 
     MusicStyles { id: musicStyles }
     Connections {
@@ -97,18 +108,25 @@ Dialog {
                     id: topicField
                     Layout.fillWidth: true
                     maximumLength: 500
-                    placeholderText: qsTr("Por ejemplo: tres consejos para dormir mejor")
+                    placeholderText: qsTr("Por ejemplo: %1").arg(dlg.kinds[kindCombo.currentIndex]?.hint ?? "")
                     Accessible.name: qsTr("Tema del video")
                     onAccepted: if (writeButton.enabled) writeButton.clicked()
                 }
+                ComboBox {
+                    id: kindCombo
+                    Layout.preferredWidth: 170
+                    model: dlg.kinds
+                    textRole: "name"
+                    Accessible.name: qsTr("Tipo de video")
+                }
                 Label { text: qsTr("Segundos") }
-                SpinBox { id: secondsBox; from: 30; to: 180; stepSize: 15; value: 60; editable: true }
+                SpinBox { id: secondsBox; from: 15; to: 180; stepSize: 15; value: 60; editable: true }
                 Button {
                     id: writeButton
                     text: qsTr("Escribir guion")
                     highlighted: true
                     enabled: dlg.ready && !dlg.ai.busy && topicField.text.trim() !== ""
-                    onClicked: dlg.story.write(topicField.text, secondsBox.value)
+                    onClicked: dlg.story.write(topicField.text, secondsBox.value, dlg.kinds[kindCombo.currentIndex].id)
                 }
             }
             RowLayout {
@@ -223,7 +241,49 @@ Dialog {
                     story: dlg.story
                     media: dlg.media
                     count: sceneList.count
+                    canDraw: dlg.canDraw && !dlg.ai.busy
+                    onDrawRequested: dlg.draw(index)
                 }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                visible: dlg.canDraw
+                Label { text: qsTr("Imágenes") }
+                ComboBox { id: styleCombo; Layout.preferredWidth: 150; model: dlg.pictureStyles; textRole: "name"; Accessible.name: qsTr("Estilo de las imágenes") }
+                ComboBox {
+                    id: imageModelCombo
+                    Layout.fillWidth: true
+                    model: [dlg.images.current ? qsTr("Modelo cargado: %1").arg(dlg.shortName(dlg.images.current)) : qsTr("Modelo cargado")]
+                           .concat((dlg.images.models ?? []).map(dlg.shortName))
+                    Accessible.name: qsTr("Modelo de imágenes")
+                    onActivated: dlg.imageModel = currentIndex > 0 ? dlg.images.models[currentIndex - 1] : ""
+                    onModelChanged: Qt.callLater(restore)
+                    function restore() { currentIndex = dlg.imageModel === "" ? 0 : (dlg.images.models ?? []).indexOf(dlg.imageModel) + 1 }
+                }
+                ComboBox { id: sizeCombo; Layout.preferredWidth: 170; model: [qsTr("Pequeñas (rápido)"), qsTr("Normales")]; Accessible.name: qsTr("Tamaño de las imágenes") }
+                Button {
+                    text: dlg.story.undrawn === 1 ? qsTr("Crear 1 imagen") : qsTr("Crear %1 imágenes").arg(dlg.story.undrawn)
+                    visible: dlg.story.undrawn > 0
+                    enabled: !dlg.ai.busy
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTr("Una para cada escena que solo tiene texto. Cada una puede tardar más de un minuto.")
+                    onClicked: dlg.draw(-1)
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: dlg.images.state === "off"
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: Theme.textMuted
+                    font.pixelSize: Theme.fontSmall + 1
+                    text: qsTr("Para crear una imagen por escena, abre Stable Diffusion. La dirección se cambia en «Crear imágenes».")
+                }
+                Button { text: qsTr("Comprobar"); onClicked: dlg.ai.checkImageServer() }
             }
 
             GridLayout {

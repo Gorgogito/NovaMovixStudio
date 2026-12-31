@@ -12,7 +12,11 @@ Rectangle {
     required property StoryController story
     required property var media  // [{id, name, path}], con «Solo texto» la primera
     required property int count
-    property int chosen: Math.max(0, media.findIndex(m => m.id === modelData.media))
+    property bool canDraw: false // Stable Diffusion está listo
+    signal drawRequested()
+    readonly property bool hasPicture: modelData.picture !== ""
+    readonly property var options: hasPicture ? [media[0], { id: -1, name: qsTr("Imagen creada"), path: modelData.picture }].concat(media.slice(1)) : media
+    property int chosen: Math.max(0, options.findIndex(m => m.id === modelData.media))
     readonly property var facts: story.written ? story.claims(narration.text) : []
 
     implicitHeight: content.implicitHeight + 16
@@ -41,7 +45,7 @@ Rectangle {
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     sourceSize.height: 64
-                    source: card.chosen > 0 ? "image://thumbs/0/" + encodeURIComponent(card.media[card.chosen].path) : ""
+                    source: card.chosen > 0 ? "image://thumbs/0/" + encodeURIComponent(card.options[card.chosen].path) : ""
                 }
                 Label {
                     anchors { fill: parent; margins: 4 }
@@ -84,11 +88,11 @@ Rectangle {
                 spacing: 8
                 ComboBox {
                     Layout.preferredWidth: 220
-                    model: card.media
+                    model: card.options
                     textRole: "name"
                     currentIndex: card.chosen
                     Accessible.name: qsTr("Qué se ve en la escena %1").arg(card.index + 1)
-                    onActivated: i => { card.chosen = i; card.story.setMedia(card.index, card.media[i].id) }
+                    onActivated: i => { card.chosen = i; card.story.setMedia(card.index, card.options[i].id) }
                 }
                 TextField {
                     id: heading
@@ -110,9 +114,18 @@ Rectangle {
                     Layout.fillWidth: true
                     text: card.modelData.visual
                     font.pixelSize: Theme.fontSmall + 1
-                    placeholderText: qsTr("Ayuda a buscar entre tus medios")
+                    placeholderText: qsTr("Para buscar entre tus medios o crear la imagen")
                     Accessible.name: qsTr("Qué debería verse en la escena %1").arg(card.index + 1)
                     onTextEdited: card.story.setVisual(card.index, text)
+                }
+                Button {
+                    visible: card.canDraw
+                    text: card.hasPicture ? qsTr("Crear otra") : qsTr("Crear imagen")
+                    font.pixelSize: Theme.fontSmall + 1
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTr("Crea la imagen de esta escena con Stable Diffusion, con el estilo elegido abajo")
+                    onClicked: card.drawRequested()
                 }
             }
         }

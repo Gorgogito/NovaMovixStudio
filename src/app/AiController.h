@@ -218,6 +218,8 @@ public:
     void release();
     // Carpeta para lo generado: junto al proyecto guardado o en los datos de la aplicación.
     QString generatedFolder(bool create = true) const;
+    // El encargo de traducir `text` del español al inglés. Añade a `models` el que hace falta.
+    QJsonObject toEnglish(const QString& text, QStringList& models) const;
     // Petición para leer `text` en voz alta, y los modelos que necesita.
     QJsonObject voiceRequest(const QString& text, const QString& voice, double speed, const QString& output, QStringList& models) const;
 
@@ -342,7 +344,6 @@ private:
     // la interfaz los suelte; vacío y con la tarea fallida si no se pudo leer nada.
     bool takeTunes(const QStringList& files, std::vector<Tune>& tunes, QStringList& old);
     bool addTune(std::vector<Tune>& tunes, int index, const QString& action, const QString& track);
-    QJsonObject toEnglish(const QString& text, QStringList& models) const;
     void startMusic();
     void onMusic(const QStringList& files);
     void startSounds();

@@ -401,7 +401,7 @@ int suggestMedia(const Project& p, std::vector<Scene>& scenes)
     int changed = 0;
     for (size_t i = 0; i < scenes.size(); ++i) {
         Scene& s = scenes[i];
-        if (s.mediaId != kNoId)
+        if (s.mediaId != kNoId || s.usePicture)
             continue;
         const Id before = i > 0 ? scenes[i - 1].mediaId : kNoId, after = i + 1 < scenes.size() ? scenes[i + 1].mediaId : kNoId;
         const auto seen = rootsOf(s.visual), said = rootsOf(s.narration);

@@ -1,6 +1,7 @@
 // Guion a video: repartir el texto, comprobar datos, elegir medios, ajustar a la voz, montar y el
 // recorrido completo (con un Ollama fingido y, en [.guion-real], con todo de verdad).
 #include "FakeOllama.h"
+#include "FakeStableDiffusion.h"
 #include "StoryController.h"
 #include "ai/ModelCatalog.h"
 #include "core/Edits.h"
@@ -432,6 +433,153 @@ TEST_CASE("Guion: lo escribe el modelo, se amplía si se queda corto y se revisa
     }
 }
 
+TEST_CASE("Guion: el tipo de video da la estructura y lo que se alarga se recorta", "[app][story]")
+{
+    FakeOllama ollama;
+    ProjectController project;
+    AiController ai;
+    ai.setProject(&project);
+    StoryController s;
+    s.setProject(&project);
+    s.setAi(&ai);
+    s.setAddress(ollama.url());
+    s.checkServer();
+    REQUIRE(QTest::qWaitFor([&] { return s.serverState() == "ready"; }, 5000));
+    s.setModel("modelo:8b");
+    REQUIRE(s.kinds().size() > 5);
+    // 15 s: 38 palabras en 3 escenas. Primero da 60.
+    ollama.answers = {script(4, 15), script(4, 9)};
+    s.write("un faro", 15, "historia");
+    REQUIRE(QTest::qWaitFor([&] { return !s.busy(); }, 5000));
+    REQUIRE(ollama.requests.size() == 2);
+    const QString order = ollama.requests[0]["messages"].toArray().last()["content"].toString();
+    CHECK(order.contains("microhistoria"));
+    CHECK(order.contains("en 3 escenas"));
+    CHECK(ollama.requests[1]["messages"].toArray().last()["content"].toString().contains("más cortas"));
+    CHECK(s.seconds() == Catch::Approx(14.4));
+}
+
+TEST_CASE("Guion: una imagen creada por escena, rehacer una y cancelar", "[app][story][ai-images]")
+{
+    test::AddressGuard guard;
+    FakeOllama ollama;
+    test::FakeServer sd;
+    QTemporaryDir dir;
+    ProjectController project;
+    REQUIRE(project.saveAs(QUrl::fromLocalFile(dir.filePath("Año ñ.mxproj"))));
+    project.importFiles({QUrl::fromLocalFile(QStringLiteral(MOVIX_TEST_MEDIA_DIR "/sync_720p30.mp4"))});
+    REQUIRE(QTest::qWaitFor([&] { return !project.project().media.empty(); }, 10000));
+    const qint64 clip = qint64(project.project().media[0].id);
+    AiController ai;
+    ai.setProject(&project);
+    ai.setImageServerAddress(sd.url().toString());
+    REQUIRE(QTest::qWaitFor([&] { return ai.imageServer().value("state") == "ready"; }, 5000));
+    StoryController s;
+    s.setProject(&project);
+    s.setAi(&ai);
+    s.setAddress(ollama.url());
+    s.checkServer();
+    REQUIRE(QTest::qWaitFor([&] { return s.serverState() == "ready"; }, 5000));
+    const auto idle = [&] { return QTest::qWaitFor([&] { return !s.busy(); }, 5000); };
+    const auto scene = [&](int i) { return s.scenes()[i].toMap(); };
+    s.useText("El faro se enciende.\n\nSuena el teléfono.\n\nNadie contesta.");
+    REQUIRE(s.scenes().size() == 3);
+    s.setMedia(1, clip);
+    CHECK(s.undrawn() == 2);
+    const core::Project before = project.project();
+
+    // Primera respuesta inservible: se repite. Solo se dibujan las que no tienen nada que ver.
+    ollama.answers = {R"({"scenes": [{"subject": "a"}]})", R"({"period": "Spain, 1920s.", "character": "1man, solo, white beard, no hat or coat", "scenes": [
+        {"subject": "a lighthouse", "people": "1man", "with_character": true, "action": "it lights up.", "place": "coast, night", "shot": "close-up"},
+        {"subject": "a phone", "people": "nobody", "with_character": false, "action": "", "place": "", "shot": "close-up"},
+        {"subject": "an empty room", "people": "crowd", "with_character": true, "action": "", "place": "house", "shot": "close-up"}]})"};
+    QSignalSpy ready(&s, &StoryController::picturesReady);
+    s.createPictures({{"style", "acuarela"}, {"model", "uno [1]"}});
+    CHECK(ai.busy());
+    REQUIRE(idle());
+    INFO(s.error().toStdString());
+    REQUIRE(ready.size() == 1);
+    CHECK(ollama.requests.size() == 2);
+    REQUIRE(sd.prompts.size() == 2);
+    CHECK(sd.prompts[0].startsWith("1man, solo, white beard, fully clothed, close-up, a lighthouse, it lights up, coast, night, Spain, 1920s, watercolor"));
+    CHECK(sd.prompts[1].startsWith("1man, white beard, crowd, fully clothed, medium shot, an empty room, house, Spain, 1920s, watercolor"));
+    CHECK(sd.lastRequest["negative_prompt"].toString().contains("nsfw"));
+    CHECK(sd.lastRequest["negative_prompt"].toString().contains("shirtless"));
+    CHECK(sd.lastRequest["override_settings"].toObject()["sd_model_checkpoint"] == "uno [1]");
+    CHECK(QSize(sd.lastRequest["width"].toInt(), sd.lastRequest["height"].toInt()) == ai.imageSize(0.55));
+    CHECK(scene(0)["media"].toLongLong() == -1);
+    CHECK(scene(1)["media"].toLongLong() == clip);
+    const QString first = scene(0)["picture"].toString(), last = scene(2)["picture"].toString();
+    CHECK(QFile::exists(first));
+    CHECK(first != last);
+    CHECK(s.undrawn() == 0);
+    CHECK(project.project() == before); // hasta montar, el proyecto no cambia
+    CHECK(s.suggestMedia() == 0);       // y no se pisan
+
+    // Otra para una escena: con la misma descripción, sin volver a preguntar.
+    s.createPictures({{"scene", 0}});
+    REQUIRE(idle());
+    CHECK(ollama.requests.size() == 2);
+    CHECK(sd.prompts.size() == 3);
+    CHECK(scene(0)["picture"].toString() != first);
+    CHECK(scene(2)["picture"].toString() == last);
+
+    // Se puede volver al texto y a la imagen, y el borrador las recuerda.
+    s.setMedia(2, 0);
+    CHECK(s.undrawn() == 1);
+    s.setMedia(2, -1);
+    const QVariantList kept = s.scenes();
+    const QUrl file = project.fileUrl();
+    project.newProject();
+    CHECK(s.scenes().isEmpty());
+    project.openProject(file);
+    CHECK(s.scenes().size() == 3);
+    CHECK(scene(2) == kept[2].toMap());
+
+    SECTION("Al cambiar lo que debería verse se describe otra vez, y sin Ollama se traduce")
+    {
+        s.setVisual(0, "Un faro rojo");
+        ollama.answers = {R"({"character": "1man, solo", "scenes": [{"subject": "a red lighthouse", "with_character": true}, {"subject": "x"}, {"subject": "y"}]})"};
+        s.createPictures({{"scene", 0}});
+        REQUIRE(idle());
+        CHECK(sd.prompts.last().startsWith("no humans, a red lighthouse, "));
+        s.setVisual(0, "Una persona lee");
+        ollama.answers = {R"({"scenes": [{"subject": "a book", "people": "nobody", "action": "a person reads"}, {"subject": "x"}, {"subject": "y"}]})"};
+        s.createPictures({{"scene", 0}});
+        REQUIRE(idle());
+        CHECK(sd.prompts.last().startsWith("a book, a person reads, "));
+    }
+    SECTION("Cancelar conserva las creadas")
+    {
+        s.setMedia(0, 0);
+        s.setMedia(1, 0);
+        s.setMedia(2, 0);
+        sd.hold = true;
+        const qsizetype asked = sd.prompts.size();
+        s.createPictures({});
+        REQUIRE(QTest::qWaitFor([&] { return sd.prompts.size() == asked + 1; }, 5000));
+        sd.release();
+        REQUIRE(QTest::qWaitFor([&] { return sd.prompts.size() == asked + 2; }, 5000));
+        sd.active = true;
+        ai.cancel();
+        CHECK_FALSE(s.busy());
+        CHECK_FALSE(ai.busy());
+        CHECK(scene(0)["media"].toLongLong() == -1);
+        CHECK(scene(1)["media"].toLongLong() == 0);
+        CHECK(QTest::qWaitFor([&] { return sd.interrupts == 1; }, 5000));
+    }
+    SECTION("Un fallo se explica y no se pierde nada")
+    {
+        s.setMedia(0, 0);
+        sd.errorCode = 500;
+        sd.error = {{"error", "OutOfMemoryError"}};
+        s.createPictures({});
+        REQUIRE(idle());
+        CHECK(s.error().contains("memoria"));
+        CHECK(QFile::exists(scene(0)["picture"].toString()));
+    }
+}
+
 TEST_CASE("Aplicación: guion a video con voz de verdad, cancelar y deshacer", "[ai][app][story]")
 {
     QTemporaryDir dir;
@@ -487,11 +635,37 @@ TEST_CASE("Aplicación: guion a video con voz de verdad, cancelar y deshacer", "
     REQUIRE(QTest::qWaitFor([&] { return !s.busy(); }, 5000));
     CHECK(created.size() == 2);
     CHECK(QDir(ai.generatedFolder()).entryList({"*.wav"}) == files);
+    project.undo();
+    CHECK(project.project() == before);
+
+    // Con imágenes creadas (y, sin Ollama, traduciendo la narración): entran en la biblioteca con el montaje.
+    test::AddressGuard guard;
+    test::FakeServer sd;
+    ai.setImageServerAddress(sd.url().toString());
+    REQUIRE(QTest::qWaitFor([&] { return ai.imageServer().value("state") == "ready"; }, 5000));
+    s.createPictures({});
+    REQUIRE(QTest::qWaitFor([&] { return !s.busy(); }, 60000));
+    INFO(s.error().toStdString());
+    REQUIRE(sd.prompts.size() == 2);
+    CHECK(sd.prompts[0].contains("coffee", Qt::CaseInsensitive));
+    CHECK(project.project() == before);
+    s.create(options);
+    REQUIRE(QTest::qWaitFor([&] { return !s.busy(); }, 5000));
+    REQUIRE(created.size() == 3);
+    const auto& pictures = project.project().videoTracks[0].clips;
+    REQUIRE(pictures.size() == 3);
+    const MediaItem* drawn = project.project().findMedia(pictures[0].mediaId);
+    REQUIRE(drawn);
+    CHECK(drawn->isStill);
+    CHECK(QFileInfo(QString::fromStdString(drawn->path)) == QFileInfo(s.scenes()[0].toMap()["picture"].toString()));
+    CHECK(project.project().validate());
+    project.undo();
+    CHECK(project.project() == before);
 }
 
 // El recorrido entero con los modelos reales y Ollama abierto. No forma parte de ctest:
 //   MOVIX_SALIDA=<carpeta> [MOVIX_TEMA=... | MOVIX_TEXTO=<archivo>] [MOVIX_VOZ=...] [MOVIX_SEGUNDOS=30]
-//   [MOVIX_MUSICA=descripción o no] [MOVIX_MEDIOS=<carpeta>] [MOVIX_VERTICAL=1] movix_tests "[.guion-real]"
+//   [MOVIX_TIPO=dato] [MOVIX_IMAGENES=estilo] [MOVIX_IMAGENES_MODELO=título] [MOVIX_SD=dirección] [MOVIX_MUSICA=descripción o no] [MOVIX_MEDIOS=<carpeta>] [MOVIX_VERTICAL=1] movix_tests "[.guion-real]"
 TEST_CASE("Guion: de principio a fin con los modelos reales", "[.guion-real]")
 {
     const QString folder = qEnvironmentVariable("MOVIX_SALIDA");
@@ -526,7 +700,7 @@ TEST_CASE("Guion: de principio a fin con los modelos reales", "[.guion-real]")
     } else {
         s.checkServer();
         REQUIRE(QTest::qWaitFor([&] { return s.serverState() == "ready"; }, 5000));
-        s.write(qEnvironmentVariable("MOVIX_TEMA", QString::fromUtf8("Tres consejos para dormir mejor")), qEnvironmentVariableIntValue("MOVIX_SEGUNDOS") > 0 ? qEnvironmentVariableIntValue("MOVIX_SEGUNDOS") : 30);
+        s.write(qEnvironmentVariable("MOVIX_TEMA", QString::fromUtf8("Tres consejos para dormir mejor")), qEnvironmentVariableIntValue("MOVIX_SEGUNDOS") > 0 ? qEnvironmentVariableIntValue("MOVIX_SEGUNDOS") : 30, qEnvironmentVariable("MOVIX_TIPO"));
         REQUIRE(QTest::qWaitFor([&] { return !s.busy(); }, 300000));
     }
     INFO(s.error().toStdString());
@@ -536,6 +710,21 @@ TEST_CASE("Guion: de principio a fin con los modelos reales", "[.guion-real]")
         const QVariantMap m = v.toMap();
         std::printf("- %s || %s || %s || comprobar: %s\n", m["narration"].toString().toUtf8().constData(), m["heading"].toString().toUtf8().constData(),
                     m["visual"].toString().toUtf8().constData(), s.claims(m["narration"].toString()).join(" · ").toUtf8().constData());
+    }
+    test::AddressGuard guard;
+    if (const QString look = qEnvironmentVariable("MOVIX_IMAGENES"); !look.isEmpty()) {
+        if (s.serverState() != "ready") {
+            s.checkServer();
+            (void)QTest::qWaitFor([&] { return s.serverState() != "checking"; }, 5000);
+        }
+        ai.setImageServerAddress(qEnvironmentVariable("MOVIX_SD"));
+        REQUIRE(QTest::qWaitFor([&] { return ai.imageServer().value("state") == "ready"; }, 5000));
+        clock.restart();
+        s.createPictures({{"style", look}, {"model", qEnvironmentVariable("MOVIX_IMAGENES_MODELO")}});
+        REQUIRE(QTest::qWaitFor([&] { return !s.busy(); }, 3'600'000));
+        INFO(s.error().toStdString());
+        REQUIRE(s.error().isEmpty());
+        std::printf("imágenes creadas en %.0f s\n", clock.restart() / 1000.0);
     }
     const QString style = qEnvironmentVariable("MOVIX_MUSICA", "Calm soft background music for a voice-over, gentle piano, warm pads, minimal, no drums");
     s.create({{"voice", qEnvironmentVariable("MOVIX_VOZ", ai::mexicanVoiceModel())}, {"musicStyle", style == "no" ? QString() : style}, {"subtitles", true}});
