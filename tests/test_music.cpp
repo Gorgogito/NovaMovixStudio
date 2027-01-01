@@ -46,6 +46,9 @@ struct ModelsDir {
 
 } // namespace
 
+// Crear empieza por leer modelos de 4 a 6 GB: con un disco mecánico ocupado ha pasado de 3 minutos.
+constexpr int kLoadWait = 600000;
+
 TEST_CASE("Música: el avance sale de lo que cuenta el programa y nunca retrocede", "[music]")
 {
     ai::MusicProgress p(60, 2);
@@ -146,12 +149,12 @@ TEST_CASE("Aplicación: crear música, elegirla y añadirla", "[ai][app][music]"
 
     // Cancelar a medias.
     ai.createMusic({{"style", "calm piano"}, {"seconds", 10}});
-    CHECK(QTest::qWaitFor([&] { return ai.progress() > 0.01; }, 60000));
+    CHECK(QTest::qWaitFor([&] { return ai.progress() > 0.01; }, kLoadWait));
     ai.cancel();
     CHECK_FALSE(ai.busy());
 
     ai.createMusic({{"style", "calm piano"}, {"details", QString::fromUtf8("más lenta y con flauta")}, {"seconds", 10}, {"count", 2}});
-    REQUIRE(QTest::qWaitFor([&] { return !ai.busy(); }, 180000));
+    REQUIRE(QTest::qWaitFor([&] { return !ai.busy(); }, kLoadWait));
     INFO(errors.last().at(0).toString().toStdString());
     REQUIRE(created.size() == 1);
     REQUIRE(ai.generatedMusic().size() == 2);
@@ -251,7 +254,7 @@ TEST_CASE("Aplicación: crear efectos de sonido y añadirlos", "[ai][app][music]
 
     // Pocos pasos: aquí importa el recorrido, no la calidad.
     ai.createSounds({{"text", QString::fromUtf8("Un perro grande ladra tres veces")}, {"seconds", 2}, {"count", 2}, {"steps", 10}});
-    CHECK(QTest::qWaitFor([&] { return ai.progress() > 0.1; }, 180000));
+    CHECK(QTest::qWaitFor([&] { return ai.progress() > 0.1; }, kLoadWait));
     CHECK(ai.progress() < 0.6); // cuenta los pasos de las dos propuestas
     REQUIRE(QTest::qWaitFor([&] { return !ai.busy(); }, 240000));
     INFO(errors.last().at(0).toString().toStdString());
@@ -280,7 +283,7 @@ TEST_CASE("Aplicación: crear efectos de sonido y añadirlos", "[ai][app][music]
 
     // Cancelar deja las propuestas anteriores.
     ai.createSounds({{"text", "thunder"}, {"english", true}, {"seconds", 2}});
-    CHECK(QTest::qWaitFor([&] { return ai.progress() > 0.05; }, 180000));
+    CHECK(QTest::qWaitFor([&] { return ai.progress() > 0.05; }, kLoadWait));
     ai.cancel();
     CHECK_FALSE(ai.busy());
     CHECK(ai.generatedSounds().size() == 2);

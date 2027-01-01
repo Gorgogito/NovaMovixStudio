@@ -5,13 +5,13 @@ Antes **MovixStudio** (las versiones publicadas hasta la 0.4.0 llevan ese nombre
 Editor de video de escritorio **libre y de código abierto** (GPLv3): sin suscripciones, sin marcas
 de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, sin servicios de pago.
 
-> **Versión 0.12.0** — IA generativa local (F11): imágenes, voz, música, efectos de sonido, asistente y
-> guion a video, sobre las fases F8, F9 e inicio de la F10 (IA de edición) del [plan](docs/COMPARATIVA_FILMORA.md) para igualar a Filmora. IA local con aceleración por GPU
+> **Versión 0.13.0** — miniaturas de portada y variantes de un fotograma, que completan la IA generativa
+> local (F11): imágenes, voz, música, efectos de sonido, asistente y guion a video, sobre las fases F8, F9 e inicio de la F10 (IA de edición) del [plan](docs/COMPARATIVA_FILMORA.md) para igualar a Filmora. IA local con aceleración por GPU
 > 100 % libre (Vulkan/WebGPU). Descargas en
 > [Releases](https://github.com/Gorgogito/NovaMovixStudio/releases); consulta la
 > [hoja de ruta](docs/ROADMAP.md).
 
-**En desarrollo** (aún sin publicar)
+**Novedades de la 0.13.0**
 - **Miniaturas de portada** («Archivo → Crear miniatura de portada…»): propone buenos fotogramas del video,
   les pone un título con uno de cinco diseños y las guarda a la medida de YouTube, vertical o cuadrada.
 - **Variar el fotograma actual** («IA → Imagen»): crea versiones de lo que se ve en el cabezal con tu Stable
