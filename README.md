@@ -11,6 +11,10 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 > [Releases](https://github.com/Gorgogito/NovaMovixStudio/releases); consulta la
 > [hoja de ruta](docs/ROADMAP.md).
 
+**En desarrollo** (aún sin publicar)
+- **Miniaturas de portada** («Archivo → Crear miniatura de portada…»): propone buenos fotogramas del video,
+  les pone un título con uno de cinco diseños y las guarda a la medida de YouTube, vertical o cuadrada.
+
 **Novedades de la 0.12.0**
 - **Crear imágenes** a partir de una descripción con tu propio Stable Diffusion WebUI, con la proporción
   del proyecto, y aviso cuando otro programa ocupa la tarjeta gráfica.

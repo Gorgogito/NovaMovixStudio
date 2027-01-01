@@ -360,6 +360,7 @@ ApplicationWindow {
                 enabled: project.durationFrames > 0
                 onTriggered: window.saveFrameAs()
             }
+            MenuItem { text: qsTr("Crear miniatura de porta&da…"); onTriggered: coverDialog.open() }
             MenuItem { text: qsTr("Importar línea de tiempo (&OTIO)…"); onTriggered: window.guard(() => otioImportDialog.open()) }
             MenuItem { text: qsTr("Exportar línea de tiempo (O&TIO)…"); onTriggered: otioExportDialog.open() }
             MenuSeparator {}
@@ -958,6 +959,19 @@ ApplicationWindow {
     }
     StoryController { id: story; project: project; ai: ai }
     StoryDialog { id: storyDialog; story: story; ai: ai; project: project }
+    CoverController {
+        id: cover
+        project: project
+        onErrorOccurred: (message) => window.showError(message)
+        onSaved: (path) => window.tell(qsTr("Miniatura guardada en «%1».").arg(path.replace(/\//g, "\\")), false)
+    }
+    CoverDialog {
+        id: coverDialog
+        cover: cover
+        project: project
+        suggestedText: story.title !== "" ? story.title : String(project.fileUrl) !== "" ? project.projectName : ""
+        onImagesRequested: imagesDialog.open()
+    }
     AssistantPanel { id: assistantPanel; assistant: assistant; project: project }
     TranslateDialog { id: translateDialog; ai: ai }
     SpellingDialog { id: spellingDialog; ai: ai }

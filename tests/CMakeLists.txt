@@ -73,6 +73,7 @@ add_executable(movix_tests
     test_voices.cpp
     test_music.cpp
     test_story.cpp
+    test_cover.cpp
     ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.h ${PROJECT_SOURCE_DIR}/src/app/TimelineModels.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.h ${PROJECT_SOURCE_DIR}/src/app/ThumbnailProvider.cpp
     ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.h ${PROJECT_SOURCE_DIR}/src/app/LibraryPreviews.cpp
@@ -94,6 +95,7 @@ add_executable(movix_tests
     ${PROJECT_SOURCE_DIR}/src/app/ScriptHost.h ${PROJECT_SOURCE_DIR}/src/app/ScriptHost.cpp
     ${PROJECT_SOURCE_DIR}/src/app/AssistantController.h ${PROJECT_SOURCE_DIR}/src/app/AssistantController.cpp
     ${PROJECT_SOURCE_DIR}/src/app/StoryController.h ${PROJECT_SOURCE_DIR}/src/app/StoryController.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/CoverController.h ${PROJECT_SOURCE_DIR}/src/app/CoverController.cpp
     ${PROJECT_SOURCE_DIR}/src/app/ShortcutController.h ${PROJECT_SOURCE_DIR}/src/app/ShortcutController.cpp
     ${PROJECT_SOURCE_DIR}/src/app/Workspace.h ${PROJECT_SOURCE_DIR}/src/app/Workspace.cpp
     test_ai_app.cpp

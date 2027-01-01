@@ -3,10 +3,13 @@
 #include "core/Project.h"
 #include "media/Encoder.h"
 
+#include <QImage>
+#include <QSize>
 #include <QString>
 
 #include <atomic>
 #include <functional>
+#include <memory>
 
 namespace movix::exporting {
 
@@ -75,6 +78,22 @@ private:
 // Archivo del fotograma `number` (desde 1) de una secuencia de imágenes pedida como `path`: con
 // «C:/salida/toma.png», «C:/salida/toma/toma_00001.png».
 QString imageSequenceFile(const QString& path, int64_t number);
+
+// Compone fotogramas sueltos de la secuencia que se está editando (los proyectos HDR, convertidos a SDR).
+// Se crea y se usa en un mismo hilo; `project` debe seguir existiendo.
+class FrameGrabber {
+public:
+    // `size` vacío = la resolución del proyecto.
+    explicit FrameGrabber(const core::Project& project, QSize size = {});
+    ~FrameGrabber();
+    bool ready(QString* error = nullptr) const;
+    // Pasado el final, el último. Nula si falla.
+    QImage grab(core::FramePos frame);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
 
 // Guarda el fotograma `frame` de la secuencia que se está editando como imagen (PNG o JPEG según
 // la extensión), a la resolución del proyecto; los proyectos HDR se guardan convertidos a SDR.

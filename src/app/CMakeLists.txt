@@ -25,6 +25,7 @@ qt_add_executable(MovixStudio WIN32
     ScriptHost.h ScriptHost.cpp
     AssistantController.h AssistantController.cpp
     StoryController.h StoryController.cpp
+    CoverController.h CoverController.cpp
     ShortcutController.h ShortcutController.cpp
     Workspace.h Workspace.cpp
     ${PROJECT_SOURCE_DIR}/cmake/utf8.manifest
@@ -118,6 +119,7 @@ qt_add_qml_module(MovixStudio
         qml/MusicStyles.qml
         qml/StoryDialog.qml
         qml/StoryScene.qml
+        qml/CoverDialog.qml
         qml/SoundDialog.qml
         qml/AudioProposals.qml
         qml/AceMusicLink.qml

@@ -390,6 +390,52 @@ bool Exporter::run(const core::Project& input, const ExportSettings& s, const st
     return true;
 }
 
+struct FrameGrabber::Impl {
+    const core::Project& project;
+    QSize size;
+    render::OffscreenRenderer renderer;
+    engine::VideoSources sources{false};
+    QString error;
+    std::vector<uint8_t> rgba;
+    Impl(const core::Project& p, QSize s) : project(p), size(s) {}
+};
+
+FrameGrabber::FrameGrabber(const core::Project& project, QSize size) : m_impl(std::make_unique<Impl>(project, size))
+{
+    Impl& m = *m_impl;
+    if (m.size.isEmpty())
+        m.size = {project.settings.width, project.settings.height};
+    if (!m.renderer.init(m.size.width(), m.size.height(), &m.error)) {
+        if (m.error.isEmpty())
+            m.error = QCoreApplication::translate("Exporter", "No se pudo preparar la tarjeta gráfica.");
+        return;
+    }
+    m.renderer.setSdrDisplay(true);
+    m.sources.setGraphicsRenderer(std::make_shared<render::QtGraphicsRenderer>());
+    m.sources.setMaskRenderer(std::make_shared<render::QtMaskRenderer>());
+    m.sources.setBundleRenderer(std::make_shared<render::QtBundleRenderer>());
+}
+
+FrameGrabber::~FrameGrabber() = default;
+
+bool FrameGrabber::ready(QString* error) const
+{
+    if (error)
+        *error = m_impl->error;
+    return m_impl->error.isEmpty();
+}
+
+QImage FrameGrabber::grab(core::FramePos frame)
+{
+    Impl& m = *m_impl;
+    const core::FramePos duration = m.project.duration();
+    if (duration <= 0 || !m.error.isEmpty()
+        || !m.renderer.render(m.sources.build(m.project, std::clamp<core::FramePos>(frame, 0, duration - 1)), m.rgba))
+        return {};
+    return QImage(m.rgba.data(), m.size.width(), m.size.height(), qsizetype(m.size.width()) * 4, QImage::Format_RGBA8888)
+        .convertToFormat(QImage::Format_RGB888);
+}
+
 bool saveFrameImage(const core::Project& project, core::FramePos frame, const QString& path, QString* error)
 {
     auto fail = [&](const QString& msg) {
@@ -397,25 +443,16 @@ bool saveFrameImage(const core::Project& project, core::FramePos frame, const QS
             *error = msg;
         return false;
     };
-    const core::FramePos duration = project.duration();
-    if (duration <= 0)
+    if (project.duration() <= 0)
         return fail(QCoreApplication::translate("Exporter", "No hay nada que guardar: la línea de tiempo está vacía."));
-    const int width = project.settings.width, height = project.settings.height;
-
-    render::OffscreenRenderer renderer;
+    FrameGrabber grabber(project);
     QString renderError;
-    if (!renderer.init(width, height, &renderError))
+    if (!grabber.ready(&renderError))
         return fail(renderError);
-    renderer.setSdrDisplay(true);
-    engine::VideoSources sources(false);
-    sources.setGraphicsRenderer(std::make_shared<render::QtGraphicsRenderer>());
-    sources.setMaskRenderer(std::make_shared<render::QtMaskRenderer>());
-    sources.setBundleRenderer(std::make_shared<render::QtBundleRenderer>());
-    std::vector<uint8_t> rgba;
-    if (!renderer.render(sources.build(project, std::clamp<core::FramePos>(frame, 0, duration - 1)), rgba))
+    const QImage image = grabber.grab(frame);
+    if (image.isNull())
         return fail(QCoreApplication::translate("Exporter", "Error al componer el fotograma %1.").arg(frame));
-    const QImage image(rgba.data(), width, height, qsizetype(width) * 4, QImage::Format_RGBA8888);
-    if (!image.convertToFormat(QImage::Format_RGB888).save(path, nullptr, 95))
+    if (!image.save(path, nullptr, 95))
         return fail(QCoreApplication::translate("Exporter", "No se pudo guardar la imagen en «%1».").arg(path));
     return true;
 }

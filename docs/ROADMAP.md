@@ -764,7 +764,13 @@ Detalle y orden en la [propuesta](PROPUESTA_F11.md).
       copian junto al proyecto y pasan a la biblioteca; las demás se descartan. No cambia los ajustes del
       servidor ni guarda nada en él. Límites: hace falta tenerlo abierto con `--api`; medido en una RTX 3050
       de 8 GB, una imagen de 1024 × 576 con 12 pasos tardó 92 s (un modelo SDXL casi no cabe en su memoria)
-- [ ] Variar el fotograma actual y crear miniaturas de portada
+- [x] Miniaturas de portada («Archivo → Crear miniatura de portada…»), sin IA: propone hasta seis fotogramas
+      nítidos, con color y distintos entre sí, sin los títulos ni subtítulos del video; también sirve el del
+      cabezal o una imagen de la biblioteca (por ejemplo, una creada con IA). El título se reparte en líneas y
+      se ajusta solo, en cinco diseños con color a elegir. Medidas de YouTube, vertical, cuadrada o la del
+      proyecto; en JPEG, por debajo de 2 MB. No cambia el proyecto. Límites: el título va donde dice el diseño,
+      aunque tape una cara; los fotogramas se eligen por su aspecto, no por lo que muestran
+- [ ] Variar el fotograma actual
 - [x] Asistente («IA → Asistente…») con un modelo de Ollama de esta computadora: la orden escrita se
       convierte en un programa que usa funciones sencillas (`src/app/asistente`), se ejecuta sobre una
       copia, se enseña en palabras lo que hizo de verdad y solo se aplica al aceptarlo, en un paso de

@@ -2,6 +2,7 @@
 add_library(movix_export STATIC
     BoundedQueue.h
     Exporter.h Exporter.cpp
+    Cover.h Cover.cpp
 )
 
 target_include_directories(movix_export PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
