@@ -5,13 +5,13 @@ Antes **MovixStudio** (las versiones publicadas hasta la 0.4.0 llevan ese nombre
 Editor de video de escritorio **libre y de código abierto** (GPLv3): sin suscripciones, sin marcas
 de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, sin servicios de pago.
 
-> **Versión 0.11.0** — protección del trabajo, edición diaria e interfaz, sobre las fases F8, F9 e inicio
-> de la F10 (IA de edición) del [plan](docs/COMPARATIVA_FILMORA.md) para igualar a Filmora. IA local con aceleración por GPU
+> **Versión 0.12.0** — IA generativa local (F11): imágenes, voz, música, efectos de sonido, asistente y
+> guion a video, sobre las fases F8, F9 e inicio de la F10 (IA de edición) del [plan](docs/COMPARATIVA_FILMORA.md) para igualar a Filmora. IA local con aceleración por GPU
 > 100 % libre (Vulkan/WebGPU). Descargas en
 > [Releases](https://github.com/Gorgogito/NovaMovixStudio/releases); consulta la
 > [hoja de ruta](docs/ROADMAP.md).
 
-**En desarrollo** (aún sin publicar)
+**Novedades de la 0.12.0**
 - **Crear imágenes** a partir de una descripción con tu propio Stable Diffusion WebUI, con la proporción
   del proyecto, y aviso cuando otro programa ocupa la tarjeta gráfica.
 - **Asistente**: escribe «quita el segundo clip y baja la música», lee lo que cambiará y acéptalo o no.
@@ -22,6 +22,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 - **Crear música**: elige un estilo, la duración y escucha las propuestas. Usa el modelo
   [ACE Music](https://acemusic.ai) v1 Flash en tu computadora (6 GB de descarga, con su propia licencia).
 - **Crear efectos de sonido** escribiendo lo que quieres oír (MOSS-SoundEffect v2, 4 GB de descarga).
+- Corregido: transcribir audios muy cortos o solo con música ya no cierra el proceso de IA, y los programas
+  auxiliares de IA se cierran siempre con la aplicación.
 
 **Novedades de la 0.11.0** (reúne la 0.9.1 y la 0.10, que no se publicaron)
 - Corregido: los **atajos de teclado** configurables no respondían.
