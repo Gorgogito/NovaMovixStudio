@@ -54,6 +54,10 @@ QJsonObject imageRequestJson(const ImageRequest& r, const QString& taskId)
         {"do_not_save_samples", true},
         {"force_task_id", taskId},
     };
+    if (!r.base.isEmpty()) {
+        o["init_images"] = QJsonArray{QString::fromLatin1(r.base.toBase64())};
+        o["denoising_strength"] = std::clamp(r.strength, 0.0, 1.0);
+    }
     if (!r.model.isEmpty()) {
         // Solo para este encargo: al terminar, el servidor vuelve a su modelo.
         o["override_settings"] = QJsonObject{{"sd_model_checkpoint", r.model}};
@@ -179,9 +183,17 @@ void ImageServer::generate(const ImageRequest& request)
 {
     if (busy())
         return;
+    m_request = request;
+    m_try = Try::First;
+    send(request);
+}
+
+void ImageServer::send(const ImageRequest& request)
+{
     m_taskId = QStringLiteral("task(nova-%1)").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
     m_active = false;
-    m_reply = post(QStringLiteral("/sdapi/v1/txt2img"), imageRequestJson(request, m_taskId), 0); // sin límite: puede haber cola
+    const QString path = request.base.isEmpty() ? QStringLiteral("/sdapi/v1/txt2img") : QStringLiteral("/sdapi/v1/img2img");
+    m_reply = post(path, imageRequestJson(request, m_taskId), 0); // sin límite: puede haber cola
     connect(m_reply, &QNetworkReply::finished, this, &ImageServer::onGenerated);
     m_poll.start();
 }
@@ -213,12 +225,34 @@ void ImageServer::onGenerated()
     const QJsonObject o = QJsonDocument::fromJson(reply->readAll()).object();
     if (code != 200) {
         const QString error = o["error"].toString(), detail = o["errors"].toString(o["detail"].toString());
+        const bool nans = error.contains(QLatin1String("NansException"));
+        // Muchos modelos SDXL no pueden leer ni escribir imágenes en media precisión. El servidor lo nota y pasa a
+        // precisión completa solo al escribir, no al leer la imagen de partida: recién abierto, variar falla
+        // siempre. Crear una imagen cualquiera lo deja listo.
+        if (nans && m_try == Try::First && !m_request.base.isEmpty()) {
+            m_try = Try::Preparing;
+            ImageRequest small = m_request;
+            small.base.clear();
+            small.count = 1;
+            small.steps = 8;
+            if (small.prompt.isEmpty())
+                small.prompt = QStringLiteral("scenery");
+            send(small);
+            return;
+        }
         if (code == 0)
             emit failed(tr("Se perdió la conexión con Stable Diffusion."));
         else if (error.contains(QLatin1String("OutOfMemory")) || detail.contains(QLatin1String("out of memory")))
             emit failed(tr("A Stable Diffusion no le alcanzó la memoria de la tarjeta gráfica. Prueba con el tamaño pequeño o cierra otros programas."));
+        else if (nans)
+            emit failed(tr("Stable Diffusion no pudo calcular la imagen con este modelo. Prueba con otro, o ábrelo con la opción «--no-half-vae»."));
         else
             emit failed(tr("Stable Diffusion devolvió un error (%1): %2").arg(code).arg((error + QLatin1Char(' ') + detail).trimmed().left(300)));
+        return;
+    }
+    if (m_try == Try::Preparing) {
+        m_try = Try::Second;
+        send(m_request);
         return;
     }
     const QList<GeneratedImage> images = parseImages(o);

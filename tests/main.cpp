@@ -1,6 +1,8 @@
 #include <catch2/catch_session.hpp>
 
 #include <QGuiApplication>
+#include <QSettings>
+#include <QTemporaryDir>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -69,7 +71,11 @@ int main(int argc, char* argv[])
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
         qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
-    // Ajustes (QSettings) propios de las pruebas, separados de los de la aplicación.
+    // Ajustes (QSettings) propios de cada proceso de pruebas: ni los de la aplicación ni los de otra prueba
+    // que se ejecute a la vez. Se borran al terminar.
+    const QTemporaryDir settingsDir;
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDir.path());
     QGuiApplication::setOrganizationName(QStringLiteral("MovixStudio-pruebas"));
     QGuiApplication::setApplicationName(QStringLiteral("movix_tests"));
     av_log_set_level(AV_LOG_ERROR);

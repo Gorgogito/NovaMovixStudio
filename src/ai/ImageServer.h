@@ -24,6 +24,10 @@ struct ImageRequest {
     int steps = 25;
     double guidance = 6.0;
     qint64 seed = -1; // -1 = al azar
+    // Variar una imagen en vez de empezar de cero: PNG (o JPEG) con las medidas de `size`, y cuánto
+    // cambia (0 = nada, 1 = todo). La descripción puede ir vacía.
+    QByteArray base;
+    double strength = 0.5;
 };
 
 struct GeneratedImage {
@@ -68,6 +72,7 @@ signals:
 private:
     QNetworkReply* get(const QString& path, int timeoutMs);
     QNetworkReply* post(const QString& path, const QJsonObject& body, int timeoutMs);
+    void send(const ImageRequest& request);
     void askProgress();
     void onGenerated();
 
@@ -78,6 +83,9 @@ private:
     QPointer<QNetworkReply> m_probe;
     QTimer m_poll;
     QString m_taskId;
+    ImageRequest m_request;
+    // Variar con el servidor recién abierto puede fallar (ver onGenerated): se prepara y se repite una vez.
+    enum class Try { First, Preparing, Second } m_try = Try::First;
     bool m_active = false; // el servidor está ya con el encargo (no en cola)
 };
 

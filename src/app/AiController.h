@@ -15,7 +15,9 @@
 #include <QObject>
 #include <QPointer>
 #include <QSet>
+#include <QImage>
 #include <QTemporaryDir>
+#include <QThreadPool>
 #include <QUrl>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
@@ -53,6 +55,8 @@ class AiController : public QObject {
     // Stable Diffusion del usuario: {state: "checking", "ready" u "off", message, address, models, current,
     // memory (texto: lo libre en la tarjeta)}.
     Q_PROPERTY(QVariantMap imageServer READ imageServer NOTIFY imageServerChanged)
+    // Fotograma que se va a variar: {state: "", "loading", "ready" u "off", message, url, time}.
+    Q_PROPERTY(QVariantMap imageBase READ imageBase NOTIFY imageBaseChanged)
     // Las últimas creadas: [{url, seed, added}].
     Q_PROPERTY(QVariantList generatedImages READ generatedImages NOTIFY generatedImagesChanged)
     Q_PROPERTY(QVariantList generatedMusic READ generatedMusic NOTIFY generatedMusicChanged)
@@ -146,7 +150,11 @@ public:
     Q_INVOKABLE void setImageServerAddress(const QString& address);
     // Medidas con la proporción del proyecto.
     Q_INVOKABLE QSize imageSize(double megapixels) const;
-    // {prompt, negative, model, megapixels, count, steps, seed}. Termina con imagesCreated().
+    QVariantMap imageBase() const { return m_imageBase; }
+    // Compone en segundo plano el fotograma del cabezal, con o sin los títulos del video, para variarlo.
+    Q_INVOKABLE void prepareImageBase(bool clean);
+    // {prompt, negative, model, megapixels, count, steps, seed}. Termina con imagesCreated(). Con
+    // {vary: true, strength: 0..1} parte del fotograma preparado, y la descripción puede ir vacía.
     Q_INVOKABLE void createImages(const QVariantMap& options);
     // Copia las elegidas junto al proyecto y las importa. Devuelve cuántas.
     Q_INVOKABLE int addGeneratedImages(const QVariantList& indexes);
@@ -244,6 +252,7 @@ signals:
     void imageServerChanged();
     void generatedImagesChanged();
     void imagesCreated();
+    void imageBaseChanged();
     void generatedMusicChanged();
     void musicCreated();
     void generatedSoundsChanged();
@@ -325,6 +334,10 @@ private:
     std::vector<Picture> m_pictures;
     std::unique_ptr<QTemporaryDir> m_pictureDir; // hasta que se eligen; se borra al cerrar
     int m_pictureCount = 0;
+    QVariantMap m_imageBase{{"state", QString()}};
+    QImage m_basePicture;
+    int m_baseRequest = 0; // el pedido vigente
+    bool m_varying = false; // las que se están creando parten de un fotograma
 
     // Crear música y efectos de sonido
     struct Tune {
@@ -398,4 +411,6 @@ private:
     std::vector<movix::core::TimedWord> m_words;
     QVariantList m_wordsList;
     bool m_untranscribed = false;
+
+    QThreadPool m_basePool; // el último: al destruirse espera a los trabajos, que usan lo de arriba
 };

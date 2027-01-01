@@ -38,7 +38,9 @@ struct FakeServer {
     int errorCode = 0;     // txt2img falla con este código
     QJsonObject error;
     QJsonObject lastRequest;
+    bool halfPrecision = false; // recién abierto: img2img falla hasta que se crea una imagen
     int interrupts = 0;
+    bool stuck = false; // y ni así
     int statusCalls = 0;
     QStringList paths, prompts;
     QPointer<QTcpSocket> pending;
@@ -99,8 +101,12 @@ struct FakeServer {
         }
         lastRequest = body;
         prompts << body["prompt"].toString();
+        if (halfPrecision && path == QLatin1String("/sdapi/v1/img2img"))
+            return send(s, 500, QJsonDocument(QJsonObject{{"error", "NansException"}, {"errors", "A tensor with NaNs was produced in Unet."}}));
         if (errorCode)
             return send(s, errorCode, QJsonDocument(error));
+        if (!stuck)
+            halfPrecision = false;
         pending = s;
         if (!hold)
             release();

@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MovixStudio
 
-// Crear imágenes a partir de una descripción con el Stable Diffusion del usuario. Se eligen las que
-// pasan a la biblioteca; las demás no se guardan.
+// Crear imágenes con el Stable Diffusion del usuario, a partir de una descripción o variando el
+// fotograma del cabezal. Se eligen las que pasan a la biblioteca; las demás no se guardan.
 Dialog {
     id: dlg
 
@@ -14,11 +14,21 @@ Dialog {
     readonly property bool ready: server.state === "ready"
     property var chosen: ({}) // índice → true
 
-    title: qsTr("Crear imágenes")
+    property bool varying: false // parte del fotograma del cabezal
+    readonly property var base: ai.imageBase
+
+    function openFor(vary) {
+        varying = vary
+        if (vary)
+            ai.prepareImageBase(cleanCheck.checked)
+        open()
+    }
+
+    title: varying ? qsTr("Variar el fotograma actual") : qsTr("Crear imágenes")
     modal: true
     anchors.centerIn: Overlay.overlay
     width: Math.min(860, parent ? parent.width - 40 : 860)
-    height: Math.min(640, parent ? parent.height - 40 : 640)
+    height: Math.min(varying ? 740 : 640, parent ? parent.height - 40 : 640)
     closePolicy: Popup.CloseOnEscape
 
     onAboutToShow: ai.checkImageServer()
@@ -40,7 +50,8 @@ Dialog {
             prompt: promptArea.text, negative: negativeField.text,
             model: modelCombo.currentIndex > 0 ? dlg.server.models[modelCombo.currentIndex - 1] : "",
             megapixels: sizeCombo.currentIndex === 0 ? 0.55 : 1.0, count: countBox.value, steps: stepsBox.value,
-            seed: seedField.text === "" ? -1 : Number(seedField.text)
+            seed: seedField.text === "" ? -1 : Number(seedField.text),
+            vary: dlg.varying, strength: strengthSlider.value
         })
     }
 
@@ -67,15 +78,80 @@ Dialog {
             Layout.fillHeight: true
             spacing: 8
 
-            Label { text: qsTr("Qué quieres ver") }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: dlg.varying
+                spacing: 10
+                Rectangle {
+                    Layout.preferredWidth: 150
+                    Layout.preferredHeight: 96
+                    color: Theme.surface
+                    border.color: Theme.border
+                    radius: 3
+                    Image {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        source: dlg.base.url ?? ""
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true
+                    }
+                    BusyIndicator { anchors.centerIn: parent; running: dlg.base.state === "loading"; visible: running }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Label { text: qsTr("Fotograma %1").arg(dlg.base.time ?? "") }
+                    CheckBox {
+                        id: cleanCheck
+                        text: qsTr("Sin títulos")
+                        checked: true
+                        enabled: dlg.base.state !== "loading"
+                        onToggled: dlg.ai.prepareImageBase(checked)
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: dlg.base.state === "off"
+                        wrapMode: Text.WordWrap
+                        color: Theme.textMuted
+                        font.pixelSize: Theme.fontSmall
+                        text: dlg.base.message ?? ""
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: dlg.varying
+                Label { text: qsTr("Cambio") }
+                MxSlider {
+                    id: strengthSlider
+                    Layout.fillWidth: true
+                    from: 0.2
+                    to: 0.9
+                    stepSize: 0.05
+                    value: 0.5
+                }
+                Label { text: qsTr("%1 %").arg(Math.round(strengthSlider.value * 100)); Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: dlg.varying
+                wrapMode: Text.WordWrap
+                color: Theme.textMuted
+                font.pixelSize: Theme.fontSmall
+                text: strengthSlider.value < 0.375 ? qsTr("Parecida: cambian los detalles y el acabado.")
+                      : strengthSlider.value < 0.625 ? qsTr("Intermedia: cambian las formas, pero no la composición ni la luz.")
+                      : promptArea.text.trim() === "" ? qsTr("Libre: describe lo que quieres ver; si no, puede aparecer cualquier cosa.")
+                      : qsTr("Libre: también cambia la luz, por ejemplo de día a noche.")
+            }
+            Label { text: dlg.varying ? qsTr("Qué se ve (opcional)") : qsTr("Qué quieres ver") }
             ScrollView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.minimumHeight: 80
+                Layout.minimumHeight: 56
                 TextArea {
                     id: promptArea
                     wrapMode: TextArea.Wrap
-                    placeholderText: qsTr("snowy mountains at sunrise, fog, scenery")
+                    placeholderText: dlg.varying ? qsTr("the same street at night, heavy rain") : qsTr("snowy mountains at sunrise, fog, scenery")
                     background: Rectangle { color: Theme.surface; border.color: promptArea.activeFocus ? Theme.accent : Theme.border; radius: 3 }
                 }
             }
@@ -84,7 +160,8 @@ Dialog {
                 wrapMode: Text.WordWrap
                 color: Theme.textMuted
                 font.pixelSize: Theme.fontSmall
-                text: qsTr("Descríbelo en inglés: estos modelos lo entienden mejor.")
+                text: dlg.varying ? qsTr("En inglés. Di también qué quieres que cambie.")
+                                  : qsTr("Descríbelo en inglés: estos modelos lo entienden mejor.")
             }
             Label { text: qsTr("Qué evitar") }
             TextField {
@@ -146,7 +223,7 @@ Dialog {
                 Layout.fillWidth: true
                 highlighted: true
                 text: qsTr("Crear")
-                enabled: dlg.ready && !dlg.ai.busy && promptArea.text.trim() !== ""
+                enabled: dlg.ready && !dlg.ai.busy && (dlg.varying ? dlg.base.state === "ready" : promptArea.text.trim() !== "")
                 onClicked: dlg.create()
             }
         }

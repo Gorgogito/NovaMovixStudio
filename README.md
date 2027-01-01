@@ -14,6 +14,8 @@ de agua y con herramientas de IA que se ejecutarán en el equipo del usuario, si
 **En desarrollo** (aún sin publicar)
 - **Miniaturas de portada** («Archivo → Crear miniatura de portada…»): propone buenos fotogramas del video,
   les pone un título con uno de cinco diseños y las guarda a la medida de YouTube, vertical o cuadrada.
+- **Variar el fotograma actual** («IA → Imagen»): crea versiones de lo que se ve en el cabezal con tu Stable
+  Diffusion, y tú decides cuánto cambian.
 
 **Novedades de la 0.12.0**
 - **Crear imágenes** a partir de una descripción con tu propio Stable Diffusion WebUI, con la proporción

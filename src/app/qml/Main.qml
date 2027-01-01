@@ -566,7 +566,8 @@ ApplicationWindow {
             }
             Menu {
                 title: qsTr("&Imagen")
-                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Crear imá&genes…"); onTriggered: imagesDialog.open() }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Crear imá&genes…"); onTriggered: imagesDialog.openFor(false) }
+                AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("&Variar el fotograma actual…"); needsContent: true; onTriggered: imagesDialog.openFor(true) }
                 MenuSeparator {}
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Quitar el fondo (&personas)"); needsClip: true; onTriggered: ai.removeBackground("portrait") }
                 AiMenuItem { ai: window.aiRef; project: window.projectRef; label: qsTr("Quitar el fondo (cualquier &sujeto)"); needsClip: true; onTriggered: ai.removeBackground("general") }
@@ -970,7 +971,7 @@ ApplicationWindow {
         cover: cover
         project: project
         suggestedText: story.title !== "" ? story.title : String(project.fileUrl) !== "" ? project.projectName : ""
-        onImagesRequested: imagesDialog.open()
+        onImagesRequested: imagesDialog.openFor(false)
     }
     AssistantPanel { id: assistantPanel; assistant: assistant; project: project }
     TranslateDialog { id: translateDialog; ai: ai }

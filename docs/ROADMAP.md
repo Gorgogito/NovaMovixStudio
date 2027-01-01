@@ -770,7 +770,14 @@ Detalle y orden en la [propuesta](PROPUESTA_F11.md).
       se ajusta solo, en cinco diseños con color a elegir. Medidas de YouTube, vertical, cuadrada o la del
       proyecto; en JPEG, por debajo de 2 MB. No cambia el proyecto. Límites: el título va donde dice el diseño,
       aunque tape una cara; los fotogramas se eligen por su aspecto, no por lo que muestran
-- [ ] Variar el fotograma actual
+- [x] Variar el fotograma actual («IA → Imagen → Variar el fotograma actual…»), con el mismo Stable Diffusion que
+      «Crear imágenes» (`img2img`): parte de lo que se ve en el cabezal, con o sin los títulos de la línea de
+      tiempo, y se elige cuánto cambia (del 20 al 90 %). La descripción es opcional. Las elegidas pasan a la
+      biblioteca; el proyecto no cambia. Con Stable Diffusion recién abierto, muchos modelos SDXL fallan al leer
+      la imagen de partida: se prepara solo, con una imagen rápida que se descarta, y se repite. Medido en una
+      RTX 3050 de 8 GB, a 1024 × 576 y 25 pasos: de 47 a 56 s por imagen, y 142 s con la memoria de la tarjeta
+      desbordada. Límites: a partir del 65 % hace falta la descripción o inventa otra cosa; no quita el texto que
+      ya forme parte del video; las caras y el texto pueden salir deformados; son imágenes fijas, no un clip
 - [x] Asistente («IA → Asistente…») con un modelo de Ollama de esta computadora: la orden escrita se
       convierte en un programa que usa funciones sencillas (`src/app/asistente`), se ejecuta sobre una
       copia, se enseña en palabras lo que hizo de verdad y solo se aplica al aceptarlo, en un paso de

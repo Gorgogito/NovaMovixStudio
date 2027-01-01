@@ -8,8 +8,11 @@
 #include "core/ProjectFile.h"
 #include "core/Timeline.h"
 #include "engine/MediaImport.h"
+#include "export/Cover.h"
+#include "export/Exporter.h"
 #include "media/AudioFilter.h"
 
+#include <QBuffer>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -177,6 +180,7 @@ bool AiController::denoiseAvailable() const
 
 AiController::~AiController()
 {
+    m_basePool.waitForDone();
     m_worker.shutdown();
 }
 
@@ -1631,11 +1635,57 @@ QSize AiController::imageSize(double megapixels) const
     return ai::imageSizeFor(aspect, megapixels);
 }
 
+void AiController::prepareImageBase(bool clean)
+{
+    const int request = ++m_baseRequest;
+    m_basePicture = {};
+    const auto project = m_project ? m_project->snapshot() : nullptr;
+    if (!project || project->duration() <= 0) {
+        m_imageBase = {{"state", "off"}, {"message", tr("La línea de tiempo está vacía: no hay fotograma que variar.")}};
+        emit imageBaseChanged();
+        return;
+    }
+    if (!m_pictureDir)
+        m_pictureDir = std::make_unique<QTemporaryDir>();
+    const FramePos frame = std::clamp<FramePos>(m_project->player()->positionFrame(), 0, project->duration() - 1);
+    const QString time = m_project->timecode(frame);
+    const QString file = m_pictureDir->filePath(QStringLiteral("base-%1.jpg").arg(request));
+    m_imageBase = {{"state", "loading"}, {"time", time}};
+    emit imageBaseChanged();
+    m_basePool.start([this, project, frame, clean, request, time, file] {
+        const Project composed = clean ? exporting::withoutTitles(*project) : *project;
+        QString error;
+        QImage image;
+        {
+            exporting::FrameGrabber grabber(composed);
+            if (grabber.ready(&error)) {
+                image = grabber.grab(frame);
+                if (image.isNull())
+                    error = clean ? tr("En ese momento del video solo hay títulos. Mueve el cabezal o desmarca «Sin títulos».")
+                                  : tr("No se pudo componer el fotograma.");
+            }
+        }
+        if (!image.isNull())
+            image.scaled(640, 640, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(file, "JPG", 90);
+        QMetaObject::invokeMethod(this, [this, image, error, request, time, file] {
+            if (request != m_baseRequest) {
+                QFile::remove(file);
+                return;
+            }
+            m_basePicture = image;
+            m_imageBase = image.isNull() ? QVariantMap{{"state", "off"}, {"message", error}, {"time", time}}
+                                         : QVariantMap{{"state", "ready"}, {"url", QUrl::fromLocalFile(file)}, {"time", time}};
+            emit imageBaseChanged();
+        }, Qt::QueuedConnection);
+    });
+}
+
 void AiController::createImages(const QVariantMap& options)
 {
     ai::ImageRequest r;
     r.prompt = options.value("prompt").toString().trimmed();
-    if (busy() || r.prompt.isEmpty())
+    const bool vary = options.value("vary").toBool();
+    if (busy() || (vary ? m_basePicture.isNull() : r.prompt.isEmpty()))
         return;
     r.negative = options.value("negative").toString().trimmed();
     r.model = options.value("model").toString();
@@ -1643,6 +1693,14 @@ void AiController::createImages(const QVariantMap& options)
     r.count = std::clamp(options.value("count", 1).toInt(), 1, 4);
     r.steps = std::clamp(options.value("steps", 25).toInt(), 1, 100);
     r.seed = options.value("seed", -1).toLongLong();
+    if (vary) {
+        // A la medida exacta del encargo: la proporción solo difiere en lo que redondean los múltiplos de 8.
+        QBuffer buffer(&r.base);
+        buffer.open(QIODevice::WriteOnly);
+        m_basePicture.scaled(r.size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).save(&buffer, "PNG");
+        r.strength = std::clamp(options.value("strength", 0.5).toDouble(), 0.05, 1.0);
+    }
+    m_varying = vary;
     setState(Task::Images, tr("Enviando a Stable Diffusion…"), -1.0);
     m_images.generate(r);
 }
@@ -1672,7 +1730,10 @@ void AiController::onImages(const QList<ai::GeneratedImage>& images)
     finishTask();
     emit generatedImagesChanged();
     emit imagesCreated();
-    emit notice(count == 1 ? tr("La imagen está lista en «Crear imágenes».") : tr("Las %1 imágenes están listas en «Crear imágenes».").arg(count));
+    if (m_varying)
+        emit notice(count == 1 ? tr("La variante está lista en «Variar el fotograma actual».") : tr("Las %1 variantes están listas en «Variar el fotograma actual».").arg(count));
+    else
+        emit notice(count == 1 ? tr("La imagen está lista en «Crear imágenes».") : tr("Las %1 imágenes están listas en «Crear imágenes».").arg(count));
 }
 
 int AiController::addGeneratedImages(const QVariantList& indexes)

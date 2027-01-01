@@ -536,6 +536,9 @@ TEST_CASE("Guion: una imagen creada por escena, rehacer una y cancelar", "[app][
     CHECK(s.scenes().size() == 3);
     CHECK(scene(2) == kept[2].toMap());
 
+    // Las descripciones se vuelven a pedir al reabrir. Sin respuesta entraría el traductor de verdad, que con la
+    // computadora ocupada tarda más que las esperas de aquí.
+    const auto described = R"({"scenes": [{"subject": "a lighthouse"}, {"subject": "a phone"}, {"subject": "a room"}]})";
     SECTION("Al cambiar lo que debería verse se describe otra vez, y sin Ollama se traduce")
     {
         s.setVisual(0, "Un faro rojo");
@@ -551,6 +554,7 @@ TEST_CASE("Guion: una imagen creada por escena, rehacer una y cancelar", "[app][
     }
     SECTION("Cancelar conserva las creadas")
     {
+        ollama.answers = {described};
         s.setMedia(0, 0);
         s.setMedia(1, 0);
         s.setMedia(2, 0);
@@ -570,6 +574,7 @@ TEST_CASE("Guion: una imagen creada por escena, rehacer una y cancelar", "[app][
     }
     SECTION("Un fallo se explica y no se pierde nada")
     {
+        ollama.answers = {described};
         s.setMedia(0, 0);
         sd.errorCode = 500;
         sd.error = {{"error", "OutOfMemoryError"}};
